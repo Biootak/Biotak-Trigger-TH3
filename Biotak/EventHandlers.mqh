@@ -146,27 +146,40 @@ void ClearAllLevels(const string objectPrefix)
 void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
 {
     // Adaptive level counts based on start point type:
-    // - Custom Price: 10 levels (focused view around custom price)
-    // - Historical High/Low/Midpoint: 1000 levels (full historical range)
+    // - Custom Price: User-defined (default 20 levels) - focused view around custom price
+    // - Historical High/Low/Midpoint: Up to MAX_SAFE_LEVELS (2000) for full historical range
     
     if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-        // Custom price mode: Show only 10 levels above and below
-        maxAbove = 10;
-        maxBelow = 10;
-        Print("📍 Custom Price Mode: Using 10 levels above/below for focused view");
+        // Custom price mode: Use user-defined level count
+        // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
+        maxAbove = (inpCustomPriceMaxLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : inpCustomPriceMaxLevels;
+        maxBelow = (inpCustomPriceMaxLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : inpCustomPriceMaxLevels;
+        
+        // Additional safety: Minimum 1 level, maximum MAX_SAFE_LEVELS
+        if(maxAbove < 1) maxAbove = 1;
+        if(maxBelow < 1) maxBelow = 1;
+        
+        Print("📍 Custom Price Mode: Using ", maxAbove, " levels above/below (User setting: ", inpCustomPriceMaxLevels, ")");
     } else {
-        // Historical modes: Use full range (1000 levels)
-        maxAbove = 1000;
-        maxBelow = 1000;
-        Print("📊 Historical Mode: Using 1000 levels above/below for full range");
-    }
-    
-    // Apply user-defined limits if they are lower than adaptive values
-    if(inpMaxTHLevelsAbove < maxAbove) {
+        // Historical modes: Use input parameters with safety limits
         maxAbove = inpMaxTHLevelsAbove;
-    }
-    if(inpMaxTHLevelsBelow < maxBelow) {
         maxBelow = inpMaxTHLevelsBelow;
+        
+        // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
+        if(maxAbove > MAX_SAFE_LEVELS) {
+            Print("⚠️ WARNING: inpMaxTHLevelsAbove (", maxAbove, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
+            maxAbove = MAX_SAFE_LEVELS;
+        }
+        if(maxBelow > MAX_SAFE_LEVELS) {
+            Print("⚠️ WARNING: inpMaxTHLevelsBelow (", maxBelow, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
+            maxBelow = MAX_SAFE_LEVELS;
+        }
+        
+        // Safety: Minimum 1 level
+        if(maxAbove < 1) maxAbove = 1;
+        if(maxBelow < 1) maxBelow = 1;
+        
+        Print("📊 Historical Mode: Using ", maxAbove, " levels above, ", maxBelow, " levels below");
     }
 }
 

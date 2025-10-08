@@ -127,8 +127,11 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         
         double priceLevel = midpointPrice + cumulative;
         
-        // Check if we exceeded the highest high (matching Java logic)
-        if(priceLevel > g_highestHigh) break;
+        // Check if we exceeded the highest high (only in non-Custom Price modes)
+        // In Custom Price Mode, we draw exactly the requested number of levels
+        if(g_thStartPointType != TH_START_POINT_CUSTOM_PRICE) {
+            if(priceLevel > g_highestHigh) break;
+        }
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 184)
         // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
@@ -190,8 +193,11 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         
         double priceLevel = midpointPrice - cumulative;
         
-        // Check if we went below the lowest low (matching Java logic)
-        if(priceLevel < g_lowestLow) break;
+        // Check if we went below the lowest low (only in non-Custom Price modes)
+        // In Custom Price Mode, we draw exactly the requested number of levels
+        if(g_thStartPointType != TH_START_POINT_CUSTOM_PRICE) {
+            if(priceLevel < g_lowestLow) break;
+        }
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 210)
         // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
@@ -289,7 +295,9 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     int drawnAbove = 0;
     double priceAbove = midpointPrice + controlDistance;
     
-    while(priceAbove <= g_highestHigh && drawnAbove < effectiveMaxAbove) {
+    // In Custom Price Mode, ignore historical bounds and draw exact count
+    // In other modes, respect historical high boundary
+    while(drawnAbove < effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceAbove <= g_highestHigh)) {
         bool isM = (logicalStep % 3 == 0); // Every 3rd level is M
         string label = isM ? "M" : "C";
         
@@ -362,7 +370,9 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     int drawnBelow = 0;
     double priceBelow = midpointPrice - controlDistance;
     
-    while(priceBelow >= g_lowestLow && drawnBelow < effectiveMaxBelow) {
+    // In Custom Price Mode, ignore historical bounds and draw exact count
+    // In other modes, respect historical low boundary
+    while(drawnBelow < effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceBelow >= g_lowestLow)) {
         bool isM2 = (logicalStep % 3 == 0); // Every 3rd level is M
         string label2 = isM2 ? "M" : "C";
         
@@ -481,7 +491,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     int levelCountAbove = 0;
     double priceAbove = midpointPrice + stepSizePrice;
     
-    while(priceAbove <= g_highestHigh && levelCountAbove < effectiveMaxAbove) {
+    // In Custom Price Mode, ignore historical bounds and draw exact count
+    // In other modes, respect historical high boundary
+    while(levelCountAbove < effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceAbove <= g_highestHigh)) {
         // Get path for this level (matching Java line 97)
         color levelColor;
         ENUM_LINE_STYLE levelStyle;
@@ -516,7 +528,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     int levelCountBelow = 0;
     double priceBelow = midpointPrice - stepSizePrice;
     
-    while(priceBelow >= g_lowestLow && levelCountBelow < effectiveMaxBelow) {
+    // In Custom Price Mode, ignore historical bounds and draw exact count
+    // In other modes, respect historical low boundary
+    while(levelCountBelow < effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceBelow >= g_lowestLow)) {
         // Get path for this level (matching Java line 112)
         color levelColor;
         ENUM_LINE_STYLE levelStyle;

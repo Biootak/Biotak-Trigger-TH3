@@ -58,6 +58,7 @@ input string Group_Separator_CustomPriceLevel = "-------- Custom Price Line ----
 input group "Custom Price Line"
 input color inpCustomPriceLevelColor = clrDodgerBlue;  // Custom Price Line Color
 input int inpCustomPriceLevelWidth = 1;  // Custom Price Line Width
+input int inpCustomPriceMaxLevels = 20;  // Max Levels for Custom Price Mode (Above & Below)
 
 // SS/LS Step Settings
 input string Group_Separator_SSLS = "================ SS/LS Step Mode ================";
