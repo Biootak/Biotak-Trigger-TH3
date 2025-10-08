@@ -149,6 +149,10 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
     // - Custom Price: User-defined (default 20 levels) - focused view around custom price
     // - Historical High/Low/Midpoint: Up to MAX_SAFE_LEVELS (2000) for full historical range
     
+    // DEBUG: Log the current start point type
+    Print("🔍 GetAdaptiveLevelCounts called - g_thStartPointType = ", g_thStartPointType, 
+          " (0=Midpoint, 1=High, 2=Low, 3=Custom)");
+    
     if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
         // Custom price mode: Use user-defined level count
         // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
@@ -651,6 +655,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // Set TH start point type to custom price
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
                 
+                // IMPORTANT: Save to global variable for persistence
+                string symbolName = Symbol();
+                GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, selectedPrice);
+                
                 // Keep the horizontal line for future adjustments
                 // No need to delete vertical line as it's not created anymore
                 // ObjectDelete(0, g_customPriceHorizontalLineName);
@@ -663,7 +671,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 g_redrawTHLevelsNeeded = true;
                 RedrawAllObjects(true);
                 
-                Print("Custom TH start price set to: ", DoubleToString(selectedPrice, Digits));
+                Print("✅ Custom Price Mode activated! Using ", inpCustomPriceMaxLevels, " levels above/below price: ", DoubleToString(selectedPrice, Digits));
             }
         }
         
@@ -691,6 +699,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Set TH start point type to custom price
             g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
             
+            // IMPORTANT: Save to global variable for persistence
+            string symbolName = Symbol();
+            GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, selectedPrice);
+            
             // Keep the horizontal line for future adjustments
             // No need to delete vertical line as it's not created anymore
             // ObjectDelete(0, g_customPriceHorizontalLineName);
@@ -703,7 +715,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             g_redrawTHLevelsNeeded = true;
             RedrawAllObjects(true);
             
-            Print("Custom TH start price set to: ", DoubleToString(selectedPrice, Digits));
+            Print("✅ Custom Price Mode activated! Using ", inpCustomPriceMaxLevels, " levels above/below price: ", DoubleToString(selectedPrice, Digits));
         }
     }
     
