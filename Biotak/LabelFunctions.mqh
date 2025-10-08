@@ -1,0 +1,502 @@
+
+bool DrawMainLevels(const string prefix) {
+    string highTooltip=StringFormat("%s: %s",inpHighLineTooltip,DoubleToString(g_highestHigh,Digits));
+    double pipsToHigh = CalculatePipsDistance(g_highestHigh, g_currentPrice);
+    highTooltip = FormatTooltipWithDistance(highTooltip, g_highestHigh);
+    if(!CreateTHLineObject(prefix+"High",g_highestHigh,inpHighLineColor,inpHighLineStyle,inpHighLineWidth,highTooltip, inpTHLineObjectType, false)) return false;
+    if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"High_PipsLabel", g_highestHigh, pipsToHigh, inpHighLineColor);
+    string lowTooltip=StringFormat("%s: %s",inpLowLineTooltip,DoubleToString(g_lowestLow,Digits));
+    double pipsToLow = CalculatePipsDistance(g_lowestLow, g_currentPrice);
+    lowTooltip = FormatTooltipWithDistance(lowTooltip, g_lowestLow);
+    if(!CreateTHLineObject(prefix+"Low",g_lowestLow,inpLowLineColor,inpLowLineStyle,inpLowLineWidth,lowTooltip, inpTHLineObjectType, false)) return false;
+    if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"Low_PipsLabel", g_lowestLow, pipsToLow, inpLowLineColor);
+    return true;
+}
+
+void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
+    if(dailyClosePrice <= 0) {
+        Print("DrawTHLevels: Invalid daily close price");
+        return;
+    }
+    
+    // Static cache for frequently used values
+    static double s_cachedPointValue = 0;
+    static int s_cachedDigits = 0;
+    static string s_cachedSymbol = "";
+    
+    // Initialize cache once per symbol
+    string currentSymbol = Symbol();
+    if(s_cachedPointValue == 0 || s_cachedSymbol != currentSymbol) {
+        s_cachedPointValue = GetSymbolPoint();
+        s_cachedDigits = (int)MarketInfo(currentSymbol, MODE_DIGITS);
+        s_cachedSymbol = currentSymbol;
+    }
+    
+    string prefix=objectPrefix+"TH_Level_";
+    // Note: ClearAllLevels is called in DrawLevelsBasedOnMode before this function
+    double timeframePercentage=GetTimeframeTH();
+    string structureTimeframe = GetStructureTimeframeForCurrent();
+    double structureTFPercentage=CalculateTimeframeTH(structureTimeframe);
+    if(structureTFPercentage <= 0) {
+        Print("DrawTHLevels: Invalid structure timeframe percentage");
+        return;
+    }
+    double structureMultipliers[] = {1.0, 2.0, 4.0, 8.0, 16.0};
+    double structurePercentages[];
+    if(ArrayResize(structurePercentages, ArraySize(structureMultipliers)) != ArraySize(structureMultipliers)) {
+        Print("DrawTHLevels: Failed to resize structurePercentages array");
+        return;
+    }
+    for(int i=0; i<ArraySize(structureMultipliers); i++) {
+        structurePercentages[i] = structureTFPercentage * structureMultipliers[i];
+        if(structurePercentages[i] <= 0) {
+            Print("DrawTHLevels: Invalid structure percentage at index ", i);
+            return;
+        }
+    }
+    if(timeframePercentage<=0) {
+        Print("DrawTHLevels: Invalid timeframe percentage");
+        return;
+    }
+    
+    // Use cached values instead of recalculating
+    int digits = s_cachedDigits;
+    if(digits < 0 || digits > 8) {
+        Print("DrawTHLevels: Invalid digits value: ", digits);
+        return;
+    }
+    double thStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,timeframePercentage);
+    double structureTFTHStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,structurePercentages[0]);
+    double doubleStructureTFTHStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,structurePercentages[1]);
+    double tripleStructureTFTHStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,structurePercentages[2]);
+    double quadrupleStructureTFTHStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,structurePercentages[3]);
+    double quintupleStructureTFTHStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,structurePercentages[4]);
+    if (thStepSizePoints <= 0 || structureTFTHStepSizePoints <= 0 || doubleStructureTFTHStepSizePoints <= 0) return;
+    // Get midpoint price using utility function
+    double midpointPrice = GetMidpointPrice(g_thStartPointType);
+    if(inpShowMidpointLine) {
+        string lineNameMid=prefix+"Mid";
+        string tooltipMid=StringFormat("Trigger TH Midpoint Level (%s)",DoubleToString(midpointPrice,Digits));
+        double pipsToMid = CalculatePipsDistance(midpointPrice, g_currentPrice);
+        tooltipMid = FormatTooltipWithDistance(tooltipMid, midpointPrice);
+        CreateTHLineObject(lineNameMid,midpointPrice,inpTriggerTHLevelColor,inpTriggerTHLevelStyle,inpTriggerTHLevelWidth,tooltipMid, inpTHLineObjectType, false);
+        if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"Mid_PipsLabel", midpointPrice, pipsToMid, inpTriggerTHLevelColor);
+    }
+    if (inpShowTriggerTHLevels || inpShowStructureTHLines) {
+        // Use cached point value for better performance
+        double pointValue = s_cachedPointValue;
+        double priceLevelAbove = midpointPrice + (thStepSizePoints * pointValue);
+        priceLevelAbove = NormalizeDouble(priceLevelAbove, Digits);
+        int stepCountAbove = 1;
+        int levelCountAbove = 0;
+        while (priceLevelAbove <= g_highestHigh && levelCountAbove < inpMaxTHLevelsAbove) {
+            string lineNameAbove, tooltipAbove;
+            color lineColor;
+            ENUM_LINE_STYLE lineStyle = inpTHLineStyle;
+            int lineWidth;
+            double percentageTooltip = 0.0;
+            if (stepCountAbove % 128 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel5) {
+                lineNameAbove = prefix + "StructureLevel5_Up_" + IntegerToString(stepCountAbove / 128);
+                tooltipAbove = StringFormat("Quintuple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 128, DoubleToString(priceLevelAbove, Digits), quintupleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpQuintupleStructureTHLineColor;
+                lineStyle = inpQuintupleStructureTHLineStyle;
+                lineWidth = inpQuintupleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[4];
+            } else if (stepCountAbove % 64 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel4) {
+                lineNameAbove = prefix + "StructureLevel4_Up_" + IntegerToString(stepCountAbove / 64);
+                tooltipAbove = StringFormat("Quadruple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 64, DoubleToString(priceLevelAbove, Digits), quadrupleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpQuadrupleStructureTHLineColor;
+                lineStyle = inpQuadrupleStructureTHLineStyle;
+                lineWidth = inpQuadrupleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[3];
+            } else if (stepCountAbove % 32 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel3) {
+                lineNameAbove = prefix + "StructureLevel3_Up_" + IntegerToString(stepCountAbove / 32);
+                tooltipAbove = StringFormat("Triple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 32, DoubleToString(priceLevelAbove, Digits), tripleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpTripleStructureTHLineColor;
+                lineStyle = inpTripleStructureTHLineStyle;
+                lineWidth = inpTripleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[2];
+            } else if (stepCountAbove % 16 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel2) {
+                lineNameAbove = prefix + "StructureLevel2_Up_" + IntegerToString(stepCountAbove / 16);
+                tooltipAbove = StringFormat("Double Structure TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 16, DoubleToString(priceLevelAbove, Digits), doubleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpDoubleStructureTHLineColor;
+                lineStyle = inpDoubleStructureTHLineStyle;
+                lineWidth = inpDoubleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[1];
+            } else if (stepCountAbove % 4 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel1) {
+                lineNameAbove = prefix + "StructureLevel1_Up_" + IntegerToString(stepCountAbove / 4);
+                tooltipAbove = StringFormat("TH Line Level (Structure TF) +%d (%s), TH: %.1f pips", stepCountAbove / 4, DoubleToString(priceLevelAbove, Digits), structureTFTHStepSizePoints / 10.0);
+                lineColor = inpStructureTHLineColor;
+                lineStyle = inpStructureTHLineStyle;
+                lineWidth = inpStructureTHLineWidth;
+                percentageTooltip = structurePercentages[0];
+            } else if (inpShowTriggerTHLevels) {
+                string currentTF = GetFractalTimeframeForCurrent();
+                double patternTH = GetLowerTimeframeTH(currentTF, 1);
+                double triggerTH = GetLowerTimeframeTH(currentTF, 2);
+                // Use simple multipliers: SS = 1.5 * Structure, LS = 2.0 * Structure
+                double longStep = timeframePercentage * 2.0;
+                double shortStep = timeframePercentage * 1.5;
+                lineNameAbove = prefix + "TriggerTH_Up_" + IntegerToString(stepCountAbove);
+                tooltipAbove = StringFormat("Trigger TH Level +%d (%s), Long: %.1f, Short: %.1f pips",
+                    stepCountAbove, DoubleToString(priceLevelAbove, Digits),
+                    longStep * thStepSizePoints / 10.0,
+                    shortStep * thStepSizePoints / 10.0);
+                lineColor = inpTriggerTHLevelColor;
+                lineStyle = inpTriggerTHLevelStyle;
+                lineWidth = inpTriggerTHLevelWidth;
+                percentageTooltip = timeframePercentage;
+            } else {
+                priceLevelAbove += (thStepSizePoints * pointValue);
+                priceLevelAbove = NormalizeDouble(priceLevelAbove, Digits);
+                stepCountAbove++;
+                continue;
+            }
+            double pipsToLevelAbove = CalculatePipsDistance(priceLevelAbove, g_currentPrice);
+            tooltipAbove = FormatTooltipWithDistance(tooltipAbove, priceLevelAbove);
+            CreateTHLineObject(lineNameAbove, priceLevelAbove, lineColor, lineStyle, lineWidth, tooltipAbove, inpTHLineObjectType, false);
+            if(inpShowPipDistanceLabels) CreatePipDistanceLabel(lineNameAbove+"_PipsLabel", priceLevelAbove, pipsToLevelAbove, lineColor);
+            
+            priceLevelAbove += (thStepSizePoints * pointValue);
+            priceLevelAbove = NormalizeDouble(priceLevelAbove, Digits);
+            stepCountAbove++;
+            levelCountAbove++;
+        }
+        double priceLevelBelow = midpointPrice - (thStepSizePoints * pointValue);
+        priceLevelBelow = NormalizeDouble(priceLevelBelow, Digits);
+        int stepCountBelow = 1;
+        int levelCountBelow = 0;
+        while (priceLevelBelow >= g_lowestLow && levelCountBelow < inpMaxTHLevelsBelow) {
+            string lineNameBelow, tooltipBelow;
+            color lineColor;
+            ENUM_LINE_STYLE lineStyle = inpTHLineStyle;
+            int lineWidth;
+            double percentageTooltip = 0.0;
+            if (stepCountBelow % 128 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel5) {
+                lineNameBelow = prefix + "StructureLevel5_Down_" + IntegerToString(stepCountBelow / 128);
+                tooltipBelow = StringFormat("Quintuple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 128, DoubleToString(priceLevelBelow, Digits), quintupleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpQuintupleStructureTHLineColor;
+                lineStyle = inpQuintupleStructureTHLineStyle;
+                lineWidth = inpQuintupleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[4];
+            } else if (stepCountBelow % 64 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel4) {
+                lineNameBelow = prefix + "StructureLevel4_Down_" + IntegerToString(stepCountBelow / 64);
+                tooltipBelow = StringFormat("Quadruple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 64, DoubleToString(priceLevelBelow, Digits), quadrupleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpQuadrupleStructureTHLineColor;
+                lineStyle = inpQuadrupleStructureTHLineStyle;
+                lineWidth = inpQuadrupleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[3];
+            } else if (stepCountBelow % 32 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel3) {
+                lineNameBelow = prefix + "StructureLevel3_Down_" + IntegerToString(stepCountBelow / 32);
+                tooltipBelow = StringFormat("Triple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 32, DoubleToString(priceLevelBelow, Digits), tripleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpTripleStructureTHLineColor;
+                lineStyle = inpTripleStructureTHLineStyle;
+                lineWidth = inpTripleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[2];
+            } else if (stepCountBelow % 16 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel2) {
+                lineNameBelow = prefix + "StructureLevel2_Down_" + IntegerToString(stepCountBelow / 16);
+                tooltipBelow = StringFormat("Double Structure TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 16, DoubleToString(priceLevelBelow, Digits), doubleStructureTFTHStepSizePoints / 10.0);
+                lineColor = inpDoubleStructureTHLineColor;
+                lineStyle = inpDoubleStructureTHLineStyle;
+                lineWidth = inpDoubleStructureTHLineWidth;
+                percentageTooltip = structurePercentages[1];
+            } else if (stepCountBelow % 4 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel1) {
+                lineNameBelow = prefix + "StructureLevel1_Down_" + IntegerToString(stepCountBelow / 4);
+                tooltipBelow = StringFormat("TH Line Level (Structure TF) -%d (%s), TH: %.1f pips", stepCountBelow / 4, DoubleToString(priceLevelBelow, Digits), structureTFTHStepSizePoints / 10.0);
+                lineColor = inpStructureTHLineColor;
+                lineStyle = inpStructureTHLineStyle;
+                lineWidth = inpStructureTHLineWidth;
+                percentageTooltip = structurePercentages[0];
+            } else if (inpShowTriggerTHLevels) {
+                string currentTF = GetFractalTimeframeForCurrent();
+                double patternTH = GetLowerTimeframeTH(currentTF, 1);
+                double triggerTH = GetLowerTimeframeTH(currentTF, 2);
+                lineNameBelow = prefix + "TriggerTH_Down_" + IntegerToString(stepCountBelow);
+                // Use simple multipliers: SS = 1.5 * Structure, LS = 2.0 * Structure
+                tooltipBelow = StringFormat("Trigger TH Level -%d (%s), Long: %.1f, Short: %.1f pips",
+                    stepCountBelow, DoubleToString(priceLevelBelow, Digits),
+                    timeframePercentage * 2.0 * thStepSizePoints / 10.0,
+                    timeframePercentage * 1.5 * thStepSizePoints / 10.0);
+                lineColor = inpTriggerTHLevelColor;
+                lineStyle = inpTriggerTHLevelStyle;
+                lineWidth = inpTriggerTHLevelWidth;
+                percentageTooltip = timeframePercentage;
+            } else {
+                priceLevelBelow -= (thStepSizePoints * pointValue);
+                priceLevelBelow = NormalizeDouble(priceLevelBelow, Digits);
+                stepCountBelow++;
+                continue;
+            }
+            double pipsToLevelBelow = NormalizeDouble(MathAbs(priceLevelBelow - g_currentPrice) / Point() / 10.0, 1);
+            tooltipBelow = StringFormat("%s, Distance: +/- %.1f pips", tooltipBelow, pipsToLevelBelow);
+            CreateTHLineObject(lineNameBelow, priceLevelBelow, lineColor, lineStyle, lineWidth, tooltipBelow, inpTHLineObjectType, false);
+            if(inpShowPipDistanceLabels) CreatePipDistanceLabel(lineNameBelow+"_PipsLabel", priceLevelBelow, pipsToLevelBelow, lineColor);
+            
+            priceLevelBelow -= (thStepSizePoints * pointValue);
+            priceLevelBelow = NormalizeDouble(priceLevelBelow, Digits);
+            stepCountBelow++;
+            levelCountBelow++;
+        }
+    }
+}
+
+void SetLabelFont(const string name) {
+    ObjectSetString(0, name, OBJPROP_FONT, inpFontName);
+    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, inpFontSize);
+}
+
+// تحويل اسم الإطار الزمني الطويل إلى اسم مختصر
+string GetShortTimeframeName(const string longTimeframeName) {
+    // تحويل الإطارات الزمنية البسيطة
+    if (longTimeframeName == "M1" || longTimeframeName == "M4" || longTimeframeName == "M16") {
+        return longTimeframeName;
+    }
+    
+    // تحويل الإطارات الزمنية المركبة
+    if (longTimeframeName == "H1+M4") return "H1.4";
+    if (longTimeframeName == "H4+M16") return "H4.16";
+    if (longTimeframeName == "H17+M4") return "H17.4";
+    if (longTimeframeName == "D2+H20+M16") return "D2.20.16";
+    if (longTimeframeName == "D11+H9+M4") return "D11.9.4";
+    if (longTimeframeName == "D45+H12+M16") return "D45.12.16";
+    
+    // إذا لم يتم العثور على تطابق، إرجاع الاسم الأصلي
+    return longTimeframeName;
+}
+
+bool CreateTHLabel(const string objectPrefix, const string timeframeName, const double thValuePoints, const int xPos, const int yPos, const color textColor, const int horizontalSpacing, const int verticalSpacing) {
+    if (!inpShowTHLabels) return true;
+    double thValuePips = NormalizeDouble(thValuePoints / 10.0, 1);
+    double longStepPips = NormalizeDouble(thValuePips * 2.0, 1);
+    double shortStepPips = NormalizeDouble(thValuePips * 1.5, 1);
+    string mainObjName = objectPrefix + "TH_" + timeframeName;
+    string stepsObjName = objectPrefix + "TH_Steps_" + timeframeName;
+    if (ObjectFind(0, mainObjName) < 0) {
+        if (!ObjectCreate(0, mainObjName, OBJ_LABEL, 0, 0, 0)) return false;
+    }
+    if (ObjectFind(0, stepsObjName) < 0) {
+        if (!ObjectCreate(0, stepsObjName, OBJ_LABEL, 0, 0, 0)) return false;
+    }
+    string mainText, stepsText;
+    if (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) {
+        if (inpShowTimeframeInLabels) {
+            mainText = StringFormat("%s: %.1f (S:%.1f L:%.1f)",
+                timeframeName, thValuePips, shortStepPips, longStepPips);
+        } else {
+            mainText = StringFormat("%.1f (S:%.1f L:%.1f)",
+                thValuePips, shortStepPips, longStepPips);
+        }
+        ObjectSetString(0, mainObjName, OBJPROP_TEXT, mainText);
+        ObjectSetInteger(0, mainObjName, OBJPROP_COLOR, textColor);
+        SetLabelFont(mainObjName);
+        ObjectSetString(0, stepsObjName, OBJPROP_TEXT, "");
+        ObjectSetInteger(0, stepsObjName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+    } else {
+        if (inpShowTimeframeInLabels) {
+            // استخدام الاسم المختصر للإطار الزمني في التسميات الأفقية
+            string shortTimeframeName = GetShortTimeframeName(timeframeName);
+            mainText = StringFormat("%s:  %.1f", shortTimeframeName, thValuePips);
+        } else {
+            mainText = StringFormat("%.1f", thValuePips);
+        }
+        int mainWidth = (int)CalculateTextWidth(mainText);
+        string shortStepStr = StringFormat("S: %.1f", shortStepPips);
+        string longStepStr = StringFormat("L: %.1f", longStepPips);
+        int padding = (mainWidth - (int)CalculateTextWidth(shortStepStr + longStepStr)) / 4;
+        string paddingStr = StringRepeat(" ", padding);
+        stepsText = shortStepStr + "  " + longStepStr;
+        ObjectSetString(0, mainObjName, OBJPROP_TEXT, mainText);
+        ObjectSetString(0, stepsObjName, OBJPROP_TEXT, stepsText);
+        ObjectSetInteger(0, mainObjName, OBJPROP_COLOR, textColor);
+        ObjectSetInteger(0, stepsObjName, OBJPROP_COLOR, textColor);
+        SetLabelFont(mainObjName);
+        SetLabelFont(stepsObjName);
+    }
+    ENUM_BASE_CORNER corner = (inpLabelCornerPosition == LABEL_CORNER_LEFT_TOP) ? CORNER_LEFT_UPPER : CORNER_LEFT_LOWER;
+    ENUM_ANCHOR_POINT anchor = (inpLabelCornerPosition == LABEL_CORNER_LEFT_TOP) ? ANCHOR_LEFT_UPPER : ANCHOR_LEFT_LOWER;
+    ObjectSetInteger(0, mainObjName, OBJPROP_CORNER, corner);
+    ObjectSetInteger(0, mainObjName, OBJPROP_ANCHOR, anchor);
+    ObjectSetInteger(0, stepsObjName, OBJPROP_CORNER, corner);
+    ObjectSetInteger(0, stepsObjName, OBJPROP_ANCHOR, anchor);
+    ObjectSetInteger(0, mainObjName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, stepsObjName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, mainObjName, OBJPROP_HIDDEN, false);
+    ObjectSetInteger(0, stepsObjName, OBJPROP_HIDDEN, false);
+    int labelXDistance = MathAbs(xPos) + 5; // Reduced from horizontalSpacing + 10
+    int labelYDistance;
+    int bottomPadding = 20;
+    int labelSpacing = inpFontSize + 12;
+    if (inpLabelArrangement == LABEL_ARRANGEMENT_HORIZONTAL) {
+        if (inpLabelCornerPosition == LABEL_CORNER_LEFT_BOTTOM) {
+            labelYDistance = MathAbs(yPos) + inpFontSize + verticalSpacing + bottomPadding;
+            ObjectSetInteger(0, mainObjName, OBJPROP_YDISTANCE, labelYDistance);
+            ObjectSetInteger(0, stepsObjName, OBJPROP_YDISTANCE, labelYDistance - (inpFontSize + labelSpacing));
+        } else {
+            labelYDistance = MathAbs(yPos) + verticalSpacing;
+            ObjectSetInteger(0, mainObjName, OBJPROP_YDISTANCE, labelYDistance);
+            ObjectSetInteger(0, stepsObjName, OBJPROP_YDISTANCE, labelYDistance + inpFontSize + labelSpacing);
+        }
+    } else {
+        if (inpLabelCornerPosition == LABEL_CORNER_LEFT_BOTTOM) {
+            labelYDistance = MathAbs(yPos) + inpFontSize + verticalSpacing + bottomPadding;
+        } else {
+            labelYDistance = MathAbs(yPos) + verticalSpacing;
+        }
+        ObjectSetInteger(0, mainObjName, OBJPROP_YDISTANCE, labelYDistance);
+    }
+    ObjectSetInteger(0, mainObjName, OBJPROP_XDISTANCE, labelXDistance);
+    ObjectSetInteger(0, stepsObjName, OBJPROP_XDISTANCE, labelXDistance);
+    return true;
+}
+
+void DisplayFractalTHs(const string objectPrefix, const double dailyPriceForTH, const datetime currentTime) {
+    double point = GetSymbolPoint();
+    int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+    if(point == 0 || digits == 0) return;
+    int startXPos = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 5 : inpInitialX;
+    int startYPos = inpInitialY;
+    int currentXPos = startXPos;
+    int currentYPos = startYPos;
+    int yStep = inpVerticalSpacingStandard + 5;
+    int xStep = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 8 : inpHorizontalSpacingFractal * 2 + 5;
+    int maxWidth = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS) - startXPos * 2;
+    int lineHeight = inpFontSize + inpVerticalSpacingStandard;
+    ArrayResize(g_storedTHs, 0); // Clear existing stored THs before displaying fractal THs
+    ArrayResize(g_labelPositions, 0); // Clear label positions
+    string thLabelPrefix = objectPrefix + "TH_";
+    for(int i = 0; i < ArraySize(FRACTAL_TIMEFRAMES); i++) {
+        ObjectDelete(0, thLabelPrefix + FRACTAL_TIMEFRAMES[i]);
+    }
+    for(int i = 0; i < ArraySize(FRACTAL_TIMEFRAMES); i++) {
+        string timeframeName = FRACTAL_TIMEFRAMES[i];
+        double percentage = MODIFIED_FRACTAL_PERCENTAGES[i];
+        double thPoints = CalculateTHPoints(dailyPriceForTH, digits, percentage);
+        int thIndex = ArraySize(g_storedTHs);
+        ArrayResize(g_storedTHs, thIndex + 1);
+        g_storedTHs[thIndex].timeframeName = timeframeName;
+        g_storedTHs[thIndex].thValue = thPoints;
+        StoreLabelPosition(timeframeName, currentXPos, currentYPos);
+        string displayTimeframeName = inpLabelArrangement == LABEL_ARRANGEMENT_HORIZONTAL ? 
+            GetShortTimeframeName(timeframeName) : timeframeName;
+        string labelText = inpShowTimeframeInLabels ?
+            StringFormat("%s: %.1f pips", displayTimeframeName, NormalizeDouble(thPoints / 10.0, 1)) :
+            StringFormat("%.1f pips", NormalizeDouble(thPoints / 10.0, 1));
+        int labelWidth = (int)CalculateTextWidth(labelText);
+        if(inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) {
+            if(!CreateTHLabel(objectPrefix, timeframeName, thPoints, currentXPos, currentYPos, FRACTAL_COLORS[i], xStep, yStep)) continue;
+            currentYPos += lineHeight;
+        } else {
+            if(currentXPos + labelWidth + xStep > maxWidth) {
+                currentXPos = startXPos;
+                currentYPos += lineHeight;
+            }
+            if(!CreateTHLabel(objectPrefix, timeframeName, thPoints, currentXPos, currentYPos, FRACTAL_COLORS[i], xStep, yStep)) continue;
+            currentXPos += labelWidth + xStep + 10;
+        }
+    }
+}
+
+void DisplayStandardTHs(const string objectPrefix, const double dailyPriceForTH, const datetime currentTime) {
+    double point = GetSymbolPoint();
+    int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+    if(point == 0 || digits == 0) return;
+    int startXPos = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 5 : inpInitialX;
+    int startYPos = inpInitialY;
+    int currentXPos = startXPos;
+    int currentYPos = startYPos;
+    int yStep = inpVerticalSpacingStandard + inpFontSize + 5;
+    int xStep = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 8 : inpHorizontalSpacingStandard * 2 + 5;
+    int maxWidth = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS) - startXPos * 2;
+    int lineHeight = inpFontSize + inpVerticalSpacingStandard;
+    if(inpShowFractalTHs) {
+        if(inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) {
+            currentYPos += ArraySize(FRACTAL_TIMEFRAMES) * lineHeight;
+        } else {
+            int fractalLabelsWidth = 0;
+            int fractalRows = 1;
+            for(int i = 0; i < ArraySize(FRACTAL_TIMEFRAMES); i++) {
+                string displayTimeframeName = inpLabelArrangement == LABEL_ARRANGEMENT_HORIZONTAL ? 
+                    GetShortTimeframeName(FRACTAL_TIMEFRAMES[i]) : FRACTAL_TIMEFRAMES[i];
+                string labelText = inpShowTimeframeInLabels ?
+                    StringFormat("%s: %.1f pips", displayTimeframeName, 0.0) :
+                    StringFormat("%.1f pips", 0.0);
+                int labelWidth = (int)CalculateTextWidth(labelText) + xStep;
+                if(fractalLabelsWidth + labelWidth > maxWidth) {
+                    fractalRows++;
+                    fractalLabelsWidth = labelWidth;
+                } else {
+                    fractalLabelsWidth += labelWidth;
+                }
+            }
+            currentYPos += (fractalRows * lineHeight) + inpVerticalSpacingStandard;
+        }
+    }
+    string thLabelPrefix = objectPrefix + "TH_";
+    for(int i = 0; i < ArraySize(STANDARD_TIMEFRAMES); i++) {
+        ObjectDelete(0, thLabelPrefix + STANDARD_TIMEFRAMES[i]);
+    }
+    for(int i = 0; i < ArraySize(STANDARD_TIMEFRAMES); i++) {
+        string timeframeName = STANDARD_TIMEFRAMES[i];
+        double percentage = CalculatePercentage(STANDARD_MINUTES[i]);
+        double thPoints = CalculateTHPoints(dailyPriceForTH, digits, percentage);
+        int thIndex = ArraySize(g_storedTHs);
+        ArrayResize(g_storedTHs, thIndex + 1);
+        g_storedTHs[thIndex].timeframeName = timeframeName;
+        g_storedTHs[thIndex].thValue = thPoints;
+        string displayTimeframeName = inpLabelArrangement == LABEL_ARRANGEMENT_HORIZONTAL ? 
+            GetShortTimeframeName(timeframeName) : timeframeName;
+        string labelText = inpShowTimeframeInLabels ?
+            StringFormat("%s: %.1f pips", displayTimeframeName, NormalizeDouble(thPoints / 10.0, 1)) :
+            StringFormat("%.1f pips", NormalizeDouble(thPoints / 10.0, 1));
+        int labelWidth = (int)CalculateTextWidth(labelText);
+        if(inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) {
+            if(!CreateTHLabel(objectPrefix, timeframeName, thPoints, currentXPos, currentYPos, STANDARD_COLORS[0], xStep, yStep)) continue;
+            currentYPos += lineHeight;
+        } else {
+            if(currentXPos + labelWidth + xStep > maxWidth) {
+                currentXPos = startXPos;
+                currentYPos += lineHeight;
+            }
+            if(!CreateTHLabel(objectPrefix, timeframeName, thPoints, currentXPos, currentYPos, STANDARD_COLORS[0], xStep, yStep)) continue;
+            currentXPos += labelWidth + xStep + 20;
+        }
+    }
+}
+
+void StoreLabelPosition(const string name, const int xPos, const int yPos) {
+    for(int i=0; i<ArraySize(g_labelPositions); i++) {
+        if(g_labelPositions[i].name == name) {
+            g_labelPositions[i].xPos = xPos;
+            g_labelPositions[i].yPos = yPos;
+            return;
+        }
+    }
+    int size=ArraySize(g_labelPositions);
+    if(ArrayResize(g_labelPositions,size+1)) {
+        g_labelPositions[size].name=name;
+        g_labelPositions[size].xPos=xPos;
+        g_labelPositions[size].yPos=yPos;
+    } else {
+        Print("StoreLabelPosition: Failed to resize array");
+    }
+}
+
+int GetStoredXPosition(const string name) {
+    for(int i=0; i<ArraySize(g_labelPositions); i++) if(g_labelPositions[i].name==name) return g_labelPositions[i].xPos;
+    return inpInitialX;
+}
+
+double CalculateTextWidth(string text) {
+    double averageCharWidth=inpFontSize*0.7;
+    double plusFactor=StringFind(text,"+")>=0?inpFontSize*0.3:0;
+    double numberFactor=StringLen(text)-StringReplace(text,"0123456789","")>0?inpFontSize*0.2:0;
+    return StringLen(text)*averageCharWidth+plusFactor+numberFactor;
+}
+
+string StringRepeat(string str, int count) {
+    string result = "";
+    for(int i=0; i<count; i++) {
+        result = result + str;
+    }
+    return result;
+}

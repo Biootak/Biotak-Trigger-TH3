@@ -1,0 +1,212 @@
+#property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
+#property link "@biotak"
+#property version "2.14"
+#property strict
+#property indicator_chart_window
+
+#include "ConstantsAndEnums.mqh"
+
+//============================================================================
+//  SECTION 1: GENERAL & DISPLAY SETTINGS
+//============================================================================
+
+// General
+input string Group_Separator_General = "================ General ================";
+input group "General"
+input string inpObjectPrefix = "THLevels";  // Object Prefix
+input string inpHideKey = "F";  // Hide/Show Key
+
+// Display - What to Show
+input string Group_Separator_Display = "================ Display ================";
+input group "Display"
+input bool inpShowTHLevels = true;  // Show TH Levels
+input bool inpShowStructureTHLines = true;  // Show Structure Lines
+input bool inpShowTriggerTHLevels = false;  // Show Trigger Levels
+input bool inpShowMidpointLine = true;  // Show Midpoint Line
+input bool inpShowPipDistanceLabels = true;  // Show Pip Distance Labels
+input bool inpShowTHLabels = true;  // Show TH Labels
+input bool inpShowFractalTHs = true;  // Show Fractal THs
+input bool inpShowStandardTHs = false;  // Show Standard THs
+input int inpMaxTHLevelsAbove = 1000;  // Max Levels (Auto: 10 for Custom, 1000 for Historical)
+input int inpMaxTHLevelsBelow = 1000;  // Max Levels (Auto: 10 for Custom, 1000 for Historical)
+
+// Visual - Fonts & Colors
+input string Group_Separator_Visual = "================ Visual (Fonts & Colors) ================";
+input group "Visual"
+input string inpFontName = "Arial Black";  // Font Name
+input int inpFontSize = 8;  // Font Size
+input bool inpFontBold = true;  // Font Bold
+input color inpLabelTextColor = clrWhite;  // Label Text Color
+input bool inpShowTimeframeInLabels = true;  // Show Timeframe in Labels
+
+//============================================================================
+//  SECTION 2: TH CALCULATION & STEP MODES
+//============================================================================
+
+// TH Calculation
+input string Group_Separator_THCalc = "================ TH Calculation ================";
+input group "TH Calculation"
+input ENUM_STEP_CALCULATION_MODE inpStepCalculationMode = TH_STEP;  // Step Mode (TH | SS_LS | M | E)
+input ENUM_TH_START_POINT_TYPE inpTHStartPointType = TH_START_POINT_MIDPOINT;  // Start Point
+input ENUM_APPLIED_PRICE inpTHPriceType = PRICE_CLOSE;  // Price Type for TH Calculation
+input ENUM_LINE_STYLE inpTHLineStyle = STYLE_DOT;  // Default Line Style
+input double inpCustomTHStartPrice = 0.0;  // Custom Start Price (if applicable)
+input string inpCustomPriceKey = "C";  // Hotkey: Set Custom Price
+
+// Custom Price Line Styling
+input string Group_Separator_CustomPriceLevel = "-------- Custom Price Line --------";
+input group "Custom Price Line"
+input color inpCustomPriceLevelColor = clrDodgerBlue;  // Custom Price Line Color
+input int inpCustomPriceLevelWidth = 1;  // Custom Price Line Width
+
+// SS/LS Step Settings
+input string Group_Separator_SSLS = "================ SS/LS Step Mode ================";
+input group "SS/LS Step Mode"
+input string Info_SSLS_Help = "--- Formula: SS = TH x 1.5 | LS = TH x 2.0 | Alternating Pattern ---";  // Help
+input bool inpLSFirst = true;  // Start Pattern: LS First (then alternates SS/LS)
+input color inpSSLevelColor = clrYellow;  // SS Level Color
+input color inpLSLevelColor = clrOrange;  // LS Level Color
+input ENUM_LINE_STYLE inpSSLevelStyle = STYLE_DOT;  // SS Level Style
+input ENUM_LINE_STYLE inpLSLevelStyle = STYLE_DOT;  // LS Level Style
+input int inpSSLevelWidth = 1;  // SS Level Width
+input int inpLSLevelWidth = 1;  // LS Level Width
+// M Step Settings
+input string Group_Separator_MStep = "================ M Step Mode ================";
+input group "M Step Mode"
+input string Info_MStep_Help = "--- Formula: C = Control | M = Every 3rd C Level ---";  // Help
+input ENUM_MSTEP_BASIS_TYPE inpMStepBasisType = MSTEP_BASIS_C_BASED;  // Basis: C-Based (C ladder) or M-Equal (equal M spacing)
+input color inpCLevelColor = clrDodgerBlue;  // C Level Color (Dodger Blue)
+input color inpMLevelColor = clrGold;  // M Level Color (Gold)
+input ENUM_LINE_STYLE inpCLevelStyle = STYLE_DOT;  // C Level Style
+input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style
+input int inpCLevelWidth = 1;  // C Level Width
+input int inpMLevelWidth = 1;  // M Level Width
+
+// E Step Settings (E Mode or TP Mode)
+input string Group_Separator_EStep = "================ E Step Mode ================";
+input group "E Step Mode"
+input bool inpUseTPForEStep = false;  // Use TP (3xE) instead of E (0.75xTH)
+input string Info_EStep_Help = "--- Formula: OFF = E Mode (TH x 0.75) | ON = TP Mode (TH x 2.25) ---";  // Help
+
+//============================================================================
+//  SECTION 3: HISTORICAL DATA & LEVELS
+//============================================================================
+
+// Historical High/Low Lines
+input string Group_Separator_Historical = "================ Historical High/Low Lines ================";
+input group "Historical"
+input string inpHighLineTooltip = "Historical High";  // High Line Tooltip
+input string inpLowLineTooltip = "Historical Low";  // Low Line Tooltip
+input color inpHighLineColor = C'240,128,128';  // High Line Color (LightCoral)
+input color inpLowLineColor = C'135,206,250';  // Low Line Color (LightSkyBlue)
+input ENUM_LINE_STYLE inpHighLineStyle = STYLE_DASHDOT;  // High Line Style
+input ENUM_LINE_STYLE inpLowLineStyle = STYLE_DASHDOT;  // Low Line Style
+input int inpHighLineWidth = 1;  // High Line Width
+input int inpLowLineWidth = 1;  // Low Line Width
+
+// Historical Data Settings
+input string Group_Separator_Historical_Data = "================ Historical Data Period ================";
+input group "Historical Data"
+input ENUM_TIMEFRAMES inpHistoricalTimeframe = PERIOD_MN1;  // Timeframe for Historical Analysis
+input int inpHistoricalPeriods = 0;  // Number of Historical Periods (0=Auto)
+
+//============================================================================
+//  SECTION 4: TRIGGER & STRUCTURE LEVELS
+//============================================================================
+
+// Trigger Levels
+input string Group_Separator_TriggerLevels = "================ Trigger Levels ================";
+input group "Trigger Levels"
+input color inpTriggerTHLevelColor = clrSilver;  // Trigger Line Color
+input ENUM_LINE_STYLE inpTriggerTHLevelStyle = STYLE_DOT;  // Trigger Line Style
+input int inpTriggerTHLevelWidth = 1;  // Trigger Line Width
+input color inpTriggerTHLevelLabelColor = clrGray;  // Trigger Label Color
+
+// Structure Levels (Collapsible Groups)
+input string Group_Separator_StructureTH = "================ Structure Levels ================";
+input group "Structure Levels"
+
+// Structure Level 1
+input string Group_Separator_Level1 = "-------- Level 1 (Single Structure) --------";
+input group "Structure Level 1"
+input bool inpShowStructureTHLineLevel1 = true;  // Show Level 1
+input color inpStructureTHLineColor = C'100,149,237';  // Color (CornflowerBlue)
+input ENUM_LINE_STYLE inpStructureTHLineStyle = STYLE_DOT;  // Line Style
+input int inpStructureTHLineWidth = 1;  // Line Width
+input color inpStructureTHLineLevel1LabelColor = C'100,149,237';  // Label Color
+
+// Structure Level 2
+input string Group_Separator_Level2 = "-------- Level 2 (Double Structure) --------";
+input group "Structure Level 2"
+input bool inpShowStructureTHLineLevel2 = true;  // Show Level 2
+input color inpDoubleStructureTHLineColor = C'60,179,113';  // Color (MediumSeaGreen)
+input ENUM_LINE_STYLE inpDoubleStructureTHLineStyle = STYLE_DOT;  // Line Style
+input int inpDoubleStructureTHLineWidth = 1;  // Line Width
+input color inpDoubleStructureTHLineLevel2LabelColor = C'60,179,113';  // Label Color
+
+// Structure Level 3
+input string Group_Separator_Level3 = "-------- Level 3 (Triple Structure) --------";
+input group "Structure Level 3"
+input bool inpShowStructureTHLineLevel3 = true;  // Show Level 3
+input color inpTripleStructureTHLineColor = C'138,43,226';  // Color (BlueViolet)
+input ENUM_LINE_STYLE inpTripleStructureTHLineStyle = STYLE_DOT;  // Line Style
+input int inpTripleStructureTHLineWidth = 1;  // Line Width
+input color inpTripleStructureTHLineLevel3LabelColor = C'138,43,226';  // Label Color
+
+// Structure Level 4
+input string Group_Separator_Level4 = "-------- Level 4 (Quadruple Structure) --------";
+input group "Structure Level 4"
+input bool inpShowStructureTHLineLevel4 = true;  // Show Level 4
+input color inpQuadrupleStructureTHLineColor = C'255,140,0';  // Color (DarkOrange)
+input ENUM_LINE_STYLE inpQuadrupleStructureTHLineStyle = STYLE_DOT;  // Line Style
+input int inpQuadrupleStructureTHLineWidth = 1;  // Line Width
+input color inpQuadrupleStructureTHLineLevel4LabelColor = C'255,140,0';  // Label Color
+
+// Structure Level 5
+input string Group_Separator_Level5 = "-------- Level 5 (Quintuple Structure) --------";
+input group "Structure Level 5"
+input bool inpShowStructureTHLineLevel5 = true;  // Show Level 5
+input color inpQuintupleStructureTHLineColor = C'205,92,92';  // Color (IndianRed)
+input ENUM_LINE_STYLE inpQuintupleStructureTHLineStyle = STYLE_DOT;  // Line Style
+input int inpQuintupleStructureTHLineWidth = 1;  // Line Width
+input color inpQuintupleStructureTHLineLevel5LabelColor = C'205,92,92';  // Label Color
+
+//============================================================================
+//  SECTION 5: ALERTS
+//============================================================================
+
+// Alerts
+input string Group_Separator_AlertSettings = "================ Alerts ================";
+input group "Alerts"
+input bool inpEnableHighLowAlerts = false;  // Enable High/Low Alerts
+input bool inpEnableTHAlerts = false;  // Enable TH Alerts
+input bool inpEnableStructureTHAlerts = false;  // Enable Structure Alerts
+input bool inpAlertOnce = true;  // Alert Once Per Bar
+input bool inpPlaySound = true;  // Play Sound
+input string inpAlertSoundFile = "alert.wav";  // Sound File Name
+input bool inpSendNotification = false;  // Send Push Notification
+input bool inpSendEmail = false;  // Send Email Alert
+
+//============================================================================
+//  SECTION 6: ADVANCED SETTINGS (Less Frequently Used)
+//============================================================================
+
+// Line Object Type
+input string Group_Separator_LineObject = "================ Line Object Type ================";
+input group "Line Object Type"
+input ENUM_LINE_OBJECT_TYPE inpTHLineObjectType = LINE_OBJECT_HORIZONTAL_LINE;  // Line Object Type
+
+// Label Positioning (Advanced)
+input string Group_Separator_Labels = "================ Label Positioning (Advanced) ================";
+input group "Label Positioning"
+input ENUM_LABEL_CORNER_POSITION inpLabelCornerPosition = LABEL_CORNER_LEFT_BOTTOM;  // Label Corner Position
+input ENUM_LABEL_ARRANGEMENT inpLabelArrangement = LABEL_ARRANGEMENT_HORIZONTAL;  // Label Arrangement
+input int inpInitialX = 20;  // Initial X Position
+input int inpInitialY = 10;  // Initial Y Position
+input int inpHorizontalSpacingFractal = 18;  // Horizontal Spacing (Fractal)
+input int inpHorizontalSpacingStandard = 18;  // Horizontal Spacing (Standard)
+input int inpVerticalSpacingStandard = 18;  // Vertical Spacing (Standard)
+input int inpHorizontalSpacingStructure = 18;  // Horizontal Spacing (Structure)
+input int inpVerticalSpacingStructureLabels = 18;  // Vertical Spacing (Structure)
+input int inpLabelSpacing = 18;  // General Label Spacing
+input int inpMaxLabelWidth = 250;  // Maximum Label Width

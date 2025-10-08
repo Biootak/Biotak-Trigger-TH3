@@ -1,0 +1,729 @@
+int OnInitHandler() {
+    // Safety: Limit max levels to prevent performance issues
+    // Note: Since input parameters cannot be modified, we validate them here
+    if(inpMaxTHLevelsAbove > MAX_SAFE_LEVELS) {
+        Print("⚠️ WARNING: inpMaxTHLevelsAbove (", inpMaxTHLevelsAbove, ") exceeds MAX_SAFE_LEVELS (", MAX_SAFE_LEVELS, ")");
+        Print("⚠️ Please reduce inpMaxTHLevelsAbove to ", MAX_SAFE_LEVELS, " or less for optimal performance");
+    }
+    if(inpMaxTHLevelsBelow > MAX_SAFE_LEVELS) {
+        Print("⚠️ WARNING: inpMaxTHLevelsBelow (", inpMaxTHLevelsBelow, ") exceeds MAX_SAFE_LEVELS (", MAX_SAFE_LEVELS, ")");
+        Print("⚠️ Please reduce inpMaxTHLevelsBelow to ", MAX_SAFE_LEVELS, " or less for optimal performance");
+    }
+    
+    if(inpFontSize <= 0 || inpFontSize > 100) {
+        Print("OnInit: Invalid font size value (", inpFontSize, "). Must be between 1 and 100");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpInitialX < 0 || inpInitialY < 0) {
+        Print("OnInit: Invalid initial position values (X:", inpInitialX, ", Y:", inpInitialY, "). Must be non-negative");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpHorizontalSpacingFractal < 0 || inpVerticalSpacingStandard < 0 ||
+       inpHorizontalSpacingStandard < 0 || inpVerticalSpacingStructureLabels < 0) {
+        Print("OnInit: Invalid spacing values. All spacing parameters must be non-negative");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpHighLineWidth <= 0 || inpLowLineWidth <= 0 || inpTriggerTHLevelWidth <= 0) {
+        Print("OnInit: Invalid line width values. All line widths must be positive");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpLabelSpacing < 0 || inpMaxLabelWidth <= 0) {
+        Print("OnInit: Invalid label spacing or width values");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpMaxTHLevelsAbove <= 0 || inpMaxTHLevelsBelow <= 0) {
+        Print("OnInit: Invalid max TH levels value. Must be positive");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    ChartSetInteger(0, CHART_SHOW_GRID, false);
+    // ChartSetInteger(0, CHART_COLOR_BACKGROUND, clrLavender);
+    CheckArraySizes();
+    if(!UpdateHistoricalValues()) {Print("OnInit: UpdateHistoricalValues failed. Error: ", GetLastError()); return INIT_FAILED;}
+    g_initialized=true;
+    g_calculatedOnce=false;
+    g_dailyClosePriceForTH=GetPriceForPreviousDay(inpTHPriceType);
+    if(g_dailyClosePriceForTH==EMPTY_VALUE) {g_dailyClosePriceForTH=EMPTY_VALUE; Print("OnInit: GetPriceForPreviousDay failed, returning INIT_FAILED."); return INIT_FAILED;}
+    
+    // Check if custom price is actively set (via global variable from pressing C key)
+    string symbolName = Symbol();
+    if(GlobalVariableCheck("Biotak_CustomTHStartPrice_" + symbolName)) {
+        // Custom price exists - use it (user pressed C and set custom price)
+        g_customTHStartPrice = GlobalVariableGet("Biotak_CustomTHStartPrice_" + symbolName);
+        g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        Print("OnInit: Restored custom TH start price: ", g_customTHStartPrice);
+    } else {
+        // No custom price set - use the input parameter values
+        g_customTHStartPrice = inpCustomTHStartPrice;
+        g_thStartPointType = inpTHStartPointType;
+    }
+    
+    g_redrawTHLevelsNeeded = true;
+    Print("======== Biotak Trigger TH3 - Version 3.00 ========");
+    Print("NEW: SS/LS, M, E, TP step calculation modes added!");
+    Print("Features: Multiple step modes, configurable basis types, advanced level drawing");
+    Print("To enable 'Chart Shift': Right-click chart > Chart Shift (or F11)");
+    return INIT_SUCCEEDED;
+}
+
+// Helper function to clean up custom price selection objects
+void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = false)
+{
+    // No need to delete vertical line as it's not created anymore
+    
+    // Only delete the horizontal line if we're in the initial selection mode or if forceDelete is true
+    if (g_waitingForCustomPriceClick || forceDelete) {
+        ObjectDelete(0, g_customPriceHorizontalLineName);
+        g_customPriceLineCreated = false;
+    }
+    
+    g_waitingForCustomPriceClick = false;
+    
+    // If resetGlobalVars is true, also reset the global variables
+    if (resetGlobalVars) {
+        DeleteCustomPriceGlobalVariables(Symbol());
+        g_customTHStartPrice = 0.0;
+        g_thStartPointType = inpTHStartPointType;
+    }
+}
+
+void OnDeinitHandler(const int reason) {
+    // Only clean up the global variable if the indicator is being permanently removed,
+    // not when just changing timeframe or parameters.
+    if(reason == REASON_REMOVE || reason == REASON_CHARTCLOSE || reason == REASON_CLOSE)
+    {
+        // Clean up the terminal global variable on exit
+        string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+        GlobalVariableDel(gvar_name);
+        
+        // Clean up custom price global variables
+        DeleteCustomPriceGlobalVariables(Symbol());
+    }
+
+    // Clean up custom price selection objects (force delete the line)
+    CleanupCustomPriceObjects(false, true);
+    
+    ObjectsDeleteAll(0, inpObjectPrefix);
+    ArrayFree(g_thCache);
+    ArrayFree(g_storedTHs);
+    ArrayFree(g_labelPositions);
+    g_initialized = false;
+    g_calculatedOnce = false;
+    g_redrawTHLevelsNeeded = true;
+    g_highestHigh = EMPTY_VALUE;
+    g_lowestLow = EMPTY_VALUE;
+    g_currentPrice = 0.0;
+    g_lastCalculation = 0;
+    g_lastHistoricalUpdate = 0;
+    g_dailyClosePriceForTH = EMPTY_VALUE;
+}
+
+//+------------------------------------------------------------------+
+//| Clear all level objects from all modes                          |
+//+------------------------------------------------------------------+
+void ClearAllLevels(const string objectPrefix)
+{
+    // Delete all level objects from all modes to prevent overlapping when switching modes
+    // Use ObjectsTotal with explicit chart_id parameter to avoid ambiguity
+    for(int i = ObjectsTotal(0, -1, -1) - 1; i >= 0; i--) {
+        string objName = ObjectName(0, i, -1, -1);
+        // Check for all mode prefixes
+        if(StringFind(objName, objectPrefix + "SSLS_") >= 0 ||     // SS/LS mode
+           StringFind(objName, objectPrefix + "M_") >= 0 ||         // M mode
+           StringFind(objName, objectPrefix + "MLabel_") >= 0 ||    // M labels
+           StringFind(objName, objectPrefix + "MEq_") >= 0 ||       // M Equal mode
+           StringFind(objName, objectPrefix + "MEqLabel_") >= 0 ||  // M Equal labels
+           StringFind(objName, objectPrefix + "E_") >= 0 ||         // E mode
+           StringFind(objName, objectPrefix + "TP_") >= 0 ||        // TP mode
+           StringFind(objName, objectPrefix + "TH_Level_") >= 0) {  // TH mode
+            ObjectDelete(0, objName);
+        }
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Get adaptive level counts based on start point type             |
+//+------------------------------------------------------------------+
+void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
+{
+    // Adaptive level counts based on start point type:
+    // - Custom Price: 10 levels (focused view around custom price)
+    // - Historical High/Low/Midpoint: 1000 levels (full historical range)
+    
+    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+        // Custom price mode: Show only 10 levels above and below
+        maxAbove = 10;
+        maxBelow = 10;
+        Print("📍 Custom Price Mode: Using 10 levels above/below for focused view");
+    } else {
+        // Historical modes: Use full range (1000 levels)
+        maxAbove = 1000;
+        maxBelow = 1000;
+        Print("📊 Historical Mode: Using 1000 levels above/below for full range");
+    }
+    
+    // Apply user-defined limits if they are lower than adaptive values
+    if(inpMaxTHLevelsAbove < maxAbove) {
+        maxAbove = inpMaxTHLevelsAbove;
+    }
+    if(inpMaxTHLevelsBelow < maxBelow) {
+        maxBelow = inpMaxTHLevelsBelow;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Helper structure to hold common calculation values              |
+//+------------------------------------------------------------------+
+struct StepCalculationData {
+    double thValue;              // TH value in points
+    double structureValue;       // Structure value in points
+    double patternValue;         // Pattern value in points
+    double triggerValue;         // Trigger value in points
+    double shortStep;            // SS = 1.5 * Structure
+    double longStep;             // LS = 2.0 * Structure
+    double pointSize;            // Point size for conversion
+    double midpointPrice;        // Start point price
+    int maxLevelsAbove;          // Adaptive max levels above
+    int maxLevelsBelow;          // Adaptive max levels below
+};
+
+//+------------------------------------------------------------------+
+//| Calculate common values used across all step modes              |
+//+------------------------------------------------------------------+
+bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &data)
+{
+    if(dailyClosePrice <= 0) {
+        Print("CalculateCommonStepData: Invalid daily close price");
+        return false;
+    }
+    
+    // Calculate TH and fractal values in points
+    double timeframePercentage = GetTimeframeTH();
+    int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+    
+    data.thValue = CalculateTHPoints(dailyClosePrice, digits, timeframePercentage);
+    CalculateFractalValues(data.thValue, data.structureValue, data.patternValue, data.triggerValue);
+    
+    // Calculate SS/LS values using simple multipliers (in points)
+    // SS = 1.5 * Structure, LS = 2.0 * Structure
+    data.shortStep = data.structureValue * 1.5;
+    data.longStep = data.structureValue * 2.0;
+    
+    // Get point size for conversion
+    data.pointSize = Point();
+    
+    // Get midpoint price using utility function
+    data.midpointPrice = GetMidpointPrice(g_thStartPointType);
+    
+    // Validate midpoint price
+    if(data.midpointPrice <= 0 || data.midpointPrice == EMPTY_VALUE) {
+        Print("⚠️ ERROR: Invalid midpoint price! g_highestHigh=", g_highestHigh, ", g_lowestLow=", g_lowestLow);
+        return false;
+    }
+    
+    // Get adaptive level counts based on start point type
+    GetAdaptiveLevelCounts(data.maxLevelsAbove, data.maxLevelsBelow);
+    
+    return true;
+}
+
+//+------------------------------------------------------------------+
+//| Wrapper function to handle different step calculation modes     |
+//+------------------------------------------------------------------+
+void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePrice)
+{
+    // Clear all existing levels from all modes to prevent overlapping
+    ClearAllLevels(objectPrefix);
+    
+    // Draw based on selected mode
+    switch(inpStepCalculationMode) {
+        case SS_LS_STEP:
+        {
+            StepCalculationData data;
+            if(!CalculateCommonStepData(dailyClosePrice, data)) return;
+            
+            // SS = 1.5 * Structure, LS = 2.0 * Structure (already calculated in data)
+            double ssValuePrice = data.shortStep * data.pointSize;
+            double lsValuePrice = data.longStep * data.pointSize;
+            
+            DrawSSLSLevels(objectPrefix, data.midpointPrice, ssValuePrice, lsValuePrice, inpLSFirst,
+                          data.maxLevelsAbove, data.maxLevelsBelow);
+            break;
+        }
+        
+        case M_STEP:
+        {
+            StepCalculationData data;
+            if(!CalculateCommonStepData(dailyClosePrice, data)) return;
+            
+            // Calculate control value in points
+            double controlValue = CalculateControlValue(data.shortStep, data.longStep);
+            double controlValuePrice = controlValue * data.pointSize;
+            
+            if(inpMStepBasisType == MSTEP_BASIS_C_BASED) {
+                DrawMLevels(objectPrefix, data.midpointPrice, controlValuePrice,
+                           data.maxLevelsAbove, data.maxLevelsBelow);
+            } else {
+                double mDistance = CalculateMDistance(controlValue);
+                double mDistancePrice = mDistance * data.pointSize;
+                DrawMEqualLevels(objectPrefix, data.midpointPrice, mDistancePrice,
+                                data.maxLevelsAbove, data.maxLevelsBelow);
+            }
+            break;
+        }
+        
+        case E_STEP:
+        {
+            StepCalculationData data;
+            if(!CalculateCommonStepData(dailyClosePrice, data)) return;
+            
+            // Calculate E value, optionally multiply by 3 for TP mode
+            double eValue = CalculateEStep(data.thValue);
+            double finalValue = inpUseTPForEStep ? CalculateTPStep(eValue) : eValue;
+            double finalValuePrice = finalValue * data.pointSize;
+            
+            // Determine mode name for labels
+            string modeName = inpUseTPForEStep ? "TP" : "E";
+            
+            // Use DrawTHLevelsWithStep for E and TP modes
+            DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, finalValuePrice, modeName,
+                                data.maxLevelsAbove, data.maxLevelsBelow);
+            break;
+        }
+        
+        case TH_STEP:
+        default:
+            // Use original DrawTHLevels for traditional TH mode
+            DrawTHLevels(objectPrefix, dailyClosePrice);
+            break;
+    }
+}
+
+void RedrawAllObjects(bool force_redraw=false)
+{
+    datetime currentTime = TimeCurrent();
+
+    // Check if custom price line exists and is being dragged (for live update)
+    bool customPriceLineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
+    
+    // Throttle updates to prevent excessive calculations (5 seconds), can be bypassed
+    // BUT: Allow frequent updates if custom price line is active (for live dragging)
+    if(!force_redraw && !customPriceLineExists && currentTime - g_lastCalculation < 5 && g_initialized) return;
+    g_lastCalculation = currentTime;
+
+    string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+    g_currentPrice = iClose(Symbol(), Period(), 0);
+    if(g_currentPrice <= 0) return;
+
+    if(currentTime - g_lastHistoricalUpdate >= 3600 || !g_initialized)
+    {
+        if(!UpdateHistoricalValues()) { Print("RedrawAllObjects: UpdateHistoricalValues failed."); return; }
+        g_initialized = true;
+        g_calculatedOnce = false;
+        g_redrawTHLevelsNeeded = true;
+    }
+
+    DrawMainLevels(objectPrefix);
+
+    if(!g_calculatedOnce)
+    {
+        if (g_dailyClosePriceForTH == EMPTY_VALUE)
+        {
+            g_dailyClosePriceForTH = GetPriceForPreviousDay(inpTHPriceType);
+            if (g_dailyClosePriceForTH == EMPTY_VALUE) { g_dailyClosePriceForTH = g_currentPrice; }
+        }
+        if(inpShowTHLabels && inpShowFractalTHs) DisplayFractalTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
+        if(inpShowTHLabels && inpShowStandardTHs) DisplayStandardTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
+        if(inpShowTHLevels) g_redrawTHLevelsNeeded = true;
+        g_calculatedOnce = true;
+    }
+
+    double currentDailyClosePrice = GetPriceForPreviousDay(inpTHPriceType);
+    if (currentDailyClosePrice != EMPTY_VALUE && currentDailyClosePrice != g_dailyClosePriceForTH)
+    {
+        g_dailyClosePriceForTH = currentDailyClosePrice;
+        g_redrawTHLevelsNeeded = true;
+    }
+
+    // Check if custom price line is being dragged (live update)
+    if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
+        double currentLinePrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
+        
+        // Check if line is being dragged
+        if(currentLinePrice > 0) {
+            // Detect if dragging
+            if(MathAbs(currentLinePrice - g_lastCustomPriceLinePos) > Point() * 0.1) {
+                g_customPriceLineDragging = true;
+                g_lastCustomPriceLinePos = currentLinePrice;
+            } else if(g_customPriceLineDragging) {
+                // Drag just ended (position stable) - auto-confirm
+                g_customPriceLineDragging = false;
+                g_waitingForCustomPriceClick = false;
+                
+                // Update custom price
+                g_customTHStartPrice = currentLinePrice;
+                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+                
+                // Save to global variable for persistence
+                string symbolName = Symbol();
+                GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, currentLinePrice);
+                
+                // Update tooltip to show it's confirmed
+                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                              "📍 Custom Price: " + DoubleToString(currentLinePrice, Digits) + " | Click to adjust");
+                
+                Print("✅ Custom price confirmed at: ", DoubleToString(currentLinePrice, Digits));
+                g_redrawTHLevelsNeeded = true;
+            }
+            
+            // If price changed during drag, update immediately
+            if(g_customPriceLineDragging && MathAbs(currentLinePrice - g_customTHStartPrice) > Point() * 0.1) {
+                g_customTHStartPrice = currentLinePrice;
+                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+                
+                // Save to global variable for persistence
+                string symbolName = Symbol();
+                GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, currentLinePrice);
+                
+                g_redrawTHLevelsNeeded = true;
+            }
+        }
+    } else {
+        // Line doesn't exist - reset drag state
+        g_customPriceLineDragging = false;
+        g_lastCustomPriceLinePos = 0.0;
+    }
+    
+    // Check if custom price is actively set (via global variable)
+    string symbolName = Symbol();
+    if(GlobalVariableCheck("Biotak_CustomTHStartPrice_" + symbolName)) {
+        // Custom price exists - use it regardless of input parameter
+        g_customTHStartPrice = GlobalVariableGet("Biotak_CustomTHStartPrice_" + symbolName);
+        g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        
+        // Restore custom price horizontal line if it doesn't exist (e.g., after timeframe change)
+        if(ObjectFind(0, g_customPriceHorizontalLineName) < 0 && g_customTHStartPrice > 0) {
+            // Recreate the custom price horizontal line
+            if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true); // ALWAYS draggable
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                              "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, Digits) + " | Drag to adjust (live update)");
+                g_customPriceLineCreated = true;
+                Print("🔄 Custom price line restored after timeframe change at: ", DoubleToString(g_customTHStartPrice, Digits));
+            }
+        } else if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
+            // Line exists - ensure it's always draggable and has correct styling
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+        }
+    } else {
+        // No custom price set - use the input parameter setting
+        g_thStartPointType = inpTHStartPointType;
+        g_customTHStartPrice = inpCustomTHStartPrice;
+    }
+    
+    if (inpShowTHLevels && g_redrawTHLevelsNeeded)
+    {
+        DrawLevelsBasedOnMode(objectPrefix, g_dailyClosePriceForTH);
+        g_redrawTHLevelsNeeded = false;
+    }
+    else if (!inpShowTHLevels && g_redrawTHLevelsNeeded)
+    {
+        // Use ClearAllLevels to properly delete all level objects
+        ClearAllLevels(objectPrefix);
+        g_redrawTHLevelsNeeded = false;
+    }
+
+    CheckAlerts(objectPrefix, g_currentPrice);
+}
+
+int OnCalculateHandler(const int rates_total, const int prev_calculated, const datetime &time[], const double &open[], const double &high[], const double &low[], const double &close[], const long &tick_volume[], const long &volume[], const int &spread[]) {
+    // CPU Performance Monitoring
+    static uint s_lastCPUTime = 0;
+    static int s_cpuWarningCount = 0;
+    uint startTime = GetTickCount();
+    
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    if((bool)GlobalVariableGet(gvar_name))
+    {
+        return(rates_total);
+    }
+    
+    // Performance optimization: Only redraw on new bar, not every tick
+    static int s_lastBars = 0;
+    int currentBars = Bars;
+    
+    if(rates_total > 0)
+    {
+        // Only redraw if new bar formed OR if this is first calculation
+        if(currentBars > s_lastBars || s_lastBars == 0) {
+            RedrawAllObjects();
+            s_lastBars = currentBars;
+            
+            // Object Count Monitoring
+            int totalObjects = ObjectsTotal(0, -1, -1);
+            if(totalObjects > MAX_SAFE_OBJECTS && totalObjects < CRITICAL_OBJECT_LIMIT) {
+                if(s_cpuWarningCount % 10 == 0) { // Log every 10th warning to avoid spam
+                    Print("⚠️ Performance Warning: ", totalObjects, " objects on chart (recommended max: ", MAX_SAFE_OBJECTS, ")");
+                }
+                s_cpuWarningCount++;
+            }
+            else if(totalObjects >= CRITICAL_OBJECT_LIMIT) {
+                Print("🔴 CRITICAL: ", totalObjects, " objects approaching MT4 limit (64000)! Chart may freeze!");
+            }
+        }
+    }
+    
+    // CPU Time Monitoring
+    uint elapsed = GetTickCount() - startTime;
+    if(elapsed > CPU_WARNING_MS) {
+        if(elapsed > CPU_CRITICAL_MS) {
+            Print("🔴 CRITICAL CPU: OnCalculate took ", elapsed, "ms! Reduce inpMaxTHLevels!");
+        }
+        else if(s_lastCPUTime == 0 || GetTickCount() - s_lastCPUTime > 60000) { // Log once per minute
+            Print("⚠️ CPU Warning: OnCalculate took ", elapsed, "ms (threshold: ", CPU_WARNING_MS, "ms)");
+            s_lastCPUTime = GetTickCount();
+        }
+    }
+
+    return rates_total;
+}
+
+void OnChartEventHandler(const int id, const long &lparam, const double &dparam, const string &sparam)
+{
+    // Handle key press events
+    if(id == CHARTEVENT_KEYDOWN)
+    {
+        // Handle hide/show key
+        string mutableHideKey = inpHideKey;
+        StringToUpper(mutableHideKey);
+        int hideKeyCode = StringGetCharacter(mutableHideKey, 0);
+
+        if(lparam == hideKeyCode)
+        {
+            string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+            double currentState = GlobalVariableGet(gvar_name);
+            bool isBecomingHidden = !currentState;
+
+            GlobalVariableSet(gvar_name, isBecomingHidden);
+
+            if(isBecomingHidden)
+            {
+                // Immediately delete all objects
+                ObjectsDeleteAll(0, inpObjectPrefix);
+                
+                // Clean up custom price selection objects (force delete the line)
+                CleanupCustomPriceObjects(false, true);
+            }
+            else
+            {
+                // Reset state flags to ensure a full redraw is triggered
+                g_calculatedOnce = false;
+                g_redrawTHLevelsNeeded = true;
+                // Immediately redraw all objects, bypassing the throttle
+                RedrawAllObjects(true);
+            }
+            ChartRedraw(); // Redraw chart to apply visual changes
+        }
+        
+        // Handle custom price key
+        string mutableCustomKey = inpCustomPriceKey;
+        StringToUpper(mutableCustomKey);
+        int customKeyCode = StringGetCharacter(mutableCustomKey, 0);
+        
+        if(lparam == customKeyCode)
+        {
+            g_waitingForCustomPriceClick = true;
+            Print("Press anywhere on the chart to set custom TH start price");
+            
+            // Delete existing horizontal line if any (force delete even if not in selection mode)
+            ObjectDelete(0, g_customPriceHorizontalLineName);
+            g_customPriceLineCreated = false;
+            
+            // Create a horizontal line at current price
+            double currentPrice = iClose(Symbol(), Period(), 0); // Get current price
+            if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, currentPrice)) {
+                Print("Failed to create custom price horizontal line. Error: ", GetLastError());
+                return;
+            }
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, true);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100); // Bring to front
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price Line - Drag to adjust, Double-click to confirm");
+            g_customPriceLineCreated = true;
+            Print("📍 Drag the orange dotted line to adjust price. Double-click to confirm.");
+            
+            ChartRedraw();
+        }
+        
+        // Handle Escape key to cancel/exit custom price mode
+        if(lparam == 27) // 27 is the ASCII code for Escape key
+        {
+            string symbolName = Symbol();
+            bool customPriceActive = GlobalVariableCheck("Biotak_CustomTHStartPrice_" + symbolName);
+            
+            if(g_waitingForCustomPriceClick || customPriceActive)
+            {
+                CleanupCustomPriceObjects(true, true); // Reset global variables too and force delete the line
+                g_thStartPointType = inpTHStartPointType; // Return to input parameter setting
+                g_redrawTHLevelsNeeded = true;
+                RedrawAllObjects(true); // Force redraw with input parameter setting
+                Print("Custom price mode cancelled - returned to Input Parameter setting");
+                ChartRedraw();
+            }
+        }
+    }
+    
+    // Handle chart click event for custom price selection
+    if(id == CHARTEVENT_CLICK && g_waitingForCustomPriceClick)
+    {
+        // Check if it's a right-click (sparam contains "r" for right-click)
+        if(StringFind(sparam, "r") >= 0)
+        {
+            // Cancel custom price setting on right-click
+            CleanupCustomPriceObjects(true, true); // Reset global variables too and force delete the line
+            Print("Custom price setting cancelled (right-click)");
+            ChartRedraw();
+            return;
+        }
+        
+        // Get price at clicked point
+        double clickedPrice = dparam;
+        
+        if(!g_customPriceLineCreated)
+        {
+            // Create a horizontal line at clicked price that can be dragged
+            if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, clickedPrice)) {
+                Print("Failed to create custom price horizontal line. Error: ", GetLastError());
+                return;
+            }
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, true);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100); // Bring to front
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price Line - Drag to adjust, Double-click to confirm");
+            
+            g_customPriceLineCreated = true;
+            Print("📍 Drag the orange dotted line to adjust price. Double-click to confirm.");
+        }
+        else
+        {
+            // Check if this is a double-click (two clicks within 300ms)
+            uint currentTickCount = GetTickCount();
+            bool isDoubleClick = (currentTickCount - g_lastClickTickCount < 300); // 300 milliseconds threshold
+            g_lastClickTickCount = currentTickCount;
+            
+            if (isDoubleClick || !g_customPriceLineCreated) // Confirm on double-click or second single click
+            {
+                g_waitingForCustomPriceClick = false;
+                
+                // Get the current price from the horizontal line
+                double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
+                
+                // Update custom price global variable
+                g_customTHStartPrice = selectedPrice;
+                
+                // Set TH start point type to custom price
+                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+                
+                // Keep the horizontal line for future adjustments
+                // No need to delete vertical line as it's not created anymore
+                // ObjectDelete(0, g_customPriceHorizontalLineName);
+                // Instead of deleting, update the tooltip to indicate it can still be dragged and make it selectable
+                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price: " + DoubleToString(selectedPrice, Digits) + " | Drag to adjust (live update)");
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+                g_customPriceLineCreated = true; // Keep this flag true to indicate line exists
+                
+                // Force redraw of TH levels
+                g_redrawTHLevelsNeeded = true;
+                RedrawAllObjects(true);
+                
+                Print("Custom TH start price set to: ", DoubleToString(selectedPrice, Digits));
+            }
+        }
+        
+        ChartRedraw();
+    }
+    
+    // Handle object click event for the horizontal line (replaces double-click event)
+    if(id == CHARTEVENT_OBJECT_CLICK && sparam == g_customPriceHorizontalLineName)
+    {
+        // Check if this is a double-click (two clicks within 300ms)
+        uint currentTickCount = GetTickCount();
+        bool isDoubleClick = (currentTickCount - g_lastClickTickCount < 300); // 300 milliseconds threshold
+        g_lastClickTickCount = currentTickCount;
+        
+        if (isDoubleClick)
+        {
+            g_waitingForCustomPriceClick = false;
+            
+            // Get the current price from the horizontal line
+            double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
+            
+            // Update custom price global variable
+            g_customTHStartPrice = selectedPrice;
+            
+            // Set TH start point type to custom price
+            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+            
+            // Keep the horizontal line for future adjustments
+            // No need to delete vertical line as it's not created anymore
+            // ObjectDelete(0, g_customPriceHorizontalLineName);
+            // Instead of deleting, update the tooltip to indicate it can still be dragged and make it selectable
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price: " + DoubleToString(selectedPrice, Digits) + " | Drag to adjust (live update)");
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+            g_customPriceLineCreated = true; // Keep this flag true to indicate line exists
+            
+            // Force redraw of TH levels
+            g_redrawTHLevelsNeeded = true;
+            RedrawAllObjects(true);
+            
+            Print("Custom TH start price set to: ", DoubleToString(selectedPrice, Digits));
+        }
+    }
+    
+    // Handle object drag event for custom price line
+    if(id == CHARTEVENT_OBJECT_DRAG && sparam == g_customPriceHorizontalLineName)
+    {
+        // Get the current price from the horizontal line
+        double draggedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
+        
+        // Update custom price global variable for live preview
+        g_customTHStartPrice = draggedPrice;
+        g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        
+        // Save to global variable IMMEDIATELY for live preview (even before double click)
+        string symbolName = Symbol();
+        GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, draggedPrice);
+        
+        // If we're still in the initial custom price selection mode
+        if (g_waitingForCustomPriceClick) {
+            // Update tooltip with current price
+            string tooltip = "Current price: " + DoubleToString(draggedPrice, Digits) + " - Double-click to confirm";
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
+        } else {
+            // We're in adjustment mode after confirmation
+            // Update tooltip
+            string tooltip = "Custom TH start price: " + DoubleToString(draggedPrice, Digits) + " - Drag to adjust";
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
+            
+            Print("Custom TH start price updated to: ", DoubleToString(draggedPrice, Digits));
+        }
+        
+        // Force redraw of TH levels (works for both preview and adjustment mode)
+        g_redrawTHLevelsNeeded = true;
+        RedrawAllObjects(true);
+    }
+}

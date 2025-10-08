@@ -1,0 +1,41 @@
+bool CreateTHLineObject(const string name, const double price, const color lineColor, const ENUM_LINE_STYLE style, const int width, const string tooltip, ENUM_LINE_OBJECT_TYPE lineObjectType, bool isSelectable = false) {
+    double normalizedPrice=NormalizeDouble(price,Digits);
+    datetime currentTime = TimeCurrent();
+    datetime futureTime = currentTime + PeriodSeconds(Period()) * 10000;
+    int objectType;
+    if (lineObjectType == LINE_OBJECT_RAY_LINE) {
+        objectType = OBJ_TREND;
+    } else {
+        objectType = OBJ_HLINE;
+    }
+    if(!ObjectCreate(0,name,objectType,0,currentTime,normalizedPrice, (objectType == OBJ_TREND ? futureTime : 0), normalizedPrice)) {
+        ObjectDelete(0,name);
+        if(!ObjectCreate(0,name,objectType,0,currentTime,normalizedPrice, (objectType == OBJ_TREND ? futureTime : 0), normalizedPrice)) return false;
+    }
+    ObjectSetInteger(0,name,OBJPROP_COLOR,lineColor);
+    ObjectSetInteger(0,name,OBJPROP_STYLE,style);
+    ObjectSetInteger(0,name,OBJPROP_WIDTH,width);
+    ObjectSetString(0,name,OBJPROP_TOOLTIP,tooltip);
+    ObjectSetInteger(0,name,OBJPROP_SELECTABLE,isSelectable); // فقط خطوط با isSelectable=true قابل انتخاب و درگ کردن خواهند بود
+    ObjectSetInteger(0,name,OBJPROP_BACK,false);
+    return true;
+}
+
+bool CreatePipDistanceLabel(const string name, const double price, const double pips, const color textColor) {
+    if(!inpShowPipDistanceLabels) return true;
+    if(!ObjectCreate(0, name, OBJ_TEXT, 0, 0, price)) {
+        ObjectDelete(0, name);
+        if(!ObjectCreate(0, name, OBJ_TEXT, 0, 0, price)) return false;
+    }
+    ObjectSetString(0, name, OBJPROP_TEXT, StringFormat("%.1f pips", pips));
+    ObjectSetInteger(0, name, OBJPROP_COLOR, textColor);
+    ObjectSetString(0, name, OBJPROP_FONT, inpFontName);
+    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, inpFontSize);
+    ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    ObjectSetInteger(0, name, OBJPROP_ALIGN, ALIGN_RIGHT);
+    ObjectSetInteger(0, name, OBJPROP_XDISTANCE, 5);
+    ObjectSetInteger(0, name, OBJPROP_YDISTANCE, 2);
+    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, name, OBJPROP_BACK, false);
+    return true;
+}
