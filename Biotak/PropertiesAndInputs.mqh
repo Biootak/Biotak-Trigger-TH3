@@ -25,7 +25,7 @@ input bool inpShowTriggerTHLevels = false;  // Show Trigger Levels
 input bool inpShowMidpointLine = true;  // Show Midpoint Line
 input bool inpShowPipDistanceLabels = true;  // Show Pip Distance Labels
 input bool inpShowTHLabels = true;  // Show TH Labels
-input bool inpShowFractalTHs = true;  // Show Fractal THs
+input bool inpShowFractalTHs = false;  // Show Fractal THs
 input bool inpShowStandardTHs = false;  // Show Standard THs
 input int inpMaxTHLevelsAbove = 1000;  // Max Levels (Auto: 10 for Custom, 1000 for Historical)
 input int inpMaxTHLevelsBelow = 1000;  // Max Levels (Auto: 10 for Custom, 1000 for Historical)
@@ -46,8 +46,8 @@ input bool inpShowTimeframeInLabels = true;  // Show Timeframe in Labels
 // TH Calculation
 input string Group_Separator_THCalc = "================ TH Calculation ================";
 input group "TH Calculation"
-input ENUM_STEP_CALCULATION_MODE inpStepCalculationMode = TH_STEP;  // Step Mode (TH | SS_LS | M | E)
-input ENUM_TH_START_POINT_TYPE inpTHStartPointType = TH_START_POINT_MIDPOINT;  // Start Point
+input ENUM_STEP_CALCULATION_MODE inpStepCalculationMode = M_STEP;  // Step Mode (TH | SS_LS | M | E)
+input ENUM_TH_START_POINT_TYPE inpTHStartPointType = TH_START_POINT_CUSTOM_PRICE;  // Start Point
 input ENUM_APPLIED_PRICE inpTHPriceType = PRICE_CLOSE;  // Price Type for TH Calculation
 input ENUM_LINE_STYLE inpTHLineStyle = STYLE_DOT;  // Default Line Style
 input double inpCustomTHStartPrice = 0.0;  // Custom Start Price (if applicable)

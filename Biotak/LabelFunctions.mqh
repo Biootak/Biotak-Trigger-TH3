@@ -83,13 +83,25 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"Mid_PipsLabel", midpointPrice, pipsToMid, inpTriggerTHLevelColor);
     }
     if (inpShowTriggerTHLevels || inpShowStructureTHLines) {
+        // Get adaptive level counts based on start point type
+        int maxLevelsAbove = 0;
+        int maxLevelsBelow = 0;
+        GetAdaptiveLevelCounts(maxLevelsAbove, maxLevelsBelow);
+        
+        // Determine if we should check historical high/low bounds
+        // Custom Price mode: Only respect level count, ignore historical bounds
+        // Historical modes (High/Low/Midpoint): Respect both level count AND historical bounds
+        bool checkHistoricalBounds = (g_thStartPointType != TH_START_POINT_CUSTOM_PRICE);
+        
         // Use cached point value for better performance
         double pointValue = s_cachedPointValue;
         double priceLevelAbove = midpointPrice + (thStepSizePoints * pointValue);
         priceLevelAbove = NormalizeDouble(priceLevelAbove, Digits);
         int stepCountAbove = 1;
         int levelCountAbove = 0;
-        while (priceLevelAbove <= g_highestHigh && levelCountAbove < inpMaxTHLevelsAbove) {
+        
+        // Loop condition: Custom Price = only count, Historical = count AND bounds
+        while ((checkHistoricalBounds ? (priceLevelAbove <= g_highestHigh) : true) && levelCountAbove < maxLevelsAbove) {
             string lineNameAbove, tooltipAbove;
             color lineColor;
             ENUM_LINE_STYLE lineStyle = inpTHLineStyle;
@@ -166,7 +178,9 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         priceLevelBelow = NormalizeDouble(priceLevelBelow, Digits);
         int stepCountBelow = 1;
         int levelCountBelow = 0;
-        while (priceLevelBelow >= g_lowestLow && levelCountBelow < inpMaxTHLevelsBelow) {
+        
+        // Loop condition: Custom Price = only count, Historical = count AND bounds
+        while ((checkHistoricalBounds ? (priceLevelBelow >= g_lowestLow) : true) && levelCountBelow < maxLevelsBelow) {
             string lineNameBelow, tooltipBelow;
             color lineColor;
             ENUM_LINE_STYLE lineStyle = inpTHLineStyle;
