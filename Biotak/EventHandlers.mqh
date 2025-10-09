@@ -54,7 +54,9 @@ int OnInitHandler() {
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
         // Set expiration to 30 days to keep it persistent
-        GlobalVariableTemp(gvarName);
+        if(!GlobalVariableTemp(gvarName)) {
+            Print("⚠️ Failed to set temp flag for: ", gvarName);
+        }
         GlobalVariableSet(gvarName, g_customTHStartPrice);
         
         Print("OnInit: Restored custom TH start price: ", g_customTHStartPrice);
@@ -87,8 +89,9 @@ int OnInitHandler() {
     }
     
     g_redrawTHLevelsNeeded = true;
-    Print("======== Biotak Trigger TH3 - Version 3.00 ========");
+    Print("======== Biotak Trigger TH3 - Version 3.01 ========");
     Print("NEW: SS/LS, M, E, TP step calculation modes added!");
+    Print("FIXED: Persistent storage using GlobalVariableTemp()");
     Print("Features: Multiple step modes, configurable basis types, advanced level drawing");
     Print("To enable 'Chart Shift': Right-click chart > Chart Shift (or F11)");
     return INIT_SUCCEEDED;
@@ -189,10 +192,6 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
     // - Custom Price: User-defined (default 20 levels) - focused view around custom price
     // - Historical High/Low/Midpoint: Up to MAX_SAFE_LEVELS (2000) for full historical range
     
-    // DEBUG: Log the current start point type
-    Print("🔍 GetAdaptiveLevelCounts called - g_thStartPointType = ", g_thStartPointType, 
-          " (0=Midpoint, 1=High, 2=Low, 3=Custom)");
-    
     if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
         // Custom price mode: Use user-defined level count
         // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
@@ -203,7 +202,7 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
         if(maxAbove < 1) maxAbove = 1;
         if(maxBelow < 1) maxBelow = 1;
         
-        Print("📍 Custom Price Mode: Using ", maxAbove, " levels above/below (User setting: ", inpCustomPriceMaxLevels, ")");
+        // Custom Price Mode: Using user-defined level count
     } else {
         // Historical modes: Use input parameters with safety limits
         maxAbove = inpMaxTHLevelsAbove;
@@ -223,7 +222,7 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
         if(maxAbove < 1) maxAbove = 1;
         if(maxBelow < 1) maxBelow = 1;
         
-        Print("📊 Historical Mode: Using ", maxAbove, " levels above, ", maxBelow, " levels below");
+        // Historical Mode: Using input parameter level counts
     }
 }
 
@@ -424,7 +423,9 @@ void RedrawAllObjects(bool force_redraw=false)
                 string symbolName = Symbol();
                 string gvarName = "Biotak_CustomPrice_" + symbolName;
                 GlobalVariableSet(gvarName, currentLinePrice);
-                GlobalVariableTemp(gvarName);  // Makes it persistent
+                if(!GlobalVariableTemp(gvarName)) {
+                    Print("⚠️ Failed to set temp flag for: ", gvarName);
+                }
                 
                 // Update tooltip to show it's confirmed
                 ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
@@ -443,7 +444,9 @@ void RedrawAllObjects(bool force_redraw=false)
                 string symbolName = Symbol();
                 string gvarName = "Biotak_CustomPrice_" + symbolName;
                 GlobalVariableSet(gvarName, currentLinePrice);
-                GlobalVariableTemp(gvarName);  // Makes it persistent
+                if(!GlobalVariableTemp(gvarName)) {
+                    Print("⚠️ Failed to set temp flag for: ", gvarName);
+                }
                 
                 g_redrawTHLevelsNeeded = true;
             }
@@ -575,7 +578,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             bool isBecomingHidden = !currentState;
 
             GlobalVariableSet(gvar_name, isBecomingHidden);
-            GlobalVariableTemp(gvar_name);  // Make it persistent
+            if(!GlobalVariableTemp(gvar_name)) {
+                Print("⚠️ Failed to set temp flag for: ", gvar_name);
+            }
 
             if(isBecomingHidden)
             {
@@ -706,7 +711,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 string symbolName = Symbol();
                 string gvarName = "Biotak_CustomPrice_" + symbolName;
                 GlobalVariableSet(gvarName, selectedPrice);
-                GlobalVariableTemp(gvarName);  // Makes it persistent
+                if(!GlobalVariableTemp(gvarName)) {
+                    Print("⚠️ Failed to set temp flag for: ", gvarName);
+                }
                 
                 // Keep the horizontal line for future adjustments
                 // No need to delete vertical line as it's not created anymore
@@ -752,7 +759,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             string symbolName = Symbol();
             string gvarName = "Biotak_CustomPrice_" + symbolName;
             GlobalVariableSet(gvarName, selectedPrice);
-            GlobalVariableTemp(gvarName);  // Makes it persistent
+            if(!GlobalVariableTemp(gvarName)) {
+                Print("⚠️ Failed to set temp flag for: ", gvarName);
+            }
             
             // Keep the horizontal line for future adjustments
             // No need to delete vertical line as it's not created anymore
@@ -784,7 +793,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         string symbolName = Symbol();
         string gvarName = "Biotak_CustomPrice_" + symbolName;
         GlobalVariableSet(gvarName, draggedPrice);
-        GlobalVariableTemp(gvarName);  // Makes it persistent
+        if(!GlobalVariableTemp(gvarName)) {
+            Print("⚠️ Failed to set temp flag for: ", gvarName);
+        }
         
         // If we're still in the initial custom price selection mode
         if (g_waitingForCustomPriceClick) {

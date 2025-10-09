@@ -1,6 +1,6 @@
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link "@biotak"
-#property version "2.14"
+#property version "3.01"
 #property strict
 #property indicator_chart_window
 

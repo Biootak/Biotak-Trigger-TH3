@@ -6,7 +6,7 @@ This file provides guidance to WARP (warp.dev) when working with code in this re
 
 **Biotak Trigger TH3** is a MetaTrader 4 (MT4) custom indicator written in MQL4 that draws trading levels based on Professor Saeed Khakestar's formula. The indicator calculates and displays TH (Technical Harmonic) levels, structure lines, and provides multiple calculation modes for forex trading analysis.
 
-**Version:** 3.00  
+**Version:** 3.01  
 **Language:** MQL4 (MetaQuotes Language 4)  
 **Platform:** MetaTrader 4 Terminal  
 **License:** © Formula by Professor Saeed Khakestar, Indicator by Biotak (@biotak)
@@ -152,21 +152,33 @@ The codebase includes extensive performance monitoring:
 
 ### State Persistence
 
-Uses MT4 global variables (terminal-wide storage) to persist:
-- Indicator visibility state (`Biotak_isHidden_{ChartID}`)
-- Custom price settings (`Biotak_CustomTHStartPrice_{Symbol}`)
-- Custom start point type (`Biotak_THStartPointType_{Symbol}`)
+Uses MT4 global variables with `GlobalVariableTemp()` for persistent storage (30 days):
+- **Indicator visibility state**: `Biotak_isHidden_{ChartID}` - Persists hide/show toggle (F key)
+- **Custom price setting**: `Biotak_CustomPrice_{Symbol}` - Persists custom TH start price (C key)
 
-These persist across timeframe changes and indicator reloads until explicit cleanup (ESC key or indicator removal).
+These persist across:
+- ✅ Terminal restarts (MT4 close/open)
+- ✅ Timeframe changes
+- ✅ Indicator reloads
+- ✅ Chart changes
 
-### Git Merge Conflicts
+Cleanup occurs on:
+- ❌ Indicator removal (REASON_REMOVE)
+- ❌ ESC key (custom price only)
+- ❌ After 30 days of inactivity (auto-expiration)
 
-**NOTE:** This codebase currently has unresolved Git merge conflicts in:
-- `PropertiesAndInputs.mqh` (lines 56-88)
-- `GlobalVariables.mqh` (lines 20-24)
-- `EventHandlers.mqh` (lines 351-407, 416-442, 573-581, 633-641)
+### Recent Changes (v3.01)
 
-These conflicts involve custom price line styling and drag behavior. **Resolve these before making new changes.**
+**Persistent Storage Enhancement:**
+- Switched from temporary GlobalVariables to `GlobalVariableTemp()` for 30-day persistence
+- Custom price and visibility state now survive terminal restarts
+- Added error checking for all GlobalVariableTemp() calls
+- Removed unused file-based storage code (PersistentStorage.mqh)
+
+**Code Cleanup:**
+- Removed unused `DeleteCustomPriceGlobalVariables()` function
+- Improved error handling and logging
+- Updated version to 3.01 across all files
 
 ## Development Workflow
 

@@ -85,14 +85,3 @@ double GetMidpointPrice(ENUM_TH_START_POINT_TYPE startPointType) {
     }
 }
 
-//+------------------------------------------------------------------+
-//| Delete custom price global variables for a symbol               |
-//+------------------------------------------------------------------+
-void DeleteCustomPriceGlobalVariables(const string symbolName) {
-    if (GlobalVariableCheck("Biotak_CustomTHStartPrice_" + symbolName)) {
-        GlobalVariableDel("Biotak_CustomTHStartPrice_" + symbolName);
-    }
-    if (GlobalVariableCheck("Biotak_THStartPointType_" + symbolName)) {
-        GlobalVariableDel("Biotak_THStartPointType_" + symbolName);
-    }
-}
