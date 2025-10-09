@@ -44,15 +44,44 @@ int OnInitHandler() {
     g_dailyClosePriceForTH=GetPriceForPreviousDay(inpTHPriceType);
     if(g_dailyClosePriceForTH==EMPTY_VALUE) {g_dailyClosePriceForTH=EMPTY_VALUE; Print("OnInit: GetPriceForPreviousDay failed, returning INIT_FAILED."); return INIT_FAILED;}
     
-    // Check if custom price is actively set (via global variable from pressing C key)
+    // Check if custom price is saved in GlobalVariable (persistent with temp)
     string symbolName = Symbol();
-    if(GlobalVariableCheck("Biotak_CustomTHStartPrice_" + symbolName)) {
-        // Custom price exists - use it (user pressed C and set custom price)
-        g_customTHStartPrice = GlobalVariableGet("Biotak_CustomTHStartPrice_" + symbolName);
+    string gvarName = "Biotak_CustomPrice_" + symbolName;
+    
+    if(GlobalVariableCheck(gvarName)) {
+        // Custom price exists - use it
+        g_customTHStartPrice = GlobalVariableGet(gvarName);
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        
+        // Set expiration to 30 days to keep it persistent
+        GlobalVariableTemp(gvarName);
+        GlobalVariableSet(gvarName, g_customTHStartPrice);
+        
         Print("OnInit: Restored custom TH start price: ", g_customTHStartPrice);
+        
+        // IMPORTANT: Restore the custom price horizontal line immediately
+        if(g_customTHStartPrice > 0) {
+            // Delete any existing line first
+            ObjectDelete(0, g_customPriceHorizontalLineName);
+            
+            // Create the custom price horizontal line
+            if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true); // ALWAYS draggable
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                              "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, Digits) + " | Drag to adjust (live update)");
+                g_customPriceLineCreated = true;
+                Print("✅ Custom price line restored in OnInit at: ", DoubleToString(g_customTHStartPrice, Digits));
+            } else {
+                Print("❌ Failed to restore custom price line in OnInit. Error: ", GetLastError());
+            }
+        }
     } else {
-        // No custom price set - use the input parameter values
+        // No custom price saved - use the input parameter values
         g_customTHStartPrice = inpCustomTHStartPrice;
         g_thStartPointType = inpTHStartPointType;
     }
@@ -78,25 +107,36 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
     
     g_waitingForCustomPriceClick = false;
     
-    // If resetGlobalVars is true, also reset the global variables
+    // If resetGlobalVars is true, also delete the global variable
     if (resetGlobalVars) {
-        DeleteCustomPriceGlobalVariables(Symbol());
+        string gvarName = "Biotak_CustomPrice_" + Symbol();
+        if(GlobalVariableCheck(gvarName)) {
+            GlobalVariableDel(gvarName);
+        }
         g_customTHStartPrice = 0.0;
         g_thStartPointType = inpTHStartPointType;
     }
 }
 
 void OnDeinitHandler(const int reason) {
-    // Only clean up the global variable if the indicator is being permanently removed,
-    // not when just changing timeframe or parameters.
-    if(reason == REASON_REMOVE || reason == REASON_CHARTCLOSE || reason == REASON_CLOSE)
+    // Clean up the terminal global variable on exit (always)
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    GlobalVariableDel(gvar_name);
+    
+    // IMPORTANT: Only delete global variable if indicator is being REMOVED
+    // NOT when terminal closes, timeframe changes, or parameters change!
+    if(reason == REASON_REMOVE)
     {
-        // Clean up the terminal global variable on exit
-        string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-        GlobalVariableDel(gvar_name);
-        
-        // Clean up custom price global variables
-        DeleteCustomPriceGlobalVariables(Symbol());
+        Print("🗑️ Indicator removed - deleting custom price");
+        string gvarName = "Biotak_CustomPrice_" + Symbol();
+        if(GlobalVariableCheck(gvarName)) {
+            GlobalVariableDel(gvarName);
+        }
+    }
+    else
+    {
+        // Keep the global variable for persistence
+        Print("💾 OnDeinit (reason=", reason, ") - keeping custom price for next session");
     }
 
     // Clean up custom price selection objects (force delete the line)
@@ -380,9 +420,11 @@ void RedrawAllObjects(bool force_redraw=false)
                 g_customTHStartPrice = currentLinePrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
                 
-                // Save to global variable for persistence
+                // Save to GlobalVariable with temp (persistent)
                 string symbolName = Symbol();
-                GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, currentLinePrice);
+                string gvarName = "Biotak_CustomPrice_" + symbolName;
+                GlobalVariableSet(gvarName, currentLinePrice);
+                GlobalVariableTemp(gvarName);  // Makes it persistent
                 
                 // Update tooltip to show it's confirmed
                 ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
@@ -397,9 +439,11 @@ void RedrawAllObjects(bool force_redraw=false)
                 g_customTHStartPrice = currentLinePrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
                 
-                // Save to global variable for persistence
+                // Save to GlobalVariable with temp (persistent)
                 string symbolName = Symbol();
-                GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, currentLinePrice);
+                string gvarName = "Biotak_CustomPrice_" + symbolName;
+                GlobalVariableSet(gvarName, currentLinePrice);
+                GlobalVariableTemp(gvarName);  // Makes it persistent
                 
                 g_redrawTHLevelsNeeded = true;
             }
@@ -410,11 +454,12 @@ void RedrawAllObjects(bool force_redraw=false)
         g_lastCustomPriceLinePos = 0.0;
     }
     
-    // Check if custom price is actively set (via global variable)
+    // Check if custom price is saved in GlobalVariable
     string symbolName = Symbol();
-    if(GlobalVariableCheck("Biotak_CustomTHStartPrice_" + symbolName)) {
+    string gvarName = "Biotak_CustomPrice_" + symbolName;
+    if(GlobalVariableCheck(gvarName)) {
         // Custom price exists - use it regardless of input parameter
-        g_customTHStartPrice = GlobalVariableGet("Biotak_CustomTHStartPrice_" + symbolName);
+        g_customTHStartPrice = GlobalVariableGet(gvarName);
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
         // Restore custom price horizontal line if it doesn't exist (e.g., after timeframe change)
@@ -530,6 +575,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             bool isBecomingHidden = !currentState;
 
             GlobalVariableSet(gvar_name, isBecomingHidden);
+            GlobalVariableTemp(gvar_name);  // Make it persistent
 
             if(isBecomingHidden)
             {
@@ -587,7 +633,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         if(lparam == 27) // 27 is the ASCII code for Escape key
         {
             string symbolName = Symbol();
-            bool customPriceActive = GlobalVariableCheck("Biotak_CustomTHStartPrice_" + symbolName);
+            string gvarName = "Biotak_CustomPrice_" + symbolName;
+            bool customPriceActive = GlobalVariableCheck(gvarName);
             
             if(g_waitingForCustomPriceClick || customPriceActive)
             {
@@ -649,15 +696,17 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // Get the current price from the horizontal line
                 double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
                 
-                // Update custom price global variable
+                // Update custom price
                 g_customTHStartPrice = selectedPrice;
                 
                 // Set TH start point type to custom price
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
                 
-                // IMPORTANT: Save to global variable for persistence
+                // IMPORTANT: Save to GlobalVariable with temp (persistent)
                 string symbolName = Symbol();
-                GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, selectedPrice);
+                string gvarName = "Biotak_CustomPrice_" + symbolName;
+                GlobalVariableSet(gvarName, selectedPrice);
+                GlobalVariableTemp(gvarName);  // Makes it persistent
                 
                 // Keep the horizontal line for future adjustments
                 // No need to delete vertical line as it's not created anymore
@@ -693,15 +742,17 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Get the current price from the horizontal line
             double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
             
-            // Update custom price global variable
+            // Update custom price
             g_customTHStartPrice = selectedPrice;
             
             // Set TH start point type to custom price
             g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
             
-            // IMPORTANT: Save to global variable for persistence
+            // IMPORTANT: Save to GlobalVariable with temp (persistent)
             string symbolName = Symbol();
-            GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, selectedPrice);
+            string gvarName = "Biotak_CustomPrice_" + symbolName;
+            GlobalVariableSet(gvarName, selectedPrice);
+            GlobalVariableTemp(gvarName);  // Makes it persistent
             
             // Keep the horizontal line for future adjustments
             // No need to delete vertical line as it's not created anymore
@@ -725,13 +776,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         // Get the current price from the horizontal line
         double draggedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
         
-        // Update custom price global variable for live preview
+        // Update custom price for live preview
         g_customTHStartPrice = draggedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
-        // Save to global variable IMMEDIATELY for live preview (even before double click)
+        // Save to GlobalVariable with temp IMMEDIATELY for live preview
         string symbolName = Symbol();
-        GlobalVariableSet("Biotak_CustomTHStartPrice_" + symbolName, draggedPrice);
+        string gvarName = "Biotak_CustomPrice_" + symbolName;
+        GlobalVariableSet(gvarName, draggedPrice);
+        GlobalVariableTemp(gvarName);  // Makes it persistent
         
         // If we're still in the initial custom price selection mode
         if (g_waitingForCustomPriceClick) {
