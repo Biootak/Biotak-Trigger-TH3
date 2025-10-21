@@ -89,6 +89,23 @@ int OnInitHandler() {
     }
     
     g_redrawTHLevelsNeeded = true;
+
+    // Restore timeframe lock state (persist across timeframe changes)
+    string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(lockFlagName)) {
+        g_timeframeLocked = (bool)GlobalVariableGet(lockFlagName);
+        if(!GlobalVariableTemp(lockFlagName)) {
+            Print("⚠️ Failed to set temp flag for: ", lockFlagName);
+        }
+    }
+    string lockPeriodName = "Biotak_LockTFPeriod_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(lockPeriodName)) {
+        g_lockedPeriod = (int)GlobalVariableGet(lockPeriodName);
+        if(!GlobalVariableTemp(lockPeriodName)) {
+            Print("⚠️ Failed to set temp flag for: ", lockPeriodName);
+        }
+    }
+
     Print("======== Biotak Trigger TH3 - Version 3.01 ========");
     Print("NEW: SS/LS, M, E, TP step calculation modes added!");
     Print("FIXED: Persistent storage using GlobalVariableTemp()");
@@ -135,11 +152,21 @@ void OnDeinitHandler(const int reason) {
         if(GlobalVariableCheck(gvarName)) {
             GlobalVariableDel(gvarName);
         }
+        // Also delete timeframe lock globals when indicator is removed
+        string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
+        if(GlobalVariableCheck(lockFlagName)) {
+            GlobalVariableDel(lockFlagName);
+        }
+        string lockPeriodName = "Biotak_LockTFPeriod_" + IntegerToString(ChartID());
+        if(GlobalVariableCheck(lockPeriodName)) {
+            GlobalVariableDel(lockPeriodName);
+        }
     }
     else
     {
         // Keep the global variable for persistence
         Print("💾 OnDeinit (reason=", reason, ") - keeping custom price for next session");
+        // Also keep timeframe lock state persistent across timeframe changes/terminal restarts
     }
 
     // Clean up custom price selection objects (force delete the line)
@@ -367,6 +394,14 @@ void RedrawAllObjects(bool force_redraw=false)
     g_lastCalculation = currentTime;
 
     string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+    
+    // Track timeframe changes when unlocked to clean up old objects
+    static string s_lastPrefix = "";
+    if(s_lastPrefix != "" && s_lastPrefix != objectPrefix) {
+        // Timeframe changed - delete old objects with old prefix
+        ClearAllLevels(s_lastPrefix);
+    }
+    s_lastPrefix = objectPrefix;
     g_currentPrice = iClose(Symbol(), Period(), 0);
     if(g_currentPrice <= 0) return;
 
@@ -650,6 +685,66 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 Print("Custom price mode cancelled - returned to Input Parameter setting");
                 ChartRedraw();
             }
+        }
+        
+        // Handle timeframe lock/unlock key
+        string mutableLockKey = inpLockKey;
+        StringToUpper(mutableLockKey);
+        int lockKeyCode = StringGetCharacter(mutableLockKey, 0);
+        if(lparam == lockKeyCode)
+        {
+            // Delete ALL indicator objects before toggling to prevent overlap
+            // This is more efficient than tracking old prefixes
+            // Save custom price state before clearing
+            bool hadCustomPrice = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
+            double savedCustomPrice = hadCustomPrice ? ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0) : 0;
+            
+            ObjectsDeleteAll(0, inpObjectPrefix);
+            
+            g_timeframeLocked = !g_timeframeLocked;
+            if(g_timeframeLocked)
+            {
+                g_lockedPeriod = Period(); // Capture current chart timeframe
+                Print("🔒 Timeframe locked to: ", GetCurrentTimeframe());
+            }
+            else
+            {
+                Print("🔓 Timeframe unlocked - now following chart timeframe: ", GetCurrentTimeframe());
+            }
+            
+            // Persist lock state per chart
+            string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
+            GlobalVariableSet(lockFlagName, g_timeframeLocked);
+            if(!GlobalVariableTemp(lockFlagName)) {
+                Print("⚠️ Failed to set temp flag for: ", lockFlagName);
+            }
+            string lockPeriodName = "Biotak_LockTFPeriod_" + IntegerToString(ChartID());
+            GlobalVariableSet(lockPeriodName, g_lockedPeriod);
+            if(!GlobalVariableTemp(lockPeriodName)) {
+                Print("⚠️ Failed to set temp flag for: ", lockPeriodName);
+            }
+            
+            // Trigger full redraw with new lock state
+            g_calculatedOnce = false;
+            g_redrawTHLevelsNeeded = true;
+            RedrawAllObjects(true);
+            
+            // Restore custom price line if it existed
+            if(hadCustomPrice && savedCustomPrice > 0) {
+                if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, savedCustomPrice)) {
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+                    ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                                  "📍 Custom Price: " + DoubleToString(savedCustomPrice, Digits) + " | Drag to adjust (live update)");
+                    g_customPriceLineCreated = true;
+                }
+            }
+            
+            ChartRedraw();
         }
     }
     

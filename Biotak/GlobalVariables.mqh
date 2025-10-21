@@ -24,6 +24,10 @@ static double g_lastCustomPriceLinePos = 0.0; // Last known position of custom p
 static datetime g_lastAlertTime = 0;
 static string g_lastAlertLevel = "";
 
+// Timeframe lock state (persisted via GlobalVariables)
+static bool g_timeframeLocked = false;         // Whether timeframe is locked
+static int g_lockedPeriod = 0;                 // ENUM_TIMEFRAMES value when locked (e.g., PERIOD_M15)
+
 struct CacheEntry {
     double value;
     datetime lastUpdate;

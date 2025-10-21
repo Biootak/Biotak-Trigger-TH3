@@ -1,5 +1,5 @@
 string GetCurrentTimeframe() {
-    int timeframe=Period();
+    int timeframe = (g_timeframeLocked && g_lockedPeriod > 0) ? g_lockedPeriod : Period();
     switch(timeframe) {
         case PERIOD_M1:return "M1";
         case PERIOD_M5:return "M5";

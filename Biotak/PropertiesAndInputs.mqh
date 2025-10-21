@@ -15,6 +15,7 @@ input string Group_Separator_General = "================ General ===============
 input group "General"
 input string inpObjectPrefix = "THLevels";  // Object Prefix
 input string inpHideKey = "F";  // Hide/Show Key
+input string inpLockKey = "G";  // Lock/Unlock Timeframe Key
 
 // Display - What to Show
 input string Group_Separator_Display = "================ Display ================";
