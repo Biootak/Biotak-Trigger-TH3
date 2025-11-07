@@ -52,6 +52,7 @@ void CheckArraySizes() {
 
 //+------------------------------------------------------------------+
 //| Calculate pips distance between two prices                       |
+//| Note: Uses g_currentPrice which is based on Bid price           |
 //+------------------------------------------------------------------+
 double CalculatePipsDistance(const double price1, const double price2) {
     return NormalizeDouble(MathAbs(price1 - price2) / Point() / 10.0, 1);

@@ -1,6 +1,6 @@
 static double g_highestHigh = EMPTY_VALUE;
 static double g_lowestLow = EMPTY_VALUE;
-static double g_currentPrice = 0.0;
+static double g_currentPrice = 0.0;  // Current Bid price (matches MotiveWave's getBidClose)
 static bool g_isHidden = false; // Toggles indicator visibility
 static datetime g_lastCalculation = 0;
 static datetime g_lastHistoricalUpdate = 0;

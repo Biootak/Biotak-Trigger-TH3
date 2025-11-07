@@ -402,7 +402,8 @@ void RedrawAllObjects(bool force_redraw=false)
         ClearAllLevels(s_lastPrefix);
     }
     s_lastPrefix = objectPrefix;
-    g_currentPrice = iClose(Symbol(), Period(), 0);
+    // Use Bid price for accurate live price (matching MotiveWave implementation)
+    g_currentPrice = SymbolInfoDouble(Symbol(), SYMBOL_BID);
     if(g_currentPrice <= 0) return;
 
     if(currentTime - g_lastHistoricalUpdate >= 3600 || !g_initialized)
