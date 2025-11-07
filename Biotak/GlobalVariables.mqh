@@ -9,6 +9,10 @@ static bool g_calculatedOnce = false;
 static double g_dailyClosePriceForTH = EMPTY_VALUE;
 bool g_redrawTHLevelsNeeded = true;
 
+// TH basePrice threshold management (matching MotiveWave implementation)
+static double g_lastThBasePrice = 0.0;  // Cached basePrice for TH calculations
+static bool g_thBasePriceInitialized = false;
+
 // Custom price selection variables
 static bool g_waitingForCustomPriceClick = false; // Flag to indicate waiting for chart click
 // No vertical line needed as per user request

@@ -402,9 +402,48 @@ void RedrawAllObjects(bool force_redraw=false)
         ClearAllLevels(s_lastPrefix);
     }
     s_lastPrefix = objectPrefix;
+    
     // Use Bid price for accurate live price (matching MotiveWave implementation)
     g_currentPrice = SymbolInfoDouble(Symbol(), SYMBOL_BID);
     if(g_currentPrice <= 0) return;
+    
+    // OPTIMIZATION: TH-relative threshold to prevent excessive redrawing
+    // Only update basePrice if TH would change by >= 1 pip (matching MotiveWave)
+    double thBasePrice = g_currentPrice;
+    
+    if(!g_thBasePriceInitialized) {
+        // First time - initialize with current bid
+        g_lastThBasePrice = g_currentPrice;
+        g_thBasePriceInitialized = true;
+    } else {
+        // Calculate what TH would be with current and stored prices
+        string currentTimeframe = GetCurrentTimeframe();
+        double timeframePercentage = GetTimeframePercentage(currentTimeframe);
+        
+        double currentTH = (g_currentPrice * timeframePercentage) / 100.0;
+        double storedTH = (g_lastThBasePrice * timeframePercentage) / 100.0;
+        double thDifference = MathAbs(currentTH - storedTH);
+        
+        // Convert to pips
+        double point = SymbolInfoDouble(Symbol(), SYMBOL_POINT);
+        int digits = (int)SymbolInfoInteger(Symbol(), SYMBOL_DIGITS);
+        double pipMultiplier = (digits == 3 || digits == 5) ? 10.0 : 1.0;
+        double thDifferencePips = (thDifference / point) / pipMultiplier;
+        
+        // Threshold: Update if TH would change by >= 1 pip
+        // This is smarter than fixed price threshold because it's relative to TH size
+        if(thDifferencePips >= 1.0) {
+            // TH change significant enough - update stored price
+            g_lastThBasePrice = g_currentPrice;
+            thBasePrice = g_currentPrice;
+        } else {
+            // TH change too small - use cached price to prevent flickering
+            thBasePrice = g_lastThBasePrice;
+        }
+    }
+    
+    // Use thBasePrice instead of g_currentPrice for TH calculations
+    g_dailyClosePriceForTH = thBasePrice;
 
     if(currentTime - g_lastHistoricalUpdate >= 3600 || !g_initialized)
     {

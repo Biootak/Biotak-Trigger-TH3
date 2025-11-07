@@ -89,3 +89,15 @@ double GetTriggerTH() {
     string currentTF = GetFractalTimeframeForCurrent();
     return GetLowerTimeframeTH(currentTF, 2);
 }
+
+// Get percentage for a specific timeframe (matching MotiveWave implementation)
+double GetTimeframePercentage(const string timeframe) {
+    int arraySize = ArraySize(FRACTAL_TIMEFRAMES);
+    for(int i = 0; i < arraySize; i++) {
+        if(FRACTAL_TIMEFRAMES[i] == timeframe) {
+            return MODIFIED_FRACTAL_PERCENTAGES[i];
+        }
+    }
+    // Default fallback
+    return 1.0;
+}

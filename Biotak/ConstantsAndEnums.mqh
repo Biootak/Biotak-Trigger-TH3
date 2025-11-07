@@ -17,8 +17,18 @@ const string FRACTAL_TIMEFRAMES[] = {
     "M1", "M4", "M16", "H1+M4", "H4+M16", "H17+M4",
     "D2+H20+M16", "D11+H9+M4", "D45+H12+M16"
 };
+// Adjusted by factor 1.0415625 so H17+M4 (1024min) = 66.66% instead of 64%
+// These percentages MUST match MotiveWave Constants.java FRACTAL_PERCENTAGES
 const double MODIFIED_FRACTAL_PERCENTAGES[] = {
-    0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12
+    0.0208,   // M1: 2.08%
+    0.0417,   // M4: 4.17%
+    0.0833,   // M16: 8.33%
+    0.1666,   // H1+M4: 16.66%
+    0.3333,   // H4+M16: 33.33%
+    0.6666,   // H17+M4: 66.66% ✓
+    1.3332,   // D2+H20+M16: 133.32%
+    2.6664,   // D11+H9+M4: 266.64%
+    5.3328    // D45+H12+M16: 533.28%
 };
 const color FRACTAL_COLORS[] = {
     clrBlack, clrBlack, clrBlack, clrBlue, clrRed,

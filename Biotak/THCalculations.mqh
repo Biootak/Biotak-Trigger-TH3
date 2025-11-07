@@ -40,28 +40,16 @@ double CalculateTH(const double price, const int digits, const double percentage
     if(price == s_lastPrice && digits == s_lastDigits && percentage == s_lastPercentage)
         return s_lastResult;
     
-    // محاسبه مقدار پایه با توجه به تعداد ارقام اعشار
-    double baseValue = price;
-    switch(digits) {
-        case 0: baseValue /= 100.0; break;
-        case 1: baseValue /= 10.0; break;
-        case 2: break; // مقدار پیش‌فرض
-        case 3: baseValue /= 10.0; break;
-        case 4:
-        case 5: baseValue *= 100.0; break;
-        case 6: baseValue *= 1000.0; break;
-        case 7:
-        case 8: baseValue *= 10000.0; break;
-        default: break; // برای ایمنی بیشتر
-    }
-    
     // به‌روزرسانی مقادیر کش
     s_lastPrice = price;
     s_lastDigits = digits;
     s_lastPercentage = percentage;
     
     // محاسبه و نرمال‌سازی نتیجه
-    s_lastResult = NormalizeDouble((baseValue * percentage) / 10.0, digits);
+    // Formula from MotiveWave (EXACTLY matching Java code):
+    // thStepPriceUnits = (basePrice * percentage) / 100.0
+    // Note: percentage is already in percentage form (e.g., 0.0208 = 2.08%)
+    s_lastResult = NormalizeDouble((price * percentage) / 100.0, digits);
     return s_lastResult;
 }
 
