@@ -207,6 +207,13 @@ void ClearAllLevels(const string objectPrefix)
     // This is much faster than checking each object individually
     // Delete all level objects from all modes to prevent overlapping when switching modes
     
+    // Log clearing (throttled)
+    static datetime s_lastClearLog = 0;
+    if(TimeCurrent() - s_lastClearLog > 5) {  // Every 5 seconds
+        Print("[MT4] 🧹 CLEARING ALL LEVELS with prefix: ", objectPrefix);
+        s_lastClearLog = TimeCurrent();
+    }
+    
     // Delete objects with each prefix individually (MQL4 doesn't support dynamic arrays)
     ObjectsDeleteAll(0, objectPrefix + "SSLS_", -1, -1);      // SS/LS mode
     ObjectsDeleteAll(0, objectPrefix + "M_", -1, -1);         // M mode
@@ -410,57 +417,78 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
 
 void RedrawAllObjects(bool force_redraw=false)
 {
-    datetime currentTime = TimeCurrent();
+    // CRITICAL: Use GMT/UTC time for consistent base price updates across platforms
+    datetime currentTime = TimeGMT();  // GMT/UTC time (not server time)
 
-    // CRITICAL FIX: Use LIVE BID PRICE (matching updated MotiveWave implementation)
-    g_currentPrice = Bid;  // Live Bid price
+    // CRITICAL: Use H1 Close price for base price (stable reference)
+    g_currentPrice = Bid;  // Keep for display purposes
     if(g_currentPrice <= 0) return;
     
     // CRITICAL: Check base price update BEFORE throttling
-    // بیس پرایس یک دقیقه قبل از نیم‌ساعت‌های رند آپدیت میشه: 11:59, 12:29, 12:59, 13:29, ...
-    // Base price updates 1 minute BEFORE half-hour marks: 11:59, 12:29, 12:59, 13:29, ...
-    long currentMinutes = currentTime / 60; // Convert to minutes since epoch
+    // بیس پرایس از Close آخرین کندل بسته شده M30 گرفته میشه
+    // Base price uses last completed M30 candle Close
+    // Using GMT/UTC ensures both MT4 and MotiveWave use same time reference
     
-    // CRITICAL: Trigger 1 minute BEFORE half-hour marks (11:59, 12:29, 12:59, 13:29, ...)
-    // By adding 1 minute, we shift the boundary: 11:59 becomes 12:00 → triggers new block
-    long adjustedMinutes = currentMinutes + 1; // Shift 1 minute forward
-    long currentHalfHourBlock = adjustedMinutes / 30; // Which 30-minute block we're in
+    // Get M30 close price for base price (stable and consistent)
+    // Use shift=1 to get last COMPLETED M30 candle (not current forming candle)
+    double m30Close = iClose(_Symbol, PERIOD_M30, 1);  // Last COMPLETED M30 close
+    double thBasePrice = m30Close;
     
-    // Check if we've crossed into a new half-hour block
-    bool shouldUpdateBasePrice = (g_lastBasePriceHalfHour != currentHalfHourBlock) || (g_cachedBasePriceForTH == 0.0);
+    // Check if M30 close price has changed (new M30 candle completed)
+    // This ensures base price updates when new M30 candle is completed or when going online
+    bool m30CloseChanged = (g_cachedBasePriceForTH == EMPTY_VALUE) || 
+                           (MathAbs(m30Close - g_cachedBasePriceForTH) > 0.00001);
+    bool shouldUpdateBasePrice = m30CloseChanged;
     bool basePriceChanged = false;
-    double thBasePrice = g_currentPrice;
+    
+    // DEBUG: Log M30 candle details for comparison
+    static datetime s_lastM30Log = 0;
+    if(TimeGMT() - s_lastM30Log > 60) {  // Log once per minute
+        datetime m30Time = iTime(_Symbol, PERIOD_M30, 1);  // Time of last completed M30
+        Print("[MT4 M30 DATA] Last completed M30 candle: ", TimeToString(m30Time, TIME_DATE|TIME_MINUTES), 
+              " Close=", DoubleToString(m30Close, Digits));
+        s_lastM30Log = TimeGMT();
+    }
     
     if(shouldUpdateBasePrice) {
-        // We're in a new half-hour block - update basePrice with current bid
-        thBasePrice = g_currentPrice;
-        g_cachedBasePriceForTH = thBasePrice;
-        g_lastBasePriceHalfHour = currentHalfHourBlock;
-        basePriceChanged = true;  // Force redraw when base price changes
+        // M30 close changed - update basePrice
+        // Log BEFORE update
+        double oldBasePrice = g_cachedBasePriceForTH;
         
-        // Format time for display
+        // Use M30 close instead of live Bid for stability
+        thBasePrice = m30Close;
+        g_cachedBasePriceForTH = thBasePrice;
+        basePriceChanged = true;  // Force redraw when base price changes
+        g_redrawTHLevelsNeeded = true;  // CRITICAL: Force level redraw when basePrice changes
+        
+        // Format GMT time for display
         int hour = TimeHour(currentTime);
         int minute = TimeMinute(currentTime);
         
-        // LOG: Print base price when updated
-        Print("[MT4] ✅ Base Price UPDATED (Half-Hour): ", DoubleToString(thBasePrice, Digits), 
-              " | Time: ", StringFormat("%02d:%02d", hour, minute),
-              " | Bid: ", DoubleToString(g_currentPrice, Digits),
+        // LOG: Print before and after base price update
+        // FIXED: Show "N/A" for first update (matching MotiveWave behavior)
+        string oldPriceStr = (oldBasePrice == EMPTY_VALUE) ? "N/A (First Update)" : DoubleToString(oldBasePrice, Digits);
+        Print("[MT4 BEFORE UPDATE] Base Price: ", oldPriceStr, 
+              " | GMT Time: ", StringFormat("%02d:%02d", hour, minute),
+              " | Timeframe: ", GetCurrentTimeframe());
+        Print("[MT4 AFTER UPDATE] Base Price (M30 Close): ", DoubleToString(thBasePrice, Digits), 
+              " | GMT Time: ", StringFormat("%02d:%02d", hour, minute),
+              " | Current Bid: ", DoubleToString(g_currentPrice, Digits),
               " | Timeframe: ", GetCurrentTimeframe());
     } else {
-        // Still in same half-hour block - use cached basePrice
+        // M30 close hasn't changed - use cached basePrice
         thBasePrice = g_cachedBasePriceForTH;
         
         // LOG: Print cached base price (throttled to avoid spam)
         static datetime s_lastPrintTime = 0;
-        if(TimeCurrent() - s_lastPrintTime > 10) {  // Every 10 seconds
+        if(TimeGMT() - s_lastPrintTime > 10) {  // Every 10 seconds
             int hour = TimeHour(currentTime);
             int minute = TimeMinute(currentTime);
             
-            Print("[MT4] 💾 Base Price CACHED (Half-Hour): ", DoubleToString(thBasePrice, Digits),
-                  " | Time: ", StringFormat("%02d:%02d", hour, minute),
+            Print("[MT4] 💾 Base Price CACHED (M30 Close): ", DoubleToString(thBasePrice, Digits),
+                  " | GMT Time: ", StringFormat("%02d:%02d", hour, minute),
                   " | Current Bid: ", DoubleToString(g_currentPrice, Digits));
-            s_lastPrintTime = TimeCurrent();
+            s_lastPrintTime = TimeGMT();
         }
     }
     
@@ -502,9 +530,9 @@ void RedrawAllObjects(bool force_redraw=false)
     
     // OPTIMIZATION: Reduce debug log frequency to 60s (was 5s)
     static datetime s_lastDebugLog = 0;
-    if(TimeCurrent() - s_lastDebugLog > 60) {
+    if(TimeGMT() - s_lastDebugLog > 60) {
         Print("[MT4 DEBUG] RedrawAllObjects executing - Bid: ", DoubleToString(Bid, Digits));
-        s_lastDebugLog = TimeCurrent();
+        s_lastDebugLog = TimeGMT();
     }
     
     // Use thBasePrice instead of g_currentPrice for TH calculations
@@ -636,6 +664,14 @@ void RedrawAllObjects(bool force_redraw=false)
     
     if (inpShowTHLevels && g_redrawTHLevelsNeeded)
     {
+        // Log level redraw with reason
+        static datetime s_lastLevelRedrawLog = 0;
+        if(TimeCurrent() - s_lastLevelRedrawLog > 5) {  // Every 5 seconds
+            Print("[MT4] 🎨 REDRAWING LEVELS | Base Price: ", DoubleToString(g_dailyClosePriceForTH, Digits), 
+                  " | Mode: ", EnumToString(inpStepCalculationMode));
+            s_lastLevelRedrawLog = TimeCurrent();
+        }
+        
         DrawLevelsBasedOnMode(objectPrefix, g_dailyClosePriceForTH);
         g_redrawTHLevelsNeeded = false;
     }

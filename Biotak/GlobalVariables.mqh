@@ -16,7 +16,7 @@ static datetime g_lastObjectCleanup = 0;
 // TH basePrice half-hourly update (matching MotiveWave implementation)
 // بیس پرایس یک دقیقه قبل از نیم‌ساعت‌های رند آپدیت میشه: 11:59, 12:29, 12:59, 13:29, ...
 // Base price updates 1 minute BEFORE half-hour marks (11:59, 12:29, 12:59, 13:29, etc.)
-static double g_cachedBasePriceForTH = 0.0;  // Cached basePrice for TH calculations
+static double g_cachedBasePriceForTH = EMPTY_VALUE;  // Cached basePrice for TH calculations (initialized to EMPTY_VALUE to match MotiveWave's NaN)
 static long g_lastBasePriceHalfHour = -1;    // Track last half-hour block (in 30-min intervals)
 
 // Custom price selection variables
