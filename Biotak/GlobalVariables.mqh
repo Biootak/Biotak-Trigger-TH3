@@ -9,6 +9,10 @@ static bool g_calculatedOnce = false;
 static double g_dailyClosePriceForTH = EMPTY_VALUE;
 bool g_redrawTHLevelsNeeded = true;
 
+// Performance tracking
+static int g_objectCountLast = 0;
+static datetime g_lastObjectCleanup = 0;
+
 // TH basePrice half-hourly update (matching MotiveWave implementation)
 // بیس پرایس یک دقیقه قبل از نیم‌ساعت‌های رند آپدیت میشه: 11:59, 12:29, 12:59, 13:29, ...
 // Base price updates 1 minute BEFORE half-hour marks (11:59, 12:29, 12:59, 13:29, etc.)
@@ -53,3 +57,20 @@ struct LabelPosition {
     int yPos;
 };
 LabelPosition g_labelPositions[];
+
+// Helper function to cleanup all GlobalVariables for this indicator
+void CleanupAllGlobalVariables() {
+    string chartIdStr = IntegerToString(ChartID());
+    string symbolName = Symbol();
+    
+    // Clean up each GlobalVariable individually (MQL4 doesn't support dynamic arrays)
+    string gvar1 = "Biotak_isHidden_" + chartIdStr;
+    string gvar2 = "Biotak_CustomPrice_" + symbolName;
+    string gvar3 = "Biotak_LockTF_" + chartIdStr;
+    string gvar4 = "Biotak_LockTFPeriod_" + chartIdStr;
+    
+    if(GlobalVariableCheck(gvar1)) GlobalVariableDel(gvar1);
+    if(GlobalVariableCheck(gvar2)) GlobalVariableDel(gvar2);
+    if(GlobalVariableCheck(gvar3)) GlobalVariableDel(gvar3);
+    if(GlobalVariableCheck(gvar4)) GlobalVariableDel(gvar4);
+}

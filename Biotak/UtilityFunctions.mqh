@@ -32,21 +32,27 @@ double GetArrayMin(const double &array[]) {
 }
 
 void CheckArraySizes() {
+    // OPTIMIZATION: Use smarter initial sizing based on actual needs
+    // Cache arrays: size based on number of fractal timeframes + buffer
+    int optimalCacheSize = ArraySize(FRACTAL_TIMEFRAMES) + ArraySize(STANDARD_TIMEFRAMES) + 5;
+    
     if(ArraySize(g_thCache) <= 0) {
-        ArrayResize(g_thCache, MAX_LINES);
-        for(int i=0; i<MAX_LINES; i++) {
+        ArrayResize(g_thCache, optimalCacheSize);
+        for(int i = 0; i < optimalCacheSize; i++) {
             g_thCache[i].valid = false;
             g_thCache[i].value = EMPTY_VALUE;
             g_thCache[i].lastUpdate = 0;
         }
     }
 
+    // Stored THs: size based on actual timeframe count
     if(ArraySize(g_storedTHs) <= 0) {
-        ArrayResize(g_storedTHs, MAX_LINES);
+        ArrayResize(g_storedTHs, optimalCacheSize);
     }
 
+    // Label positions: size based on actual timeframe count
     if(ArraySize(g_labelPositions) <= 0) {
-        ArrayResize(g_labelPositions, MAX_LINES);
+        ArrayResize(g_labelPositions, optimalCacheSize);
     }
 }
 

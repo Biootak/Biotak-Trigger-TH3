@@ -14,38 +14,37 @@
 // - Short Step (SS) = structureTH * 1.5
 // - Long Step (LS) = structureTH * 2.0
 
-// بهینه‌سازی شده برای دقت کامل (matching MotiveWave double precision)
+// OPTIMIZED: Cache TH calculations with better tolerance for price comparison
 double CalculateTH(const double price, const int digits, const double percentage) {
-    // بررسی اعتبار پارامترهای ورودی با پیام‌های خطای مناسب
-    if(price <= 0) {
-        Print("CalculateTH: Invalid price value: ", price, ". Must be positive.");
-        return 0;
-    }
-    if(percentage <= 0) {
-        Print("CalculateTH: Invalid percentage value: ", percentage, ". Must be positive.");
+    // OPTIMIZATION: Early validation to avoid unnecessary processing
+    if(price <= 0 || percentage <= 0) {
         return 0;
     }
     if(digits < 0 || digits > 8) {
-        Print("CalculateTH: Invalid digits value: ", digits, ". Must be between 0 and 8.");
         return 0;
     }
     
-    // استفاده از کش برای بهبود کارایی
+    // OPTIMIZATION: Enhanced cache with tolerance for price comparison
     static double s_lastPrice = 0.0;
     static int s_lastDigits = -1;
     static double s_lastPercentage = 0.0;
     static double s_lastResult = 0.0;
+    static datetime s_lastCacheTime = 0;
     
-    // بررسی کش - اگر پارامترها تغییر نکرده‌اند، از نتیجه کش شده استفاده کنید
-    if(price == s_lastPrice && digits == s_lastDigits && percentage == s_lastPercentage)
+    // Cache hit check with tolerance (avoid floating point comparison issues)
+    double priceDiff = MathAbs(price - s_lastPrice);
+    double tolerance = price * 0.0000001; // 0.00001% tolerance
+    
+    if(priceDiff < tolerance && digits == s_lastDigits && percentage == s_lastPercentage) {
         return s_lastResult;
+    }
     
-    // به‌روزرسانی مقادیر کش
+    // Cache miss - calculate and update
     s_lastPrice = price;
     s_lastDigits = digits;
     s_lastPercentage = percentage;
+    s_lastCacheTime = TimeCurrent();
     
-    // محاسبه با دقت کامل (بدون NormalizeDouble برای تطابق با MotiveWave)
     // Formula matching MotiveWave EXACTLY:
     // thStepPriceUnits = (basePrice * percentage) / 100.0
     // Note: percentage is already in percentage form (e.g., 0.0208 = 2.08%)

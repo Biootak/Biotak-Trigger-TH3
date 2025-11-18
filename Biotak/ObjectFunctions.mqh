@@ -1,23 +1,30 @@
 bool CreateTHLineObject(const string name, const double price, const color lineColor, const ENUM_LINE_STYLE style, const int width, const string tooltip, ENUM_LINE_OBJECT_TYPE lineObjectType, bool isSelectable = false) {
-    double normalizedPrice=NormalizeDouble(price,Digits);
+    // OPTIMIZATION: Check if object exists first, only update properties instead of recreate
+    double normalizedPrice = NormalizeDouble(price, Digits);
     datetime currentTime = TimeCurrent();
     datetime futureTime = currentTime + PeriodSeconds(Period()) * 10000;
-    int objectType;
-    if (lineObjectType == LINE_OBJECT_RAY_LINE) {
-        objectType = OBJ_TREND;
+    int objectType = (lineObjectType == LINE_OBJECT_RAY_LINE) ? OBJ_TREND : OBJ_HLINE;
+    
+    // Check if object already exists
+    bool objectExists = (ObjectFind(0, name) >= 0);
+    
+    if(!objectExists) {
+        // Create new object
+        if(!ObjectCreate(0, name, objectType, 0, currentTime, normalizedPrice, (objectType == OBJ_TREND ? futureTime : 0), normalizedPrice)) {
+            return false;
+        }
     } else {
-        objectType = OBJ_HLINE;
+        // Object exists - just update price
+        ObjectSetDouble(0, name, OBJPROP_PRICE, normalizedPrice);
     }
-    if(!ObjectCreate(0,name,objectType,0,currentTime,normalizedPrice, (objectType == OBJ_TREND ? futureTime : 0), normalizedPrice)) {
-        ObjectDelete(0,name);
-        if(!ObjectCreate(0,name,objectType,0,currentTime,normalizedPrice, (objectType == OBJ_TREND ? futureTime : 0), normalizedPrice)) return false;
-    }
-    ObjectSetInteger(0,name,OBJPROP_COLOR,lineColor);
-    ObjectSetInteger(0,name,OBJPROP_STYLE,style);
-    ObjectSetInteger(0,name,OBJPROP_WIDTH,width);
-    ObjectSetString(0,name,OBJPROP_TOOLTIP,tooltip);
-    ObjectSetInteger(0,name,OBJPROP_SELECTABLE,isSelectable); // فقط خطوط با isSelectable=true قابل انتخاب و درگ کردن خواهند بود
-    ObjectSetInteger(0,name,OBJPROP_BACK,false);
+    
+    // Set properties (always, whether new or existing)
+    ObjectSetInteger(0, name, OBJPROP_COLOR, lineColor);
+    ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+    ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+    ObjectSetString(0, name, OBJPROP_TOOLTIP, tooltip);
+    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, isSelectable);
+    ObjectSetInteger(0, name, OBJPROP_BACK, false);
     return true;
 }
 

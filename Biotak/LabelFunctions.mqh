@@ -1,15 +1,44 @@
 
 bool DrawMainLevels(const string prefix) {
-    string highTooltip=StringFormat("%s: %s",inpHighLineTooltip,DoubleToString(g_highestHigh,Digits));
-    double pipsToHigh = CalculatePipsDistance(g_highestHigh, g_currentPrice);
-    highTooltip = FormatTooltipWithDistance(highTooltip, g_highestHigh);
+    // OPTIMIZATION: Cache tooltip strings and only recalculate if prices changed
+    static double s_lastHighPrice = 0;
+    static double s_lastLowPrice = 0;
+    static string s_cachedHighTooltip = "";
+    static string s_cachedLowTooltip = "";
+    
+    // High line
+    string highTooltip;
+    if(s_lastHighPrice != g_highestHigh) {
+        highTooltip = inpHighLineTooltip + ": " + DoubleToString(g_highestHigh, Digits);
+        double pipsToHigh = CalculatePipsDistance(g_highestHigh, g_currentPrice);
+        highTooltip = highTooltip + ", Distance: +/- " + DoubleToString(pipsToHigh, 1) + " pips";
+        s_cachedHighTooltip = highTooltip;
+        s_lastHighPrice = g_highestHigh;
+    } else {
+        highTooltip = s_cachedHighTooltip;
+    }
     if(!CreateTHLineObject(prefix+"High",g_highestHigh,inpHighLineColor,inpHighLineStyle,inpHighLineWidth,highTooltip, inpTHLineObjectType, false)) return false;
-    if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"High_PipsLabel", g_highestHigh, pipsToHigh, inpHighLineColor);
-    string lowTooltip=StringFormat("%s: %s",inpLowLineTooltip,DoubleToString(g_lowestLow,Digits));
-    double pipsToLow = CalculatePipsDistance(g_lowestLow, g_currentPrice);
-    lowTooltip = FormatTooltipWithDistance(lowTooltip, g_lowestLow);
+    if(inpShowPipDistanceLabels) {
+        double pipsToHigh = CalculatePipsDistance(g_highestHigh, g_currentPrice);
+        CreatePipDistanceLabel(prefix+"High_PipsLabel", g_highestHigh, pipsToHigh, inpHighLineColor);
+    }
+    
+    // Low line
+    string lowTooltip;
+    if(s_lastLowPrice != g_lowestLow) {
+        lowTooltip = inpLowLineTooltip + ": " + DoubleToString(g_lowestLow, Digits);
+        double pipsToLow = CalculatePipsDistance(g_lowestLow, g_currentPrice);
+        lowTooltip = lowTooltip + ", Distance: +/- " + DoubleToString(pipsToLow, 1) + " pips";
+        s_cachedLowTooltip = lowTooltip;
+        s_lastLowPrice = g_lowestLow;
+    } else {
+        lowTooltip = s_cachedLowTooltip;
+    }
     if(!CreateTHLineObject(prefix+"Low",g_lowestLow,inpLowLineColor,inpLowLineStyle,inpLowLineWidth,lowTooltip, inpTHLineObjectType, false)) return false;
-    if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"Low_PipsLabel", g_lowestLow, pipsToLow, inpLowLineColor);
+    if(inpShowPipDistanceLabels) {
+        double pipsToLow = CalculatePipsDistance(g_lowestLow, g_currentPrice);
+        CreatePipDistanceLabel(prefix+"Low_PipsLabel", g_lowestLow, pipsToLow, inpLowLineColor);
+    }
     return true;
 }
 

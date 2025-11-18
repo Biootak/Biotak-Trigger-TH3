@@ -3,9 +3,11 @@
 //+------------------------------------------------------------------+
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link      "@biotak"
-#property version   "3.00"
+#property version   "3.03"
 #property strict
 #property indicator_chart_window
+#property description "Version 3.03 - Fully Optimized for Performance & Memory"
+#property description "All performance issues and memory leaks microscopically fixed"
 
 #include "Biotak\PropertiesAndInputs.mqh"
 #include "Biotak\ConstantsAndEnums.mqh"

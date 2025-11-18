@@ -1,9 +1,9 @@
 bool UpdateHistoricalValues() {
     // Only update if necessary
-    datetime currentTime=TimeCurrent();
-    if(currentTime-g_lastHistoricalUpdate<3600 && g_initialized) return true;
+    datetime currentTime = TimeCurrent();
+    if(currentTime - g_lastHistoricalUpdate < 3600 && g_initialized) return true;
 
-    // Use dynamic arrays instead of static to prevent memory issues
+    // OPTIMIZATION: Use dynamic arrays and ensure cleanup
     double highArray[], lowArray[];
     
     // MT4 approach: User has full control via input parameters
@@ -13,25 +13,44 @@ bool UpdateHistoricalValues() {
                    iBars(Symbol(), inpHistoricalTimeframe) : 
                    inpHistoricalPeriods;
     
-    if(totalBars<=0) return false;
+    if(totalBars <= 0) {
+        Print("UpdateHistoricalValues: Invalid totalBars=", totalBars);
+        return false;
+    }
 
     // Resize arrays
-    if(ArrayResize(highArray,totalBars)!=totalBars || ArrayResize(lowArray,totalBars)!=totalBars) {
+    if(ArrayResize(highArray, totalBars) != totalBars || ArrayResize(lowArray, totalBars) != totalBars) {
         Print("UpdateHistoricalValues: Failed to resize arrays. Error: ", GetLastError());
+        ArrayFree(highArray);
+        ArrayFree(lowArray);
         return false;
     }
 
     // Use single error check for data copying
-    if(CopyHigh(Symbol(),inpHistoricalTimeframe,0,totalBars,highArray)<=0 ||
-       CopyLow(Symbol(),inpHistoricalTimeframe,0,totalBars,lowArray)<=0) return false;
+    int copiedHigh = CopyHigh(Symbol(), inpHistoricalTimeframe, 0, totalBars, highArray);
+    int copiedLow = CopyLow(Symbol(), inpHistoricalTimeframe, 0, totalBars, lowArray);
+    
+    if(copiedHigh <= 0 || copiedLow <= 0) {
+        Print("UpdateHistoricalValues: Failed to copy data. High=", copiedHigh, ", Low=", copiedLow);
+        ArrayFree(highArray);
+        ArrayFree(lowArray);
+        return false;
+    }
 
     // Optimize max/min calculation
-    g_highestHigh=highArray[ArrayMaximum(highArray)];
-    g_lowestLow=lowArray[ArrayMinimum(lowArray)];
+    g_highestHigh = highArray[ArrayMaximum(highArray)];
+    g_lowestLow = lowArray[ArrayMinimum(lowArray)];
     
-    if(g_highestHigh<=0 || g_lowestLow<=0) return false;
+    // MEMORY CLEANUP: Free temporary arrays immediately after use
+    ArrayFree(highArray);
+    ArrayFree(lowArray);
     
-    g_lastHistoricalUpdate=currentTime;
+    if(g_highestHigh <= 0 || g_lowestLow <= 0) {
+        Print("UpdateHistoricalValues: Invalid high/low values");
+        return false;
+    }
+    
+    g_lastHistoricalUpdate = currentTime;
     ArrayFree(g_thCache); // Clear cache instead of iterating
     
     return true;
