@@ -131,10 +131,13 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         if(logicalStep == 1) {
             Print("========== MT4 FIRST LEVEL DEBUG ==========");
             Print("Anchor (midpoint): ", DoubleToString(midpointPrice, 10));
-            Print("Step distance: ", DoubleToString(dist, 10));
+            Print("Step distance (LS): ", DoubleToString(dist, 10));
             Print("First level price: ", DoubleToString(priceLevel, 10));
-            Print("Digits: ", Digits);
+            Print("Formula: ", DoubleToString(midpointPrice, 10), " + ", DoubleToString(dist, 10), " = ", DoubleToString(priceLevel, 10));
             Print("===========================================");
+            
+            // SIMPLE LOG for easy comparison with MotiveWave
+            Print("🔵 MT4 FIRST LEVEL: ", DoubleToString(priceLevel, 10), " (LS=", DoubleToString(dist, 10), ")");
         }
         
         // Check if we exceeded the highest high (only in non-Custom Price modes)

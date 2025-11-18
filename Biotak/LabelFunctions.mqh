@@ -125,7 +125,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         // Use cached point value for better performance
         double pointValue = s_cachedPointValue;
         double priceLevelAbove = midpointPrice + (thStepSizePoints * pointValue);
-        priceLevelAbove = NormalizeDouble(priceLevelAbove, Digits);
+        // NO NormalizeDouble - keep full precision to match MotiveWave
         int stepCountAbove = 1;
         int levelCountAbove = 0;
         
@@ -189,7 +189,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 percentageTooltip = timeframePercentage;
             } else {
                 priceLevelAbove += (thStepSizePoints * pointValue);
-                priceLevelAbove = NormalizeDouble(priceLevelAbove, Digits);
+                // NO NormalizeDouble - keep full precision to match MotiveWave
                 stepCountAbove++;
                 continue;
             }
@@ -199,12 +199,12 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             if(inpShowPipDistanceLabels) CreatePipDistanceLabel(lineNameAbove+"_PipsLabel", priceLevelAbove, pipsToLevelAbove, lineColor);
             
             priceLevelAbove += (thStepSizePoints * pointValue);
-            priceLevelAbove = NormalizeDouble(priceLevelAbove, Digits);
+            // NO NormalizeDouble - keep full precision to match MotiveWave
             stepCountAbove++;
             levelCountAbove++;
         }
         double priceLevelBelow = midpointPrice - (thStepSizePoints * pointValue);
-        priceLevelBelow = NormalizeDouble(priceLevelBelow, Digits);
+        // NO NormalizeDouble - keep full precision to match MotiveWave
         int stepCountBelow = 1;
         int levelCountBelow = 0;
         
@@ -266,7 +266,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 percentageTooltip = timeframePercentage;
             } else {
                 priceLevelBelow -= (thStepSizePoints * pointValue);
-                priceLevelBelow = NormalizeDouble(priceLevelBelow, Digits);
+                // NO NormalizeDouble - keep full precision to match MotiveWave
                 stepCountBelow++;
                 continue;
             }
@@ -276,7 +276,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             if(inpShowPipDistanceLabels) CreatePipDistanceLabel(lineNameBelow+"_PipsLabel", priceLevelBelow, pipsToLevelBelow, lineColor);
             
             priceLevelBelow -= (thStepSizePoints * pointValue);
-            priceLevelBelow = NormalizeDouble(priceLevelBelow, Digits);
+            // NO NormalizeDouble - keep full precision to match MotiveWave
             stepCountBelow++;
             levelCountBelow++;
         }
