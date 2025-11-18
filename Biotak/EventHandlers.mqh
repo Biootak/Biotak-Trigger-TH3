@@ -106,7 +106,9 @@ int OnInitHandler() {
         }
     }
 
-    Print("======== Biotak Trigger TH3 - Version 3.01 ========");
+    Print("======== Biotak Trigger TH3 - Version 3.02 ========");
+    Print("NEW: Adaptive threshold (3% of TH) for all instruments");
+    Print("NEW: Live Bid price tracking with threshold");
     Print("NEW: SS/LS, M, E, TP step calculation modes added!");
     Print("FIXED: Persistent storage using GlobalVariableTemp()");
     Print("Features: Multiple step modes, configurable basis types, advanced level drawing");
@@ -255,15 +257,16 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
 
 //+------------------------------------------------------------------+
 //| Helper structure to hold common calculation values              |
+//| All values are in PRICE units (matching MotiveWave)             |
 //+------------------------------------------------------------------+
 struct StepCalculationData {
-    double thValue;              // TH value in points
-    double structureValue;       // Structure value in points
-    double patternValue;         // Pattern value in points
-    double triggerValue;         // Trigger value in points
-    double shortStep;            // SS = 1.5 * Structure
-    double longStep;             // LS = 2.0 * Structure
-    double pointSize;            // Point size for conversion
+    double thValue;              // TH value in PRICE units
+    double structureValue;       // Structure value in PRICE units
+    double patternValue;         // Pattern value in PRICE units
+    double triggerValue;         // Trigger value in PRICE units
+    double shortStep;            // SS = 1.5 * Structure (PRICE units)
+    double longStep;             // LS = 2.0 * Structure (PRICE units)
+    double pointSize;            // DEPRECATED: No longer used (set to 1.0)
     double midpointPrice;        // Start point price
     int maxLevelsAbove;          // Adaptive max levels above
     int maxLevelsBelow;          // Adaptive max levels below
@@ -279,20 +282,38 @@ bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &
         return false;
     }
     
-    // Calculate TH and fractal values in points
+    // Calculate TH in PRICE units directly (matching MotiveWave)
     double timeframePercentage = GetTimeframeTH();
     int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
     
-    data.thValue = CalculateTHPoints(dailyClosePrice, digits, timeframePercentage);
+    // Use CalculateTH which returns price units, NOT CalculateTHPoints
+    data.thValue = CalculateTH(dailyClosePrice, digits, timeframePercentage);
     CalculateFractalValues(data.thValue, data.structureValue, data.patternValue, data.triggerValue);
     
-    // Calculate SS/LS values using simple multipliers (in points)
+    // DEBUG LOGGING - Log calculation details once per minute (matching MotiveWave)
+    static datetime s_lastDebugLogTime = 0;
+    datetime currentDebugTime = TimeCurrent();
+    if(currentDebugTime - s_lastDebugLogTime > 60) {
+        Print("========== MT4 CALCULATION DEBUG (matching MotiveWave) ==========");
+        Print("Base Price (dailyClosePrice): ", DoubleToString(dailyClosePrice, 10));
+        Print("Timeframe Percentage: ", DoubleToString(timeframePercentage, 10));
+        Print("TH Value (price units): ", DoubleToString(data.thValue, 10));
+        Print("Structure Value: ", DoubleToString(data.structureValue, 10));
+        Print("Pattern Value: ", DoubleToString(data.patternValue, 10));
+        Print("Trigger Value: ", DoubleToString(data.triggerValue, 10));
+        Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
+        Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
+        Print("================================================================");
+        s_lastDebugLogTime = currentDebugTime;
+    }
+    
+    // Calculate SS/LS values using simple multipliers (in PRICE units)
     // SS = 1.5 * Structure, LS = 2.0 * Structure
     data.shortStep = data.structureValue * 1.5;
     data.longStep = data.structureValue * 2.0;
     
-    // Get point size for conversion
-    data.pointSize = Point();
+    // NO point size conversion needed - values are already in price units
+    data.pointSize = 1.0;  // Not used anymore
     
     // Get midpoint price using utility function
     data.midpointPrice = GetMidpointPrice(g_thStartPointType);
@@ -324,9 +345,9 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // SS = 1.5 * Structure, LS = 2.0 * Structure (already calculated in data)
-            double ssValuePrice = data.shortStep * data.pointSize;
-            double lsValuePrice = data.longStep * data.pointSize;
+            // SS and LS are already in PRICE units (no conversion needed)
+            double ssValuePrice = data.shortStep;
+            double lsValuePrice = data.longStep;
             
             DrawSSLSLevels(objectPrefix, data.midpointPrice, ssValuePrice, lsValuePrice, inpLSFirst,
                           data.maxLevelsAbove, data.maxLevelsBelow);
@@ -338,16 +359,16 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // Calculate control value in points
+            // Control value is already in PRICE units (no conversion needed)
             double controlValue = CalculateControlValue(data.shortStep, data.longStep);
-            double controlValuePrice = controlValue * data.pointSize;
+            double controlValuePrice = controlValue;
             
             if(inpMStepBasisType == MSTEP_BASIS_C_BASED) {
                 DrawMLevels(objectPrefix, data.midpointPrice, controlValuePrice,
                            data.maxLevelsAbove, data.maxLevelsBelow);
             } else {
                 double mDistance = CalculateMDistance(controlValue);
-                double mDistancePrice = mDistance * data.pointSize;
+                double mDistancePrice = mDistance;
                 DrawMEqualLevels(objectPrefix, data.midpointPrice, mDistancePrice,
                                 data.maxLevelsAbove, data.maxLevelsBelow);
             }
@@ -359,10 +380,10 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // Calculate E value, optionally multiply by 3 for TP mode
+            // E value is already in PRICE units (no conversion needed)
             double eValue = CalculateEStep(data.thValue);
             double finalValue = inpUseTPForEStep ? CalculateTPStep(eValue) : eValue;
-            double finalValuePrice = finalValue * data.pointSize;
+            double finalValuePrice = finalValue;
             
             // Determine mode name for labels
             string modeName = inpUseTPForEStep ? "TP" : "E";
@@ -403,18 +424,31 @@ void RedrawAllObjects(bool force_redraw=false)
     }
     s_lastPrefix = objectPrefix;
     
-    // Use Bid price for accurate live price (matching MotiveWave implementation)
-    g_currentPrice = SymbolInfoDouble(Symbol(), SYMBOL_BID);
+    // CRITICAL FIX: Use LIVE BID PRICE (matching updated MotiveWave implementation)
+    // MotiveWave uses: series.getInstrument().getLastPrice() = Current live Bid price
+    // MT4 equivalent: Bid (current market price)
+    // Threshold mechanism prevents excessive flickering
+    g_currentPrice = Bid;  // Live Bid price
     if(g_currentPrice <= 0) return;
+    
+    // DEBUG: Log to verify execution
+    static datetime s_lastDebugLog = 0;
+    if(TimeCurrent() - s_lastDebugLog > 5) {
+        Print("[MT4 DEBUG] RedrawAllObjects executing - Bid: ", DoubleToString(Bid, Digits));
+        s_lastDebugLog = TimeCurrent();
+    }
     
     // OPTIMIZATION: TH-relative threshold to prevent excessive redrawing
     // Only update basePrice if TH would change by >= 1 pip (matching MotiveWave)
     double thBasePrice = g_currentPrice;
     
     if(!g_thBasePriceInitialized) {
-        // First time - initialize with current bid
+        // First time - initialize with current live Bid price
         g_lastThBasePrice = g_currentPrice;
         g_thBasePriceInitialized = true;
+        // LOG: Print initial base price
+        Print("[MT4] Base Price INITIALIZED: ", DoubleToString(g_lastThBasePrice, Digits),
+              " | Timeframe: ", GetCurrentTimeframe());
     } else {
         // Calculate what TH would be with current and stored prices
         string currentTimeframe = GetCurrentTimeframe();
@@ -430,15 +464,31 @@ void RedrawAllObjects(bool force_redraw=false)
         double pipMultiplier = (digits == 3 || digits == 5) ? 10.0 : 1.0;
         double thDifferencePips = (thDifference / point) / pipMultiplier;
         
-        // Threshold: Update if TH would change by >= 1 pip
-        // This is smarter than fixed price threshold because it's relative to TH size
-        if(thDifferencePips >= 1.0) {
+        // Threshold = 3% of current TH (adaptive threshold based on TH size)
+        // This ensures proper scaling for all instruments and timeframes
+        double currentTHinPips = (currentTH / point) / pipMultiplier;
+        double thresholdPips = currentTHinPips * 0.03; // 3% of TH
+        
+        // Update if TH would change by >= 3% (meaningful for levels)
+        if(thDifferencePips >= thresholdPips) {
             // TH change significant enough - update stored price
             g_lastThBasePrice = g_currentPrice;
             thBasePrice = g_currentPrice;
+            // LOG: Print base price when updated
+            Print("[MT4] Base Price UPDATED: ", DoubleToString(thBasePrice, Digits), 
+                  " | Current Bid: ", DoubleToString(g_currentPrice, Digits),
+                  " | ΔTH: ", DoubleToString(thDifferencePips, 1), " pips (threshold: ", DoubleToString(thresholdPips, 2), " pips)");
         } else {
             // TH change too small - use cached price to prevent flickering
             thBasePrice = g_lastThBasePrice;
+            // LOG: Print cached base price (throttled to avoid spam)
+            static datetime s_lastPrintTime = 0;
+            if(TimeCurrent() - s_lastPrintTime > 10) {  // Every 10 seconds
+                Print("[MT4] Base Price CACHED: ", DoubleToString(thBasePrice, Digits),
+                      " | Current Bid: ", DoubleToString(g_currentPrice, Digits),
+                      " | ΔTH: ", DoubleToString(thDifferencePips, 1), " pips (threshold: ", DoubleToString(thresholdPips, 2), " pips)");
+                s_lastPrintTime = TimeCurrent();
+            }
         }
     }
     
@@ -457,10 +507,12 @@ void RedrawAllObjects(bool force_redraw=false)
 
     if(!g_calculatedOnce)
     {
+        // CRITICAL FIX: Use Close[0] of current timeframe (matching MotiveWave exactly)
+        // MotiveWave uses: series.getBidClose(totalBars - 1) = Close of last completed candle
+        // MT4 equivalent: iClose(_Symbol, _Period, 0) = Close[0]
         if (g_dailyClosePriceForTH == EMPTY_VALUE)
         {
-            g_dailyClosePriceForTH = GetPriceForPreviousDay(inpTHPriceType);
-            if (g_dailyClosePriceForTH == EMPTY_VALUE) { g_dailyClosePriceForTH = g_currentPrice; }
+            g_dailyClosePriceForTH = thBasePrice;  // Use thBasePrice which is already set to iClose(_Symbol, _Period, 0)
         }
         if(inpShowTHLabels && inpShowFractalTHs) DisplayFractalTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
         if(inpShowTHLabels && inpShowStandardTHs) DisplayStandardTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
@@ -468,12 +520,10 @@ void RedrawAllObjects(bool force_redraw=false)
         g_calculatedOnce = true;
     }
 
-    double currentDailyClosePrice = GetPriceForPreviousDay(inpTHPriceType);
-    if (currentDailyClosePrice != EMPTY_VALUE && currentDailyClosePrice != g_dailyClosePriceForTH)
-    {
-        g_dailyClosePriceForTH = currentDailyClosePrice;
-        g_redrawTHLevelsNeeded = true;
-    }
+    // MATCHING MOTIVEWAVE: Always use current Close[0] as base price (with threshold)
+    // This matches MotiveWave line 890: series.getBidClose(totalBars - 1)
+    // The threshold mechanism (lines 432-465) prevents excessive redrawing
+    g_dailyClosePriceForTH = thBasePrice;
 
     // Check if custom price line is being dragged (live update)
     if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
@@ -596,15 +646,18 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
         return(rates_total);
     }
     
-    // Performance optimization: Only redraw on new bar, not every tick
+    // MATCHING JAVA: Redraw on every update for live basePrice tracking
+    // Java redraws on every quote update, so MT4 should do the same
     static int s_lastBars = 0;
     int currentBars = Bars;
     
     if(rates_total > 0)
     {
-        // Only redraw if new bar formed OR if this is first calculation
+        // Redraw on every tick to match Java behavior (with internal throttling in RedrawAllObjects)
+        RedrawAllObjects();
+        
+        // Track bar changes for object count monitoring
         if(currentBars > s_lastBars || s_lastBars == 0) {
-            RedrawAllObjects();
             s_lastBars = currentBars;
             
             // Object Count Monitoring

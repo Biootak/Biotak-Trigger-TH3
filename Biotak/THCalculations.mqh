@@ -14,7 +14,7 @@
 // - Short Step (SS) = structureTH * 1.5
 // - Long Step (LS) = structureTH * 2.0
 
-// بهینه‌سازی شده برای سرعت و امنیت بیشتر
+// بهینه‌سازی شده برای دقت کامل (matching MotiveWave double precision)
 double CalculateTH(const double price, const int digits, const double percentage) {
     // بررسی اعتبار پارامترهای ورودی با پیام‌های خطای مناسب
     if(price <= 0) {
@@ -45,11 +45,11 @@ double CalculateTH(const double price, const int digits, const double percentage
     s_lastDigits = digits;
     s_lastPercentage = percentage;
     
-    // محاسبه و نرمال‌سازی نتیجه
-    // Formula from MotiveWave (EXACTLY matching Java code):
+    // محاسبه با دقت کامل (بدون NormalizeDouble برای تطابق با MotiveWave)
+    // Formula matching MotiveWave EXACTLY:
     // thStepPriceUnits = (basePrice * percentage) / 100.0
     // Note: percentage is already in percentage form (e.g., 0.0208 = 2.08%)
-    s_lastResult = NormalizeDouble((price * percentage) / 100.0, digits);
+    s_lastResult = (price * percentage) / 100.0;
     return s_lastResult;
 }
 
@@ -60,8 +60,9 @@ double CalculateTHPoints(const double price, const int digits, const double perc
     if(s_pointValue == 0.0) s_pointValue = GetSymbolPoint();
     if(s_pointValue == 0.0) return 0;
     
-    double thStepPriceUnits = NormalizeDouble((price * percentage) / 100.0, Digits);
-    return thStepPriceUnits <= 0 ? 0 : NormalizeDouble(thStepPriceUnits / s_pointValue, 1);
+    // محاسبه با دقت کامل (بدون NormalizeDouble برای تطابق با MotiveWave)
+    double thStepPriceUnits = (price * percentage) / 100.0;
+    return thStepPriceUnits <= 0 ? 0 : (thStepPriceUnits / s_pointValue);
 }
 
 // Cache timeframe TH calculations

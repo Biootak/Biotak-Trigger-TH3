@@ -127,6 +127,16 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         
         double priceLevel = midpointPrice + cumulative;
         
+        // LOG FIRST LEVEL for debugging
+        if(logicalStep == 1) {
+            Print("========== MT4 FIRST LEVEL DEBUG ==========");
+            Print("Anchor (midpoint): ", DoubleToString(midpointPrice, 10));
+            Print("Step distance: ", DoubleToString(dist, 10));
+            Print("First level price: ", DoubleToString(priceLevel, 10));
+            Print("Digits: ", Digits);
+            Print("===========================================");
+        }
+        
         // Check if we exceeded the highest high (only in non-Custom Price modes)
         // In Custom Price Mode, we draw exactly the requested number of levels
         if(g_thStartPointType != TH_START_POINT_CUSTOM_PRICE) {
