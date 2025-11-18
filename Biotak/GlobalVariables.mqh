@@ -9,9 +9,11 @@ static bool g_calculatedOnce = false;
 static double g_dailyClosePriceForTH = EMPTY_VALUE;
 bool g_redrawTHLevelsNeeded = true;
 
-// TH basePrice threshold management (matching MotiveWave implementation)
-static double g_lastThBasePrice = 0.0;  // Cached basePrice for TH calculations
-static bool g_thBasePriceInitialized = false;
+// TH basePrice half-hourly update (matching MotiveWave implementation)
+// بیس پرایس یک دقیقه قبل از نیم‌ساعت‌های رند آپدیت میشه: 11:59, 12:29, 12:59, 13:29, ...
+// Base price updates 1 minute BEFORE half-hour marks (11:59, 12:29, 12:59, 13:29, etc.)
+static double g_cachedBasePriceForTH = 0.0;  // Cached basePrice for TH calculations
+static long g_lastBasePriceHalfHour = -1;    // Track last half-hour block (in 30-min intervals)
 
 // Custom price selection variables
 static bool g_waitingForCustomPriceClick = false; // Flag to indicate waiting for chart click

@@ -406,12 +406,67 @@ void RedrawAllObjects(bool force_redraw=false)
 {
     datetime currentTime = TimeCurrent();
 
+    // CRITICAL FIX: Use LIVE BID PRICE (matching updated MotiveWave implementation)
+    g_currentPrice = Bid;  // Live Bid price
+    if(g_currentPrice <= 0) return;
+    
+    // CRITICAL: Check base price update BEFORE throttling
+    // بیس پرایس یک دقیقه قبل از نیم‌ساعت‌های رند آپدیت میشه: 11:59, 12:29, 12:59, 13:29, ...
+    // Base price updates 1 minute BEFORE half-hour marks: 11:59, 12:29, 12:59, 13:29, ...
+    long currentMinutes = currentTime / 60; // Convert to minutes since epoch
+    
+    // CRITICAL: Trigger 1 minute BEFORE half-hour marks (11:59, 12:29, 12:59, 13:29, ...)
+    // By adding 1 minute, we shift the boundary: 11:59 becomes 12:00 → triggers new block
+    long adjustedMinutes = currentMinutes + 1; // Shift 1 minute forward
+    long currentHalfHourBlock = adjustedMinutes / 30; // Which 30-minute block we're in
+    
+    // Check if we've crossed into a new half-hour block
+    bool shouldUpdateBasePrice = (g_lastBasePriceHalfHour != currentHalfHourBlock) || (g_cachedBasePriceForTH == 0.0);
+    bool basePriceChanged = false;
+    double thBasePrice = g_currentPrice;
+    
+    if(shouldUpdateBasePrice) {
+        // We're in a new half-hour block - update basePrice with current bid
+        thBasePrice = g_currentPrice;
+        g_cachedBasePriceForTH = thBasePrice;
+        g_lastBasePriceHalfHour = currentHalfHourBlock;
+        basePriceChanged = true;  // Force redraw when base price changes
+        
+        // Format time for display
+        int hour = TimeHour(currentTime);
+        int minute = TimeMinute(currentTime);
+        
+        // LOG: Print base price when updated
+        Print("[MT4] ✅ Base Price UPDATED (Half-Hour): ", DoubleToString(thBasePrice, Digits), 
+              " | Time: ", StringFormat("%02d:%02d", hour, minute),
+              " | Bid: ", DoubleToString(g_currentPrice, Digits),
+              " | Timeframe: ", GetCurrentTimeframe());
+    } else {
+        // Still in same half-hour block - use cached basePrice
+        thBasePrice = g_cachedBasePriceForTH;
+        
+        // LOG: Print cached base price (throttled to avoid spam)
+        static datetime s_lastPrintTime = 0;
+        if(TimeCurrent() - s_lastPrintTime > 10) {  // Every 10 seconds
+            int hour = TimeHour(currentTime);
+            int minute = TimeMinute(currentTime);
+            
+            Print("[MT4] 💾 Base Price CACHED (Half-Hour): ", DoubleToString(thBasePrice, Digits),
+                  " | Time: ", StringFormat("%02d:%02d", hour, minute),
+                  " | Current Bid: ", DoubleToString(g_currentPrice, Digits));
+            s_lastPrintTime = TimeCurrent();
+        }
+    }
+    
     // Check if custom price line exists and is being dragged (for live update)
     bool customPriceLineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
     
     // Throttle updates to prevent excessive calculations (5 seconds), can be bypassed
-    // BUT: Allow frequent updates if custom price line is active (for live dragging)
-    if(!force_redraw && !customPriceLineExists && currentTime - g_lastCalculation < 5 && g_initialized) return;
+    // BUT: Allow updates if:
+    //   1. force_redraw is true
+    //   2. custom price line is active (for live dragging)
+    //   3. base price just changed (CRITICAL for timely updates)
+    if(!force_redraw && !customPriceLineExists && !basePriceChanged && currentTime - g_lastCalculation < 5 && g_initialized) return;
     g_lastCalculation = currentTime;
 
     string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
@@ -424,72 +479,11 @@ void RedrawAllObjects(bool force_redraw=false)
     }
     s_lastPrefix = objectPrefix;
     
-    // CRITICAL FIX: Use LIVE BID PRICE (matching updated MotiveWave implementation)
-    // MotiveWave uses: series.getInstrument().getLastPrice() = Current live Bid price
-    // MT4 equivalent: Bid (current market price)
-    // Threshold mechanism prevents excessive flickering
-    g_currentPrice = Bid;  // Live Bid price
-    if(g_currentPrice <= 0) return;
-    
     // DEBUG: Log to verify execution
     static datetime s_lastDebugLog = 0;
     if(TimeCurrent() - s_lastDebugLog > 5) {
         Print("[MT4 DEBUG] RedrawAllObjects executing - Bid: ", DoubleToString(Bid, Digits));
         s_lastDebugLog = TimeCurrent();
-    }
-    
-    // OPTIMIZATION: TH-relative threshold to prevent excessive redrawing
-    // Only update basePrice if TH would change by >= 1 pip (matching MotiveWave)
-    double thBasePrice = g_currentPrice;
-    
-    if(!g_thBasePriceInitialized) {
-        // First time - initialize with current live Bid price
-        g_lastThBasePrice = g_currentPrice;
-        g_thBasePriceInitialized = true;
-        // LOG: Print initial base price
-        Print("[MT4] Base Price INITIALIZED: ", DoubleToString(g_lastThBasePrice, Digits),
-              " | Timeframe: ", GetCurrentTimeframe());
-    } else {
-        // Calculate what TH would be with current and stored prices
-        string currentTimeframe = GetCurrentTimeframe();
-        double timeframePercentage = GetTimeframePercentage(currentTimeframe);
-        
-        double currentTH = (g_currentPrice * timeframePercentage) / 100.0;
-        double storedTH = (g_lastThBasePrice * timeframePercentage) / 100.0;
-        double thDifference = MathAbs(currentTH - storedTH);
-        
-        // Convert to pips
-        double point = SymbolInfoDouble(Symbol(), SYMBOL_POINT);
-        int digits = (int)SymbolInfoInteger(Symbol(), SYMBOL_DIGITS);
-        double pipMultiplier = (digits == 3 || digits == 5) ? 10.0 : 1.0;
-        double thDifferencePips = (thDifference / point) / pipMultiplier;
-        
-        // Threshold = 3% of current TH (adaptive threshold based on TH size)
-        // This ensures proper scaling for all instruments and timeframes
-        double currentTHinPips = (currentTH / point) / pipMultiplier;
-        double thresholdPips = currentTHinPips * 0.03; // 3% of TH
-        
-        // Update if TH would change by >= 3% (meaningful for levels)
-        if(thDifferencePips >= thresholdPips) {
-            // TH change significant enough - update stored price
-            g_lastThBasePrice = g_currentPrice;
-            thBasePrice = g_currentPrice;
-            // LOG: Print base price when updated
-            Print("[MT4] Base Price UPDATED: ", DoubleToString(thBasePrice, Digits), 
-                  " | Current Bid: ", DoubleToString(g_currentPrice, Digits),
-                  " | ΔTH: ", DoubleToString(thDifferencePips, 1), " pips (threshold: ", DoubleToString(thresholdPips, 2), " pips)");
-        } else {
-            // TH change too small - use cached price to prevent flickering
-            thBasePrice = g_lastThBasePrice;
-            // LOG: Print cached base price (throttled to avoid spam)
-            static datetime s_lastPrintTime = 0;
-            if(TimeCurrent() - s_lastPrintTime > 10) {  // Every 10 seconds
-                Print("[MT4] Base Price CACHED: ", DoubleToString(thBasePrice, Digits),
-                      " | Current Bid: ", DoubleToString(g_currentPrice, Digits),
-                      " | ΔTH: ", DoubleToString(thDifferencePips, 1), " pips (threshold: ", DoubleToString(thresholdPips, 2), " pips)");
-                s_lastPrintTime = TimeCurrent();
-            }
-        }
     }
     
     // Use thBasePrice instead of g_currentPrice for TH calculations
@@ -520,9 +514,9 @@ void RedrawAllObjects(bool force_redraw=false)
         g_calculatedOnce = true;
     }
 
-    // MATCHING MOTIVEWAVE: Always use current Close[0] as base price (with threshold)
-    // This matches MotiveWave line 890: series.getBidClose(totalBars - 1)
-    // The threshold mechanism (lines 432-465) prevents excessive redrawing
+    // MATCHING MOTIVEWAVE: Use half-hourly base price (updated at 11:59, 12:29, 12:59, ...)
+    // This matches MotiveWave implementation exactly
+    // Base price stays constant within each 30-minute block for consistent levels
     g_dailyClosePriceForTH = thBasePrice;
 
     // Check if custom price line is being dragged (live update)
