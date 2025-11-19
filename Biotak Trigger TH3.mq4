@@ -17,6 +17,7 @@
 #include "Biotak\FractalTimeframes.mqh"
 #include "Biotak\StandardTimeframes.mqh"
 #include "Biotak\THCalculations.mqh"
+#include "Biotak\BasePriceManager.mqh"
 #include "Biotak\ObjectFunctions.mqh"
 #include "Biotak\LabelFunctions.mqh"
 #include "Biotak\AlertFunctions.mqh"

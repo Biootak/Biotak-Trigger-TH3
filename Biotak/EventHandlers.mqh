@@ -89,6 +89,9 @@ int OnInitHandler() {
     }
     
     g_redrawTHLevelsNeeded = true;
+    
+    // Initialize base price history system
+    InitializeBasePriceSystem();
 
     // Restore timeframe lock state (persist across timeframe changes)
     string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
@@ -415,82 +418,53 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
     }
 }
 
+// DEPRECATED: Old helper functions removed
+// Base price history is now managed by BasePriceManager.mqh
+// Use PrintBasePriceHistory() from BasePriceManager instead
+
 void RedrawAllObjects(bool force_redraw=false)
 {
     // CRITICAL: Use GMT/UTC time for consistent base price updates across platforms
     datetime currentTime = TimeGMT();  // GMT/UTC time (not server time)
 
-    // CRITICAL: Use H1 Close price for base price (stable reference)
-    g_currentPrice = Bid;  // Keep for display purposes
+    // Live price for distance/alerts (TH calculations use separate base price)
+    g_currentPrice = Bid;
     if(g_currentPrice <= 0) return;
     
-    // CRITICAL: Check base price update BEFORE throttling
-    // بیس پرایس از Close آخرین کندل بسته شده M30 گرفته میشه
-    // Base price uses last completed M30 candle Close
-    // Using GMT/UTC ensures both MT4 and MotiveWave use same time reference
+    // ═══════════════════════════════════════════════════════════════════
+    // BASE PRICE UPDATE (NEW IMPLEMENTATION - Matching Java/MotiveWave)
+    // ═══════════════════════════════════════════════════════════════════
+    // Update base price every 30 minutes using BasePriceManager
+    // This replaces the old inline logic with a clean, tested implementation
+    UpdateBasePrice();
     
-    // Get M30 close price for base price (stable and consistent)
-    // Use shift=1 to get last COMPLETED M30 candle (not current forming candle)
-    double m30Close = iClose(_Symbol, PERIOD_M30, 1);  // Last COMPLETED M30 close
-    double thBasePrice = m30Close;
-    
-    // Check if M30 close price has changed (new M30 candle completed)
-    // This ensures base price updates when new M30 candle is completed or when going online
-    bool m30CloseChanged = (g_cachedBasePriceForTH == EMPTY_VALUE) || 
-                           (MathAbs(m30Close - g_cachedBasePriceForTH) > 0.00001);
-    bool shouldUpdateBasePrice = m30CloseChanged;
-    bool basePriceChanged = false;
-    
-    // DEBUG: Log M30 candle details for comparison
-    static datetime s_lastM30Log = 0;
-    if(TimeGMT() - s_lastM30Log > 60) {  // Log once per minute
-        datetime m30Time = iTime(_Symbol, PERIOD_M30, 1);  // Time of last completed M30
-        Print("[MT4 M30 DATA] Last completed M30 candle: ", TimeToString(m30Time, TIME_DATE|TIME_MINUTES), 
-              " Close=", DoubleToString(m30Close, Digits));
-        s_lastM30Log = TimeGMT();
+    // Get current base price for TH calculations
+    double thBasePrice = GetBasePriceForTH();
+    if(thBasePrice <= 0 || thBasePrice == EMPTY_VALUE) {
+        // Fallback to daily close if base price not initialized
+        thBasePrice = g_dailyClosePriceForTH;
     }
     
-    if(shouldUpdateBasePrice) {
-        // M30 close changed - update basePrice
-        // Log BEFORE update
-        double oldBasePrice = g_cachedBasePriceForTH;
-        
-        // Use M30 close instead of live Bid for stability
-        thBasePrice = m30Close;
-        g_cachedBasePriceForTH = thBasePrice;
-        basePriceChanged = true;  // Force redraw when base price changes
-        g_redrawTHLevelsNeeded = true;  // CRITICAL: Force level redraw when basePrice changes
-        
-        // Format GMT time for display
-        int hour = TimeHour(currentTime);
-        int minute = TimeMinute(currentTime);
-        
-        // LOG: Print before and after base price update
-        // FIXED: Show "N/A" for first update (matching MotiveWave behavior)
-        string oldPriceStr = (oldBasePrice == EMPTY_VALUE) ? "N/A (First Update)" : DoubleToString(oldBasePrice, Digits);
-        Print("[MT4 BEFORE UPDATE] Base Price: ", oldPriceStr, 
-              " | GMT Time: ", StringFormat("%02d:%02d", hour, minute),
-              " | Timeframe: ", GetCurrentTimeframe());
-        Print("[MT4 AFTER UPDATE] Base Price (M30 Close): ", DoubleToString(thBasePrice, Digits), 
-              " | GMT Time: ", StringFormat("%02d:%02d", hour, minute),
-              " | Current Bid: ", DoubleToString(g_currentPrice, Digits),
-              " | Timeframe: ", GetCurrentTimeframe());
-    } else {
-        // M30 close hasn't changed - use cached basePrice
-        thBasePrice = g_cachedBasePriceForTH;
-        
-        // LOG: Print cached base price (throttled to avoid spam)
-        static datetime s_lastPrintTime = 0;
-        if(TimeGMT() - s_lastPrintTime > 10) {  // Every 10 seconds
-            int hour = TimeHour(currentTime);
-            int minute = TimeMinute(currentTime);
-            
-            Print("[MT4] 💾 Base Price CACHED (M30 Close): ", DoubleToString(thBasePrice, Digits),
-                  " | GMT Time: ", StringFormat("%02d:%02d", hour, minute),
-                  " | Current Bid: ", DoubleToString(g_currentPrice, Digits));
-            s_lastPrintTime = TimeGMT();
-        }
+    // Update legacy global variable for backward compatibility
+    g_cachedBasePriceForTH = thBasePrice;
+    // ═══════════════════════════════════════════════════════════════════
+    
+    // OLD BASE PRICE LOGIC REMOVED - Now handled by BasePriceManager.mqh
+    // The new implementation provides:
+    // - Duplicate prevention with lastProcessedBlockTimestamp
+    // - Correct M1 reference tracking (only updates on ACCEPT)
+    // - Accurate last bar finding in previous 30-min block
+    // - Complete history format matching Java/MotiveWave
+    
+    // Check if base price changed and redraw is needed
+    static double s_lastDrawnBasePrice = 0.0;
+    bool basePriceChanged = (MathAbs(thBasePrice - s_lastDrawnBasePrice) > Point);
+    if(basePriceChanged) {
+        s_lastDrawnBasePrice = thBasePrice;
+        g_redrawTHLevelsNeeded = true;
     }
+    
+    // Continue with rest of RedrawAllObjects logic...
     
     // Check if custom price line exists and is being dragged (for live update)
     bool customPriceLineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
