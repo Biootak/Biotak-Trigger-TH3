@@ -1532,3 +1532,31 @@ void SaveBasePriceHistoryToFile()
     
     Print("[BasePriceManager] SaveHistoryToFile: Saved ", g_historyCount, " entries to ", filename);
 }
+
+
+//+------------------------------------------------------------------+
+//| Cleanup BasePriceManager resources                               |
+//| Called from OnDeinitHandler to prevent memory leaks              |
+//+------------------------------------------------------------------+
+void CleanupBasePriceManager()
+{
+    if(inpDebugMode) Print("[BasePriceManager] CleanupBasePriceManager() - Freeing ", g_symbolStateCount, " symbol states");
+    
+    // Free nested arrays within each state
+    for(int i = 0; i < g_symbolStateCount; i++)
+    {
+        if(ArraySize(g_symbolStates[i].basePriceHistory) > 0)
+        {
+            ArrayFree(g_symbolStates[i].basePriceHistory);
+        }
+    }
+    
+    // Free main state array
+    if(g_symbolStateCount > 0)
+    {
+        ArrayFree(g_symbolStates);
+        g_symbolStateCount = 0;
+    }
+    
+    if(inpDebugMode) Print("[BasePriceManager] CleanupBasePriceManager() - Cleanup complete");
+}
