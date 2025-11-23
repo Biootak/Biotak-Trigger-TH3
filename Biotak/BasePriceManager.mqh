@@ -5,6 +5,8 @@
 //+------------------------------------------------------------------+
 
 #include "BasePriceHistoryManager.mqh"
+#include "MarketHoursDetector.mqh"
+#include "DynamicTradingDayDetector.mqh"
 
 // Constants
 #define BLOCK_MINUTES 30                                 // 30-minute blocks
@@ -1104,24 +1106,57 @@ void RebuildHistoryFromStartOfDay()
     Print("║  REBUILD HISTORY FROM START OF DAY                           ║");
     Print("╚═══════════════════════════════════════════════════════════════╝");
     
-    // CRITICAL: Use GMT time for start of day calculation
-    // This ensures we start from 00:00 GMT (not 00:00 Server Time)
+    // CRITICAL: Find start of trading day
+    // Strategy: Dynamic Detection → Market Type Default
     datetime gmtTime = TimeGMT();
     datetime serverTime = TimeCurrent();
+    datetime startOfDayGMT;
     
-    MqlDateTime dtGMT;
-    TimeToStruct(gmtTime, dtGMT);
+    // Try dynamic detection first (recommended)
+    bool useDynamic = true; // TODO: Read from config file
     
-    // Calculate start of today (00:00 GMT)
-    dtGMT.hour = 0;
-    dtGMT.min = 0;
-    dtGMT.sec = 0;
-    datetime startOfDayGMT = StructToTime(dtGMT);
+    if(useDynamic)
+    {
+        // Use dynamic detection from data gaps
+        startOfDayGMT = FindCurrentSessionStart(PERIOD_M1);
+        Print("[BasePriceManager] Using DYNAMIC detection: Trading day starts at ", 
+              TimeToString(startOfDayGMT, TIME_DATE|TIME_MINUTES));
+    }
+    else
+    {
+        // Use market type default (Forex/Metals: 22:00, Others: 00:00)
+        int startHour = GetTradingDayStartHour(Symbol());
+        ENUM_MARKET_TYPE marketType = DetectMarketType(Symbol());
+        
+        Print("[BasePriceManager] Symbol: ", Symbol(), " | Market Type: ", GetMarketTypeName(marketType), 
+              " | Trading day starts at: ", startHour, ":00 GMT");
+        
+        MqlDateTime dtGMT;
+        TimeToStruct(gmtTime, dtGMT);
+        
+        // Calculate start of trading day
+        dtGMT.hour = startHour;
+        dtGMT.min = 0;
+        dtGMT.sec = 0;
+        startOfDayGMT = StructToTime(dtGMT);
+        
+        // If start hour is 22:00 and current time is before 22:00,
+        // we need to go back to previous day's 22:00
+        if(startHour == 22 && gmtTime < startOfDayGMT)
+        {
+            startOfDayGMT -= 24 * 60 * 60; // Go back one day
+            Print("[BasePriceManager] Adjusted start time to previous day (before 22:00)");
+        }
+        
+        Print("[BasePriceManager] Using MARKET TYPE default: Trading day starts at ", 
+              TimeToString(startOfDayGMT, TIME_DATE|TIME_MINUTES));
+    }
     
     // Convert to Server Time for M30 bar access
     datetime startOfDayServer = ConvertGMTToServer(startOfDayGMT);
     
     // Calculate current 30-min block start (GMT)
+    MqlDateTime dtGMT;
     TimeToStruct(gmtTime, dtGMT);
     int blockMinute = (dtGMT.min / 30) * 30;
     dtGMT.min = blockMinute;
