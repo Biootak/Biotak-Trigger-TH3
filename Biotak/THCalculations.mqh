@@ -162,3 +162,52 @@ void CalculateFractalValues(const double currentTH, double &structureValue, doub
     // Trigger = 0.25 * Structure  
     triggerValue = structureValue * 0.25;
 }
+
+//+------------------------------------------------------------------+
+//| Calculate Shared Pattern Step by combining current and higher   |
+//| pattern timeframe SS values (one fractal level up = 4x duration)|
+//| محاسبه گام مشترک پترن با ترکیب SS تایم‌فریم فعلی و بالاتر      |
+//+------------------------------------------------------------------+
+double CalculateSharedPatternStep(
+    const double currentStructure,
+    const double currentPattern,
+    const double higherPatternStructure,
+    const double higherPatternPattern
+) {
+    // Validate inputs - بررسی ورودی‌ها
+    if(currentStructure <= 0 || currentPattern <= 0 || 
+       higherPatternStructure <= 0 || higherPatternPattern <= 0) {
+        Print("CalculateSharedPatternStep: Invalid input values - currentS=", currentStructure,
+              ", currentP=", currentPattern, ", higherS=", higherPatternStructure, 
+              ", higherP=", higherPatternPattern);
+        // Return current SS only as fallback
+        if(currentStructure > 0 && currentPattern > 0) {
+            return (2 * currentStructure) - currentPattern;  // SS formula
+        }
+        return 0.0;
+    }
+    
+    // Calculate SS for current timeframe - محاسبه SS برای تایم‌فریم فعلی
+    double currentSS = (2 * currentStructure) - currentPattern;
+    
+    // Calculate SS for higher pattern timeframe - محاسبه SS برای تایم‌فریم پترن بالاتر
+    double higherPatternSS = (2 * higherPatternStructure) - higherPatternPattern;
+    
+    // Calculate Shared Pattern Step - محاسبه گام مشترک پترن
+    double sharedStep = currentSS + higherPatternSS;
+    
+    // Validate result - بررسی نتیجه
+    if(sharedStep <= 0) {
+        Print("CalculateSharedPatternStep: Calculated Shared Pattern Step is zero or negative: ", 
+              sharedStep, " (currentSS=", currentSS, ", higherPatternSS=", higherPatternSS, ")");
+        // Return current SS only as fallback
+        return currentSS > 0 ? currentSS : 0.0;
+    }
+    
+    if(inpDebugMode) {
+        Print("Shared Pattern Step calculated: ", sharedStep, 
+              " (currentSS=", currentSS, " + higherPatternSS=", higherPatternSS, ")");
+    }
+    
+    return sharedStep;
+}

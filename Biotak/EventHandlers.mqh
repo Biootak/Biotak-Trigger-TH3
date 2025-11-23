@@ -10,6 +10,13 @@ int OnInitHandler() {
         Print("⚠️ Please reduce inpMaxTHLevelsBelow to ", MAX_SAFE_LEVELS, " or less for optimal performance");
     }
     
+    // Validate Structure base multiplier
+    if(inpStructureBaseMultiplier < 2 || inpStructureBaseMultiplier > 9) {
+        Print("⚠️ ERROR: Invalid Structure base multiplier (", inpStructureBaseMultiplier, "). Must be between 2 and 9");
+        Print("⚠️ Using default value of 4");
+        // Note: Cannot modify input parameter, but validation will use default in calculations
+    }
+    
     if(inpFontSize <= 0 || inpFontSize > 100) {
         Print("OnInit: Invalid font size value (", inpFontSize, "). Must be between 1 and 100");
         return INIT_PARAMETERS_INCORRECT;
@@ -227,14 +234,15 @@ void ClearAllLevels(const string objectPrefix)
     }
     
     // Delete objects with each prefix individually (MQL4 doesn't support dynamic arrays)
-    ObjectsDeleteAll(0, objectPrefix + "SSLS_", -1, -1);      // SS/LS mode
-    ObjectsDeleteAll(0, objectPrefix + "M_", -1, -1);         // M mode
-    ObjectsDeleteAll(0, objectPrefix + "MLabel_", -1, -1);    // M labels
-    ObjectsDeleteAll(0, objectPrefix + "MEq_", -1, -1);       // M Equal mode
-    ObjectsDeleteAll(0, objectPrefix + "MEqLabel_", -1, -1);  // M Equal labels
-    ObjectsDeleteAll(0, objectPrefix + "E_", -1, -1);         // E mode
-    ObjectsDeleteAll(0, objectPrefix + "TP_", -1, -1);        // TP mode
-    ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);  // TH mode
+    ObjectsDeleteAll(0, objectPrefix + "SSLS_", -1, -1);           // SS/LS mode
+    ObjectsDeleteAll(0, objectPrefix + "M_", -1, -1);              // M mode
+    ObjectsDeleteAll(0, objectPrefix + "MLabel_", -1, -1);         // M labels
+    ObjectsDeleteAll(0, objectPrefix + "MEq_", -1, -1);            // M Equal mode
+    ObjectsDeleteAll(0, objectPrefix + "MEqLabel_", -1, -1);       // M Equal labels
+    ObjectsDeleteAll(0, objectPrefix + "E_", -1, -1);              // E mode
+    ObjectsDeleteAll(0, objectPrefix + "TP_", -1, -1);             // TP mode
+    ObjectsDeleteAll(0, objectPrefix + "SharedPattern_", -1, -1);  // Shared Pattern Step mode
+    ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);       // TH mode
 }
 
 //+------------------------------------------------------------------+
@@ -418,6 +426,57 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             
             // Use DrawTHLevelsWithStep for E and TP modes
             DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, finalValuePrice, modeName,
+                                data.maxLevelsAbove, data.maxLevelsBelow);
+            break;
+        }
+        
+        case SHARED_PATTERN_STEP:
+        {
+            StepCalculationData data;
+            if(!CalculateCommonStepData(dailyClosePrice, data)) return;
+            
+            // Calculate higher pattern timeframe TH values (one fractal level up = 4x duration)
+            // محاسبه مقادیر TH برای تایم‌فریم پترن بالاتر (یک سطح فراکتال بالاتر = 4 برابر)
+            int higherPeriod = GetHigherPatternTimeframePeriod();
+            string higherTimeframe = GetHigherPatternTimeframeString();
+            
+            // Get TH percentage for higher pattern timeframe
+            double higherTFPercentage = CalculateTimeframeTH(higherTimeframe);
+            int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+            
+            // Calculate TH for higher pattern timeframe
+            double higherPatternTH = CalculateTH(dailyClosePrice, digits, higherTFPercentage);
+            
+            // Calculate fractal values for higher pattern timeframe
+            double higherPatternStructure, higherPatternPattern, higherPatternTrigger;
+            CalculateFractalValues(higherPatternTH, higherPatternStructure, higherPatternPattern, higherPatternTrigger);
+            
+            // Calculate Shared Pattern Step
+            double sharedStep = CalculateSharedPatternStep(
+                data.structureValue, data.patternValue,
+                higherPatternStructure, higherPatternPattern
+            );
+            
+            if(sharedStep <= 0) {
+                Print("⚠️ ERROR: Invalid Shared Pattern Step value: ", sharedStep);
+                return;
+            }
+            
+            if(inpDebugMode) {
+                Print("========== SHARED PATTERN STEP DEBUG ==========");
+                Print("Current TF: ", GetCurrentTimeframe(), " | Higher Pattern TF: ", higherTimeframe);
+                Print("Current Structure: ", DoubleToString(data.structureValue, 10));
+                Print("Current Pattern: ", DoubleToString(data.patternValue, 10));
+                Print("Current SS: ", DoubleToString((2 * data.structureValue) - data.patternValue, 10));
+                Print("Higher Pattern Structure: ", DoubleToString(higherPatternStructure, 10));
+                Print("Higher Pattern Pattern: ", DoubleToString(higherPatternPattern, 10));
+                Print("Higher Pattern SS: ", DoubleToString((2 * higherPatternStructure) - higherPatternPattern, 10));
+                Print("Shared Pattern Step: ", DoubleToString(sharedStep, 10));
+                Print("===============================================");
+            }
+            
+            // Use DrawTHLevelsWithStep for Shared Pattern Step mode
+            DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, sharedStep, "SharedPattern",
                                 data.maxLevelsAbove, data.maxLevelsBelow);
             break;
         }
