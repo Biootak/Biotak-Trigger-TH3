@@ -3,20 +3,22 @@
 //+------------------------------------------------------------------+
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link      "@biotak"
-#property version   "3.03"
+#property version   "3.04"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.03 - Fully Optimized for Performance & Memory"
-#property description "All performance issues and memory leaks microscopically fixed"
+#property description "Version 3.04 - Performance & Memory Audit Complete"
+#property description "Critical memory leaks fixed, API calls optimized, monitoring added"
 
 #include "Biotak\PropertiesAndInputs.mqh"
 #include "Biotak\ConstantsAndEnums.mqh"
 #include "Biotak\GlobalVariables.mqh"
+#include "Biotak\PerformanceMonitor.mqh"
 #include "Biotak\UtilityFunctions.mqh"
 #include "Biotak\TimeframeFunctions.mqh"
 #include "Biotak\FractalTimeframes.mqh"
 #include "Biotak\StandardTimeframes.mqh"
 #include "Biotak\THCalculations.mqh"
+#include "Biotak\BasePriceManager.mqh"
 #include "Biotak\ObjectFunctions.mqh"
 #include "Biotak\LabelFunctions.mqh"
 #include "Biotak\AlertFunctions.mqh"

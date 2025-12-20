@@ -13,3 +13,78 @@ string GetCurrentTimeframe() {
         default:return "UNKNOWN";
     }
 }
+
+//+------------------------------------------------------------------+
+//| Get higher pattern timeframe (one fractal level up = 4x duration)|
+//| For any timeframe, the higher pattern is exactly 4× the current |
+//| For example: M15 -> H1 (60 minutes), M5 -> M20, H1 -> H4        |
+//| دریافت تایم‌فریم پترن بالاتر (یک سطح فراکتال بالاتر = 4 برابر)  |
+//+------------------------------------------------------------------+
+string GetHigherPatternTimeframeString() {
+    int currentPeriod = (g_timeframeLocked && g_lockedPeriod > 0) ? g_lockedPeriod : Period();
+    int higherMinutes = currentPeriod * 4;
+    
+    // Map to standard timeframes
+    if(higherMinutes == 4) return "M4";
+    if(higherMinutes == 20) return "M20";
+    if(higherMinutes == 60) return "H1";
+    if(higherMinutes == 120) return "H2";
+    if(higherMinutes == 240) return "H4";
+    if(higherMinutes == 1440) return "D1";
+    if(higherMinutes == 10080) return "W1";
+    if(higherMinutes == 43200) return "MN1";
+    
+    // For non-standard timeframes, return formatted string
+    if(higherMinutes < 60) {
+        return "M" + IntegerToString(higherMinutes);
+    } else if(higherMinutes < 1440) {
+        int hours = higherMinutes / 60;
+        int remainingMinutes = higherMinutes % 60;
+        if(remainingMinutes == 0) {
+            return "H" + IntegerToString(hours);
+        } else {
+            return "H" + IntegerToString(hours) + "+M" + IntegerToString(remainingMinutes);
+        }
+    } else if(higherMinutes < 10080) {
+        int days = higherMinutes / 1440;
+        int remainingHours = (higherMinutes % 1440) / 60;
+        if(remainingHours == 0) {
+            return "D" + IntegerToString(days);
+        } else {
+            return "D" + IntegerToString(days) + "+H" + IntegerToString(remainingHours);
+        }
+    } else {
+        int weeks = higherMinutes / 10080;
+        return "W" + IntegerToString(weeks);
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Get higher pattern timeframe period (one fractal level up)      |
+//| Returns ENUM_TIMEFRAMES value for the higher pattern timeframe  |
+//+------------------------------------------------------------------+
+int GetHigherPatternTimeframePeriod() {
+    int currentPeriod = (g_timeframeLocked && g_lockedPeriod > 0) ? g_lockedPeriod : Period();
+    int higherMinutes = currentPeriod * 4;
+    
+    // Map to ENUM_TIMEFRAMES
+    if(higherMinutes == 1) return PERIOD_M1;
+    if(higherMinutes == 5) return PERIOD_M5;
+    if(higherMinutes == 15) return PERIOD_M15;
+    if(higherMinutes == 30) return PERIOD_M30;
+    if(higherMinutes == 60) return PERIOD_H1;
+    if(higherMinutes == 240) return PERIOD_H4;
+    if(higherMinutes == 1440) return PERIOD_D1;
+    if(higherMinutes == 10080) return PERIOD_W1;
+    if(higherMinutes >= 43200) return PERIOD_MN1;
+    
+    // For non-standard timeframes, return closest standard timeframe
+    if(higherMinutes < 5) return PERIOD_M1;
+    if(higherMinutes < 15) return PERIOD_M5;
+    if(higherMinutes < 30) return PERIOD_M15;
+    if(higherMinutes < 60) return PERIOD_M30;
+    if(higherMinutes < 240) return PERIOD_H1;
+    if(higherMinutes < 1440) return PERIOD_H4;
+    if(higherMinutes < 10080) return PERIOD_D1;
+    return PERIOD_W1;
+}

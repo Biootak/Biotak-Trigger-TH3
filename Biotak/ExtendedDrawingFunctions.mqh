@@ -6,48 +6,129 @@
 #property strict
 
 //+------------------------------------------------------------------+
+//| Calculate Structure level interval based on base multiplier     |
+//| محاسبه فاصله سطح ساختار بر اساس ضریب پایه                       |
+//+------------------------------------------------------------------+
+int CalculateStructureInterval(const int baseMultiplier, const int level) {
+    // Defensive checks for invalid inputs
+    if(baseMultiplier < 2 || baseMultiplier > 9) {
+        Print("⚠️ Invalid base multiplier: ", baseMultiplier, " (must be 2-9)");
+        return 0;
+    }
+    
+    if(level < 1 || level > 5) {
+        Print("⚠️ Invalid level: ", level, " (must be 1-5)");
+        return 0;
+    }
+    
+    // Calculate base^level using MathPow
+    // Safe for our range: max value is 9^5 = 59049, well within int range
+    return (int)MathPow(baseMultiplier, level);
+}
+
+//+------------------------------------------------------------------+
 //| Helper function to determine if a step should be drawn          |
 //| Matches Java's shouldDrawStep (line 231)                        |
 //+------------------------------------------------------------------+
 bool ShouldDrawStep(const int step) {
-    // Java logic (line 231-233): if trigger enabled, draw all; else draw only multiples of 4
+    // Java logic (line 231-233): if trigger enabled, draw all; else draw only multiples of base
     if(inpShowTriggerTHLevels) return true;
-    return (step % 4 == 0);
+    
+    // Use configurable base multiplier instead of hardcoded 4
+    int baseMultiplier = inpStructureBaseMultiplier;
+    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+    
+    return (step % baseMultiplier == 0);
+}
+
+//+------------------------------------------------------------------+
+//| Cache for structure intervals to avoid repeated MathPow() calls |
+//| کش برای فواصل ساختار جهت جلوگیری از فراخوانی مکرر MathPow       |
+//+------------------------------------------------------------------+
+static int g_cachedBaseMultiplier = -1;
+static int g_cachedIntervals[5]; // L1-L5
+
+//+------------------------------------------------------------------+
+//| Get cached structure intervals for the given base multiplier    |
+//| Recalculates only if base multiplier changes                    |
+//+------------------------------------------------------------------+
+void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
+    if(g_cachedBaseMultiplier != baseMultiplier) {
+        // Recalculate intervals
+        for(int i = 0; i < 5; i++) {
+            g_cachedIntervals[i] = CalculateStructureInterval(baseMultiplier, i + 1);
+        }
+        g_cachedBaseMultiplier = baseMultiplier;
+        
+        if(inpDebugMode) {
+            Print("📊 Structure intervals calculated for base ", baseMultiplier, 
+                  ": L1=", g_cachedIntervals[0], ", L2=", g_cachedIntervals[1], 
+                  ", L3=", g_cachedIntervals[2], ", L4=", g_cachedIntervals[3], 
+                  ", L5=", g_cachedIntervals[4]);
+        }
+    }
+    
+    // Copy to output array
+    ArrayResize(intervals, 5);
+    for(int i = 0; i < 5; i++) {
+        intervals[i] = g_cachedIntervals[i];
+    }
 }
 
 //+------------------------------------------------------------------+
 //| Get path/style for level based on step count                    |
 //| Matches Java's getPathForLevel (line 130)                       |
 //| Returns true if level should be drawn with output parameters    |
+//| Uses configurable base multiplier to calculate Structure levels |
 //+------------------------------------------------------------------+
 bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth) {
     // First check structure levels (matching Java getPathForLevel line 131-136)
     if(inpShowStructureTHLines) {
-        if(stepCount % 128 == 0 && inpShowStructureTHLineLevel5) {
+        // Get base multiplier from settings (default: 4)
+        int baseMultiplier = inpStructureBaseMultiplier;
+        if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+        
+        // Get cached intervals (recalculates only if base changed)
+        int intervals[];
+        GetCachedIntervals(baseMultiplier, intervals);
+        
+        // Check from highest to lowest level to ensure priority
+        // (e.g., step 16 with base=4 is both L2 and multiple of L1, but L2 takes priority)
+        
+        // Level 5: base^5
+        if(intervals[4] > 0 && stepCount % intervals[4] == 0 && inpShowStructureTHLineLevel5) {
             outColor = inpQuintupleStructureTHLineColor;
             outStyle = inpQuintupleStructureTHLineStyle;
             outWidth = inpQuintupleStructureTHLineWidth;
             return true;
         }
-        if(stepCount % 64 == 0 && inpShowStructureTHLineLevel4) {
+        
+        // Level 4: base^4
+        if(intervals[3] > 0 && stepCount % intervals[3] == 0 && inpShowStructureTHLineLevel4) {
             outColor = inpQuadrupleStructureTHLineColor;
             outStyle = inpQuadrupleStructureTHLineStyle;
             outWidth = inpQuadrupleStructureTHLineWidth;
             return true;
         }
-        if(stepCount % 32 == 0 && inpShowStructureTHLineLevel3) {
+        
+        // Level 3: base^3
+        if(intervals[2] > 0 && stepCount % intervals[2] == 0 && inpShowStructureTHLineLevel3) {
             outColor = inpTripleStructureTHLineColor;
             outStyle = inpTripleStructureTHLineStyle;
             outWidth = inpTripleStructureTHLineWidth;
             return true;
         }
-        if(stepCount % 16 == 0 && inpShowStructureTHLineLevel2) {
+        
+        // Level 2: base^2
+        if(intervals[1] > 0 && stepCount % intervals[1] == 0 && inpShowStructureTHLineLevel2) {
             outColor = inpDoubleStructureTHLineColor;
             outStyle = inpDoubleStructureTHLineStyle;
             outWidth = inpDoubleStructureTHLineWidth;
             return true;
         }
-        if(stepCount % 4 == 0 && inpShowStructureTHLineLevel1) {
+        
+        // Level 1: base^1
+        if(intervals[0] > 0 && stepCount % intervals[0] == 0 && inpShowStructureTHLineLevel1) {
             outColor = inpStructureTHLineColor;
             outStyle = inpStructureTHLineStyle;
             outWidth = inpStructureTHLineWidth;

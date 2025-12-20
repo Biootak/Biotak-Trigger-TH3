@@ -66,7 +66,8 @@ enum ENUM_STEP_CALCULATION_MODE {
     TH_STEP = 0,        // Traditional TH step mode
     SS_LS_STEP = 1,     // Short Step / Long Step alternating mode
     M_STEP = 2,         // M levels mode (Control-based)
-    E_STEP = 3          // E levels mode (0.75 * TH) - can be TP via inpUseTPForEStep
+    E_STEP = 3,         // E levels mode (0.75 * TH) - can be TP via inpUseTPForEStep
+    SHARED_PATTERN_STEP = 4  // Shared Pattern Step mode (SS_current + SS_pattern)
 };
 
 // SS/LS basis type

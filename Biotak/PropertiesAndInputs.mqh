@@ -1,10 +1,10 @@
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link "@biotak"
-#property version "3.03"
+#property version "3.04"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.03 - Performance & Memory Optimized"
-#property description "All memory leaks fixed, object management optimized"
+#property description "Version 3.04 - Performance & Memory Audit Complete"
+#property description "Critical memory leaks fixed, API calls optimized, monitoring added"
 
 #include "ConstantsAndEnums.mqh"
 
@@ -18,6 +18,7 @@ input group "General"
 input string inpObjectPrefix = "THLevels";  // Object Prefix
 input string inpHideKey = "F";  // Hide/Show Key
 input string inpLockKey = "G";  // Lock/Unlock Timeframe Key
+input bool inpDebugMode = false;  // Debug Mode (Show Base Price Logs)
 
 // Display - What to Show
 input string Group_Separator_Display = "================ Display ================";
@@ -129,6 +130,8 @@ input color inpTriggerTHLevelLabelColor = clrGray;  // Trigger Label Color
 // Structure Levels (Collapsible Groups)
 input string Group_Separator_StructureTH = "================ Structure Levels ================";
 input group "Structure Levels"
+input int inpStructureBaseMultiplier = 4;  // Base Multiplier (2-9): Levels at base^1, base^2, base^3, base^4, base^5
+input string Info_Structure_Help = "--- Example: 4 → 4,16,64,256,1024 | 3 → 3,9,27,81,243 ---";  // Help
 
 // Structure Level 1
 input string Group_Separator_Level1 = "-------- Level 1 (Single Structure) --------";

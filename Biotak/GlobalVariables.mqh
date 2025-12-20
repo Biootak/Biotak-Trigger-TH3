@@ -13,11 +13,17 @@ bool g_redrawTHLevelsNeeded = true;
 static int g_objectCountLast = 0;
 static datetime g_lastObjectCleanup = 0;
 
-// TH basePrice half-hourly update (matching MotiveWave implementation)
-// بیس پرایس یک دقیقه قبل از نیم‌ساعت‌های رند آپدیت میشه: 11:59, 12:29, 12:59, 13:29, ...
-// Base price updates 1 minute BEFORE half-hour marks (11:59, 12:29, 12:59, 13:29, etc.)
-static double g_cachedBasePriceForTH = EMPTY_VALUE;  // Cached basePrice for TH calculations (initialized to EMPTY_VALUE to match MotiveWave's NaN)
-static long g_lastBasePriceHalfHour = -1;    // Track last half-hour block (in 30-min intervals)
+// TH basePrice 30-minute update (matching MotiveWave/Java implementation EXACTLY)
+// بیس پرایس هر 30 دقیقه با کلوز آخرین کندل بلاک قبلی آپدیت میشه
+// Base price updates every 30 minutes using close of last completed 30-minute candle
+// Updates at: 00:00, 00:30, 01:00, 01:30, 02:00, 02:30, ...
+// NOTE: These variables are now managed by BasePriceManager.mqh
+// Kept here for backward compatibility but will be deprecated
+static double g_cachedBasePriceForTH = EMPTY_VALUE;  // DEPRECATED: Use GetBasePriceForTH() instead
+static long   g_lastBasePriceHalfHour = -1;          // DEPRECATED: Managed by BasePriceManager
+static double g_dayStartBasePrice = EMPTY_VALUE;     // DEPRECATED: Managed by BasePriceManager
+static int    g_lastCheckedDay    = -1;              // DEPRECATED: Managed by BasePriceManager
+static int    g_lastCheckedYear   = -1;              // DEPRECATED: Managed by BasePriceManager
 
 // Custom price selection variables
 static bool g_waitingForCustomPriceClick = false; // Flag to indicate waiting for chart click
@@ -50,6 +56,12 @@ struct TimeframeTH {
     double thValue;
 };
 TimeframeTH g_storedTHs[];
+
+// In-memory base price history for today (similar to MotiveWave table, but not persisted)
+// Each entry is a fully formatted row string for logging purposes.
+string g_todayBasePriceHistory[];
+int    g_todayHistoryDay  = -1;
+int    g_todayHistoryYear = -1;
 
 struct LabelPosition {
     string name;
