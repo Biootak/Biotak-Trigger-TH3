@@ -13,7 +13,7 @@ int OnInitHandler() {
     // Validate Structure base multiplier
     if(inpStructureBaseMultiplier < 2 || inpStructureBaseMultiplier > 9) {
         Print("⚠️ ERROR: Invalid Structure base multiplier (", inpStructureBaseMultiplier, "). Must be between 2 and 9");
-        Print("⚠️ Using default value of 4");
+        Print("⚠️ Using default value of 3");
         // Note: Cannot modify input parameter, but validation will use default in calculations
     }
     
