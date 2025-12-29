@@ -55,8 +55,40 @@ int OnInitHandler() {
     string symbolName = Symbol();
     string gvarName = "Biotak_CustomPrice_" + symbolName;
     
-    if(GlobalVariableCheck(gvarName)) {
-        // Custom price exists - use it
+    // ═══════════════════════════════════════════════════════════════════
+    // FIX: Input parameter takes priority over saved GlobalVariable
+    // This allows users to set Custom Price via settings panel
+    // ═══════════════════════════════════════════════════════════════════
+    if(inpCustomTHStartPrice > 0.0) {
+        // User explicitly set a custom price in settings - use it (highest priority)
+        g_customTHStartPrice = inpCustomTHStartPrice;
+        g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        
+        // Save to GlobalVariable for persistence
+        GlobalVariableSet(gvarName, g_customTHStartPrice);
+        if(!GlobalVariableTemp(gvarName)) {
+            Print("⚠️ Failed to set temp flag for: ", gvarName);
+        }
+        
+        Print("OnInit: Using custom price from settings: ", DoubleToString(g_customTHStartPrice, Digits));
+        
+        // Create the custom price horizontal line
+        ObjectDelete(0, g_customPriceHorizontalLineName);
+        if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+            string tooltip = StringFormat("📍 Custom Price: %s | Drag to adjust (live update)", 
+                                        DoubleToString(g_customTHStartPrice, Digits));
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
+            g_customPriceLineCreated = true;
+            Print("✅ Custom price line created from settings at: ", DoubleToString(g_customTHStartPrice, Digits));
+        }
+    } else if(GlobalVariableCheck(gvarName)) {
+        // No input price set, but saved price exists - restore it
         g_customTHStartPrice = GlobalVariableGet(gvarName);
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
@@ -66,7 +98,7 @@ int OnInitHandler() {
         }
         GlobalVariableSet(gvarName, g_customTHStartPrice);
         
-        Print("OnInit: Restored custom TH start price: ", g_customTHStartPrice);
+        Print("OnInit: Restored custom TH start price from GlobalVariable: ", g_customTHStartPrice);
         
         // IMPORTANT: Restore the custom price horizontal line immediately
         if(g_customTHStartPrice > 0) {
@@ -92,8 +124,8 @@ int OnInitHandler() {
             }
         }
     } else {
-        // No custom price saved - use the input parameter values
-        g_customTHStartPrice = inpCustomTHStartPrice;
+        // No custom price saved and no input - use the input parameter values
+        g_customTHStartPrice = 0.0;
         g_thStartPointType = inpTHStartPointType;
     }
     
@@ -676,8 +708,47 @@ void RedrawAllObjects(bool force_redraw=false)
     
     // Check if custom price is saved in GlobalVariable
     string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
-    if(GlobalVariableCheck(gvarName)) {
-        // Custom price exists - use it regardless of input parameter
+    
+    // ═══════════════════════════════════════════════════════════════════
+    // FIX: Input parameter takes priority over saved GlobalVariable
+    // This allows users to set Custom Price via settings panel
+    // ═══════════════════════════════════════════════════════════════════
+    if(inpCustomTHStartPrice > 0.0) {
+        // User explicitly set a custom price in settings - use it (highest priority)
+        // Only update if different from current value to avoid unnecessary redraws
+        if(MathAbs(g_customTHStartPrice - inpCustomTHStartPrice) > Point() * 0.1) {
+            g_customTHStartPrice = inpCustomTHStartPrice;
+            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+            
+            // Save to GlobalVariable for persistence
+            GlobalVariableSet(gvarName, g_customTHStartPrice);
+            if(!GlobalVariableTemp(gvarName)) {
+                Print("⚠️ Failed to set temp flag for: ", gvarName);
+            }
+            
+            // Update or create the custom price horizontal line
+            if(ObjectFind(0, g_customPriceHorizontalLineName) < 0) {
+                if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
+                    g_customPriceLineCreated = true;
+                }
+            } else {
+                ObjectSetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, g_customTHStartPrice);
+            }
+            
+            if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                              "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, Digits) + " | Drag to adjust (live update)");
+            }
+            
+            g_redrawTHLevelsNeeded = true;
+        }
+    } else if(GlobalVariableCheck(gvarName)) {
+        // No input price set, but saved price exists - restore it
         g_customTHStartPrice = GlobalVariableGet(gvarName);
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
@@ -707,7 +778,7 @@ void RedrawAllObjects(bool force_redraw=false)
     } else {
         // No custom price set - use the input parameter setting
         g_thStartPointType = inpTHStartPointType;
-        g_customTHStartPrice = inpCustomTHStartPrice;
+        g_customTHStartPrice = 0.0;
     }
     
     if (inpShowTHLevels && g_redrawTHLevelsNeeded)
