@@ -572,39 +572,39 @@ string StringRepeat(string str, int count) {
 
 //+------------------------------------------------------------------+
 //| Create/Update Timeframe Lock Status Label                        |
-//| Shows lock icon and timeframe when locked                        |
+//| Shows lock status and timeframe when locked (small, left corner) |
 //+------------------------------------------------------------------+
 void UpdateLockStatusLabel()
 {
-    // Position: Top-right corner of chart
-    int xDistance = 10;
-    int yDistance = 30;
+    // Position: Top-left corner, small and unobtrusive
+    int xDistance = 5;
+    int yDistance = 15;
     
     if(g_timeframeLocked)
     {
-        // Create or update label showing locked timeframe
-        string lockText = "🔒 " + PeriodToString(g_lockedPeriod);
+        // Create or update label showing locked timeframe (no emoji - MT4 doesn't support)
+        string lockText = "[LOCK:" + PeriodToString(g_lockedPeriod) + "]";
         
         if(ObjectFind(0, g_lockStatusLabelName) < 0)
         {
             if(!ObjectCreate(0, g_lockStatusLabelName, OBJ_LABEL, 0, 0, 0))
             {
-                Print("❌ Failed to create lock status label. Error: ", GetLastError());
+                Print("Failed to create lock status label. Error: ", GetLastError());
                 return;
             }
         }
         
         ObjectSetString(0, g_lockStatusLabelName, OBJPROP_TEXT, lockText);
-        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_COLOR, clrOrangeRed);
-        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_FONT, "Arial Bold");
-        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_FONTSIZE, 10);
-        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_CORNER, CORNER_RIGHT_UPPER);
-        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_ANCHOR, ANCHOR_RIGHT_UPPER);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_COLOR, clrOrange);
+        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_FONT, "Arial");
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_FONTSIZE, 8);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
         ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_XDISTANCE, xDistance);
         ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_YDISTANCE, yDistance);
         ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_HIDDEN, false);
-        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_TOOLTIP, "Timeframe locked to " + PeriodToString(g_lockedPeriod) + " - Press " + inpLockKey + " to unlock");
+        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_TOOLTIP, "TF locked to " + PeriodToString(g_lockedPeriod) + " - Press " + inpLockKey + " to unlock");
     }
     else
     {
