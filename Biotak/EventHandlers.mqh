@@ -1,6 +1,16 @@
 int OnInitHandler() {
-    // Initialize Trigger Levels toggle state from input parameter
-    g_triggerLevelsEnabled = inpShowTriggerTHLevels;
+    // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
+    string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(triggerGvarName)) {
+        // Restore saved state
+        g_triggerLevelsEnabled = (bool)GlobalVariableGet(triggerGvarName);
+        if(!GlobalVariableTemp(triggerGvarName)) {
+            Print("⚠️ Failed to set temp flag for: ", triggerGvarName);
+        }
+    } else {
+        // First time - use input parameter
+        g_triggerLevelsEnabled = inpShowTriggerTHLevels;
+    }
     
     // Safety: Limit max levels to prevent performance issues
     // Note: Since input parameters cannot be modified, we validate them here
@@ -990,6 +1000,13 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Toggle Trigger TH Levels visibility
             // Note: We can't modify input parameters at runtime, so we use a global variable
             g_triggerLevelsEnabled = !g_triggerLevelsEnabled;
+            
+            // Persist state per chart
+            string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
+            GlobalVariableSet(triggerGvarName, g_triggerLevelsEnabled);
+            if(!GlobalVariableTemp(triggerGvarName)) {
+                Print("⚠️ Failed to set temp flag for: ", triggerGvarName);
+            }
             
             if(g_triggerLevelsEnabled) {
                 Print("🔵 Trigger Levels: ON");

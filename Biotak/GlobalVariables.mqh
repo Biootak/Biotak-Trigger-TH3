@@ -84,9 +84,11 @@ void CleanupAllGlobalVariables() {
     string gvar2 = "Biotak_CustomPrice_" + symbolName;
     string gvar3 = "Biotak_LockTF_" + chartIdStr;
     string gvar4 = "Biotak_LockTFPeriod_" + chartIdStr;
+    string gvar5 = "Biotak_TriggerLevels_" + chartIdStr;
     
     if(GlobalVariableCheck(gvar1)) GlobalVariableDel(gvar1);
     if(GlobalVariableCheck(gvar2)) GlobalVariableDel(gvar2);
     if(GlobalVariableCheck(gvar3)) GlobalVariableDel(gvar3);
     if(GlobalVariableCheck(gvar4)) GlobalVariableDel(gvar4);
+    if(GlobalVariableCheck(gvar5)) GlobalVariableDel(gvar5);
 }
