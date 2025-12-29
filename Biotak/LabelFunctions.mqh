@@ -606,8 +606,8 @@ void UpdateLockStatusLabel()
         }
         
         ObjectSetString(0, g_lockStatusLabelName, OBJPROP_TEXT, lockText);
-        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_COLOR, clrOrange);
-        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_FONT, "Arial");
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_COLOR, clrYellow);
+        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_FONT, "Arial Bold");
         ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_FONTSIZE, 8);
         ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
         ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
