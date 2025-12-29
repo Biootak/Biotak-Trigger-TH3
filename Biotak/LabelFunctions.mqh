@@ -568,3 +568,70 @@ string StringRepeat(string str, int count) {
     }
     return result;
 }
+
+
+//+------------------------------------------------------------------+
+//| Create/Update Timeframe Lock Status Label                        |
+//| Shows lock icon and timeframe when locked                        |
+//+------------------------------------------------------------------+
+void UpdateLockStatusLabel()
+{
+    // Position: Top-right corner of chart
+    int xDistance = 10;
+    int yDistance = 30;
+    
+    if(g_timeframeLocked)
+    {
+        // Create or update label showing locked timeframe
+        string lockText = "🔒 " + PeriodToString(g_lockedPeriod);
+        
+        if(ObjectFind(0, g_lockStatusLabelName) < 0)
+        {
+            if(!ObjectCreate(0, g_lockStatusLabelName, OBJ_LABEL, 0, 0, 0))
+            {
+                Print("❌ Failed to create lock status label. Error: ", GetLastError());
+                return;
+            }
+        }
+        
+        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_TEXT, lockText);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_COLOR, clrOrangeRed);
+        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_FONT, "Arial Bold");
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_FONTSIZE, 10);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_CORNER, CORNER_RIGHT_UPPER);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_ANCHOR, ANCHOR_RIGHT_UPPER);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_XDISTANCE, xDistance);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_YDISTANCE, yDistance);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_HIDDEN, false);
+        ObjectSetString(0, g_lockStatusLabelName, OBJPROP_TOOLTIP, "Timeframe locked to " + PeriodToString(g_lockedPeriod) + " - Press " + inpLockKey + " to unlock");
+    }
+    else
+    {
+        // Delete label when unlocked
+        if(ObjectFind(0, g_lockStatusLabelName) >= 0)
+        {
+            ObjectDelete(0, g_lockStatusLabelName);
+        }
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Convert period to readable string                                |
+//+------------------------------------------------------------------+
+string PeriodToString(int period)
+{
+    switch(period)
+    {
+        case PERIOD_M1:  return "M1";
+        case PERIOD_M5:  return "M5";
+        case PERIOD_M15: return "M15";
+        case PERIOD_M30: return "M30";
+        case PERIOD_H1:  return "H1";
+        case PERIOD_H4:  return "H4";
+        case PERIOD_D1:  return "D1";
+        case PERIOD_W1:  return "W1";
+        case PERIOD_MN1: return "MN";
+        default:         return "TF" + IntegerToString(period);
+    }
+}

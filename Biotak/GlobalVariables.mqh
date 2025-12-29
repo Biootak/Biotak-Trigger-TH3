@@ -46,6 +46,7 @@ static string g_lastAlertLevel = "";
 // Timeframe lock state (persisted via GlobalVariables)
 static bool g_timeframeLocked = false;         // Whether timeframe is locked
 static int g_lockedPeriod = 0;                 // ENUM_TIMEFRAMES value when locked (e.g., PERIOD_M15)
+static string g_lockStatusLabelName = "Biotak_LockStatus_Label"; // Name for lock status label on chart
 
 struct CacheEntry {
     double value;

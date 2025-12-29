@@ -152,6 +152,9 @@ int OnInitHandler() {
             Print("⚠️ Failed to set temp flag for: ", lockPeriodName);
         }
     }
+    
+    // Update lock status label on chart (shows 🔒 TF when locked)
+    UpdateLockStatusLabel();
 
     Print("======== Biotak Trigger TH3 - Version 3.04 ========");
     Print("✅ AUDIT COMPLETE: All critical memory leaks fixed");
@@ -215,6 +218,11 @@ void OnDeinitHandler(const int reason) {
 
     // Clean up custom price selection objects (force delete the line)
     CleanupCustomPriceObjects(false, true);
+    
+    // Clean up lock status label
+    if(ObjectFind(0, g_lockStatusLabelName) >= 0) {
+        ObjectDelete(0, g_lockStatusLabelName);
+    }
     
     // Delete all chart objects with prefix
     Print("🧹 Deleting chart objects...");
@@ -1019,6 +1027,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             {
                 Print("🔓 Timeframe unlocked - now following chart timeframe: ", GetCurrentTimeframe());
             }
+            
+            // Update lock status label on chart
+            UpdateLockStatusLabel();
             
             // Persist lock state per chart
             string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
