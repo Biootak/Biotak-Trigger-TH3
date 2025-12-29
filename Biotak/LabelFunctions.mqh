@@ -1,5 +1,16 @@
 
 bool DrawMainLevels(const string prefix) {
+    // Skip drawing High/Low lines when Custom Price mode is active
+    // In Custom Price mode, user defines their own reference point
+    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+        // Delete existing High/Low lines if they exist
+        ObjectDelete(0, prefix + "High");
+        ObjectDelete(0, prefix + "High_PipsLabel");
+        ObjectDelete(0, prefix + "Low");
+        ObjectDelete(0, prefix + "Low_PipsLabel");
+        return true;
+    }
+    
     // OPTIMIZATION: Cache tooltip strings and only recalculate if prices changed
     static double s_lastHighPrice = 0;
     static double s_lastLowPrice = 0;
