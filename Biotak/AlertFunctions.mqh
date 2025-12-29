@@ -24,7 +24,8 @@ void CheckAlerts(const string objectPrefix, double currentPrice) {
     }
     
     // هشدارهای سطوح بالا/پایین تاریخی
-    if(inpEnableHighLowAlerts) {
+    // Skip High/Low alerts when Custom Price mode is active
+    if(inpEnableHighLowAlerts && g_thStartPointType != TH_START_POINT_CUSTOM_PRICE) {
         if(currentPrice >= g_highestHigh && ShouldTriggerAlert("HistoricalHigh")) {
             if(inpPlaySound) PlaySound(inpAlertSoundFile);
             if(inpSendNotification) SendNotification("Price reached Historical High Level: " + DoubleToString(g_highestHigh, Digits));

@@ -726,7 +726,9 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
     int step = 1;
     double price = midpointPrice + mDistance;
     
-    while(price <= g_highestHigh && step <= effectiveMaxAbove) {
+    // In Custom Price Mode, ignore historical bounds and draw exact count
+    // In other modes, respect historical high boundary
+    while(step <= effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || price <= g_highestHigh)) {
         string levelName = objectPrefix + "MEq_Above_" + IntegerToString(step);
         
         // Create the level line
@@ -770,7 +772,9 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
     step = 1;
     price = midpointPrice - mDistance;
     
-    while(price >= g_lowestLow && step <= effectiveMaxBelow) {
+    // In Custom Price Mode, ignore historical bounds and draw exact count
+    // In other modes, respect historical low boundary
+    while(step <= effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || price >= g_lowestLow)) {
         string levelName = objectPrefix + "MEq_Below_" + IntegerToString(step);
         
         // Create the level line
