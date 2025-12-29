@@ -236,8 +236,11 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
                 continue;
             }
         } else {
-            // Neither structure nor trigger enabled - draw every 4th step
-            if(logicalStep % 4 != 0) {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            // FIX: Use configurable base multiplier instead of hardcoded 4
+            int baseMultiplier = inpStructureBaseMultiplier;
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(logicalStep % baseMultiplier != 0) {
                 continue;
             }
         }
@@ -301,8 +304,11 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
                 continue;
             }
         } else {
-            // Neither structure nor trigger enabled - draw every 4th step
-            if(logicalStep % 4 != 0) {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            // FIX: Use configurable base multiplier instead of hardcoded 4
+            int baseMultiplier = inpStructureBaseMultiplier;
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(logicalStep % baseMultiplier != 0) {
                 continue;
             }
         }
@@ -405,8 +411,11 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                 continue;
             }
         } else {
-            // Neither structure nor trigger enabled - draw every 4th step
-            if(logicalStep % 4 != 0) {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            // FIX: Use configurable base multiplier instead of hardcoded 4
+            int baseMultiplier = inpStructureBaseMultiplier;
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(logicalStep % baseMultiplier != 0) {
                 logicalStep++;
                 priceAbove += controlDistance;
                 continue;
@@ -480,8 +489,11 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                 continue;
             }
         } else {
-            // Neither structure nor trigger enabled - draw every 4th step
-            if(logicalStep % 4 != 0) {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            // FIX: Use configurable base multiplier instead of hardcoded 4
+            int baseMultiplier = inpStructureBaseMultiplier;
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(logicalStep % baseMultiplier != 0) {
                 logicalStep++;
                 priceBelow -= controlDistance;
                 continue;
