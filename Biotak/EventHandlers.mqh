@@ -288,11 +288,18 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
     // - Custom Price: User-defined (default 20 levels) - focused view around custom price
     // - Historical High/Low/Midpoint: Up to MAX_SAFE_LEVELS (2000) for full historical range
     
+    // Trigger Level Multiplier: When Trigger Levels are enabled, multiply level count by 3
+    // This provides more granular levels when viewing trigger-level detail
+    int triggerMultiplier = IsTriggerLevelsEnabled() ? 3 : 1;
+    
     if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
         // Custom price mode: Use user-defined level count
+        // Apply trigger multiplier when trigger levels are enabled
+        int baseLevels = inpCustomPriceMaxLevels * triggerMultiplier;
+        
         // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
-        maxAbove = (inpCustomPriceMaxLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : inpCustomPriceMaxLevels;
-        maxBelow = (inpCustomPriceMaxLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : inpCustomPriceMaxLevels;
+        maxAbove = (baseLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : baseLevels;
+        maxBelow = (baseLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : baseLevels;
         
         // Additional safety: Minimum 1 level, maximum MAX_SAFE_LEVELS
         if(maxAbove < 1) maxAbove = 1;
@@ -301,16 +308,17 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
         // Custom Price Mode: Using user-defined level count
     } else {
         // Historical modes: Use input parameters with safety limits
-        maxAbove = inpMaxTHLevelsAbove;
-        maxBelow = inpMaxTHLevelsBelow;
+        // Apply trigger multiplier when trigger levels are enabled
+        maxAbove = inpMaxTHLevelsAbove * triggerMultiplier;
+        maxBelow = inpMaxTHLevelsBelow * triggerMultiplier;
         
         // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
         if(maxAbove > MAX_SAFE_LEVELS) {
-            Print("⚠️ WARNING: inpMaxTHLevelsAbove (", maxAbove, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
+            Print("⚠️ WARNING: Level count (", maxAbove, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
             maxAbove = MAX_SAFE_LEVELS;
         }
         if(maxBelow > MAX_SAFE_LEVELS) {
-            Print("⚠️ WARNING: inpMaxTHLevelsBelow (", maxBelow, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
+            Print("⚠️ WARNING: Level count (", maxBelow, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
             maxBelow = MAX_SAFE_LEVELS;
         }
         
