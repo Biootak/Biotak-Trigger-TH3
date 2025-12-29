@@ -20,10 +20,10 @@
 #include "Biotak\THCalculations.mqh"
 #include "Biotak\BasePriceManager.mqh"
 #include "Biotak\ObjectFunctions.mqh"
+#include "Biotak\ExtendedDrawingFunctions.mqh"
 #include "Biotak\LabelFunctions.mqh"
 #include "Biotak\AlertFunctions.mqh"
 #include "Biotak\HistoricalDataFunctions.mqh"
-#include "Biotak\ExtendedDrawingFunctions.mqh"
 #include "Biotak\EventHandlers.mqh"
 
 //+------------------------------------------------------------------+

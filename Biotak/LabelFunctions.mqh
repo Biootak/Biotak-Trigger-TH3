@@ -101,6 +101,25 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
     double quadrupleStructureTFTHStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,structurePercentages[3]);
     double quintupleStructureTFTHStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,structurePercentages[4]);
     if (thStepSizePoints <= 0 || structureTFTHStepSizePoints <= 0 || doubleStructureTFTHStepSizePoints <= 0) return;
+    
+    // ═══════════════════════════════════════════════════════════════════
+    // FIX: Use configurable Base Multiplier instead of hardcoded values
+    // Matches Java implementation in LevelDrawer.java (getPathForStep)
+    // ═══════════════════════════════════════════════════════════════════
+    int baseMultiplier = inpStructureBaseMultiplier;
+    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+    
+    // Get cached intervals for the base multiplier (base^1, base^2, base^3, base^4, base^5)
+    int intervals[];
+    GetCachedIntervals(baseMultiplier, intervals);
+    
+    if(inpDebugMode) {
+        Print("📊 DrawTHLevels using Base Multiplier: ", baseMultiplier,
+              " → L1=", intervals[0], ", L2=", intervals[1], ", L3=", intervals[2],
+              ", L4=", intervals[3], ", L5=", intervals[4]);
+    }
+    // ═══════════════════════════════════════════════════════════════════
+    
     // Get midpoint price using utility function
     double midpointPrice = GetMidpointPrice(g_thStartPointType);
     if(inpShowMidpointLine) {
@@ -136,37 +155,40 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             ENUM_LINE_STYLE lineStyle = inpTHLineStyle;
             int lineWidth;
             double percentageTooltip = 0.0;
-            if (stepCountAbove % 128 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel5) {
-                lineNameAbove = prefix + "StructureLevel5_Up_" + IntegerToString(stepCountAbove / 128);
-                tooltipAbove = StringFormat("Quintuple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 128, DoubleToString(priceLevelAbove, Digits), quintupleStructureTFTHStepSizePoints / 10.0);
+            
+            // FIX: Use dynamic intervals from Base Multiplier instead of hardcoded values
+            // Check from highest to lowest level for priority (matching Java getPathForStep)
+            if (intervals[4] > 0 && stepCountAbove % intervals[4] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel5) {
+                lineNameAbove = prefix + "StructureLevel5_Up_" + IntegerToString(stepCountAbove / intervals[4]);
+                tooltipAbove = StringFormat("Quintuple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / intervals[4], DoubleToString(priceLevelAbove, Digits), quintupleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpQuintupleStructureTHLineColor;
                 lineStyle = inpQuintupleStructureTHLineStyle;
                 lineWidth = inpQuintupleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[4];
-            } else if (stepCountAbove % 64 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel4) {
-                lineNameAbove = prefix + "StructureLevel4_Up_" + IntegerToString(stepCountAbove / 64);
-                tooltipAbove = StringFormat("Quadruple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 64, DoubleToString(priceLevelAbove, Digits), quadrupleStructureTFTHStepSizePoints / 10.0);
+            } else if (intervals[3] > 0 && stepCountAbove % intervals[3] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel4) {
+                lineNameAbove = prefix + "StructureLevel4_Up_" + IntegerToString(stepCountAbove / intervals[3]);
+                tooltipAbove = StringFormat("Quadruple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / intervals[3], DoubleToString(priceLevelAbove, Digits), quadrupleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpQuadrupleStructureTHLineColor;
                 lineStyle = inpQuadrupleStructureTHLineStyle;
                 lineWidth = inpQuadrupleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[3];
-            } else if (stepCountAbove % 32 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel3) {
-                lineNameAbove = prefix + "StructureLevel3_Up_" + IntegerToString(stepCountAbove / 32);
-                tooltipAbove = StringFormat("Triple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 32, DoubleToString(priceLevelAbove, Digits), tripleStructureTFTHStepSizePoints / 10.0);
+            } else if (intervals[2] > 0 && stepCountAbove % intervals[2] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel3) {
+                lineNameAbove = prefix + "StructureLevel3_Up_" + IntegerToString(stepCountAbove / intervals[2]);
+                tooltipAbove = StringFormat("Triple TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / intervals[2], DoubleToString(priceLevelAbove, Digits), tripleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpTripleStructureTHLineColor;
                 lineStyle = inpTripleStructureTHLineStyle;
                 lineWidth = inpTripleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[2];
-            } else if (stepCountAbove % 16 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel2) {
-                lineNameAbove = prefix + "StructureLevel2_Up_" + IntegerToString(stepCountAbove / 16);
-                tooltipAbove = StringFormat("Double Structure TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / 16, DoubleToString(priceLevelAbove, Digits), doubleStructureTFTHStepSizePoints / 10.0);
+            } else if (intervals[1] > 0 && stepCountAbove % intervals[1] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel2) {
+                lineNameAbove = prefix + "StructureLevel2_Up_" + IntegerToString(stepCountAbove / intervals[1]);
+                tooltipAbove = StringFormat("Double Structure TH Line Level +%d (%s), TH: %.1f pips", stepCountAbove / intervals[1], DoubleToString(priceLevelAbove, Digits), doubleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpDoubleStructureTHLineColor;
                 lineStyle = inpDoubleStructureTHLineStyle;
                 lineWidth = inpDoubleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[1];
-            } else if (stepCountAbove % 4 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel1) {
-                lineNameAbove = prefix + "StructureLevel1_Up_" + IntegerToString(stepCountAbove / 4);
-                tooltipAbove = StringFormat("TH Line Level (Structure TF) +%d (%s), TH: %.1f pips", stepCountAbove / 4, DoubleToString(priceLevelAbove, Digits), structureTFTHStepSizePoints / 10.0);
+            } else if (intervals[0] > 0 && stepCountAbove % intervals[0] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel1) {
+                lineNameAbove = prefix + "StructureLevel1_Up_" + IntegerToString(stepCountAbove / intervals[0]);
+                tooltipAbove = StringFormat("TH Line Level (Structure TF) +%d (%s), TH: %.1f pips", stepCountAbove / intervals[0], DoubleToString(priceLevelAbove, Digits), structureTFTHStepSizePoints / 10.0);
                 lineColor = inpStructureTHLineColor;
                 lineStyle = inpStructureTHLineStyle;
                 lineWidth = inpStructureTHLineWidth;
@@ -215,37 +237,40 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             ENUM_LINE_STYLE lineStyle = inpTHLineStyle;
             int lineWidth;
             double percentageTooltip = 0.0;
-            if (stepCountBelow % 128 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel5) {
-                lineNameBelow = prefix + "StructureLevel5_Down_" + IntegerToString(stepCountBelow / 128);
-                tooltipBelow = StringFormat("Quintuple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 128, DoubleToString(priceLevelBelow, Digits), quintupleStructureTFTHStepSizePoints / 10.0);
+            
+            // FIX: Use dynamic intervals from Base Multiplier instead of hardcoded values
+            // Check from highest to lowest level for priority (matching Java getPathForStep)
+            if (intervals[4] > 0 && stepCountBelow % intervals[4] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel5) {
+                lineNameBelow = prefix + "StructureLevel5_Down_" + IntegerToString(stepCountBelow / intervals[4]);
+                tooltipBelow = StringFormat("Quintuple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / intervals[4], DoubleToString(priceLevelBelow, Digits), quintupleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpQuintupleStructureTHLineColor;
                 lineStyle = inpQuintupleStructureTHLineStyle;
                 lineWidth = inpQuintupleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[4];
-            } else if (stepCountBelow % 64 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel4) {
-                lineNameBelow = prefix + "StructureLevel4_Down_" + IntegerToString(stepCountBelow / 64);
-                tooltipBelow = StringFormat("Quadruple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 64, DoubleToString(priceLevelBelow, Digits), quadrupleStructureTFTHStepSizePoints / 10.0);
+            } else if (intervals[3] > 0 && stepCountBelow % intervals[3] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel4) {
+                lineNameBelow = prefix + "StructureLevel4_Down_" + IntegerToString(stepCountBelow / intervals[3]);
+                tooltipBelow = StringFormat("Quadruple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / intervals[3], DoubleToString(priceLevelBelow, Digits), quadrupleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpQuadrupleStructureTHLineColor;
                 lineStyle = inpQuadrupleStructureTHLineStyle;
                 lineWidth = inpQuadrupleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[3];
-            } else if (stepCountBelow % 32 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel3) {
-                lineNameBelow = prefix + "StructureLevel3_Down_" + IntegerToString(stepCountBelow / 32);
-                tooltipBelow = StringFormat("Triple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 32, DoubleToString(priceLevelBelow, Digits), tripleStructureTFTHStepSizePoints / 10.0);
+            } else if (intervals[2] > 0 && stepCountBelow % intervals[2] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel3) {
+                lineNameBelow = prefix + "StructureLevel3_Down_" + IntegerToString(stepCountBelow / intervals[2]);
+                tooltipBelow = StringFormat("Triple TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / intervals[2], DoubleToString(priceLevelBelow, Digits), tripleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpTripleStructureTHLineColor;
                 lineStyle = inpTripleStructureTHLineStyle;
                 lineWidth = inpTripleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[2];
-            } else if (stepCountBelow % 16 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel2) {
-                lineNameBelow = prefix + "StructureLevel2_Down_" + IntegerToString(stepCountBelow / 16);
-                tooltipBelow = StringFormat("Double Structure TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / 16, DoubleToString(priceLevelBelow, Digits), doubleStructureTFTHStepSizePoints / 10.0);
+            } else if (intervals[1] > 0 && stepCountBelow % intervals[1] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel2) {
+                lineNameBelow = prefix + "StructureLevel2_Down_" + IntegerToString(stepCountBelow / intervals[1]);
+                tooltipBelow = StringFormat("Double Structure TH Line Level -%d (%s), TH: %.1f pips", stepCountBelow / intervals[1], DoubleToString(priceLevelBelow, Digits), doubleStructureTFTHStepSizePoints / 10.0);
                 lineColor = inpDoubleStructureTHLineColor;
                 lineStyle = inpDoubleStructureTHLineStyle;
                 lineWidth = inpDoubleStructureTHLineWidth;
                 percentageTooltip = structurePercentages[1];
-            } else if (stepCountBelow % 4 == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel1) {
-                lineNameBelow = prefix + "StructureLevel1_Down_" + IntegerToString(stepCountBelow / 4);
-                tooltipBelow = StringFormat("TH Line Level (Structure TF) -%d (%s), TH: %.1f pips", stepCountBelow / 4, DoubleToString(priceLevelBelow, Digits), structureTFTHStepSizePoints / 10.0);
+            } else if (intervals[0] > 0 && stepCountBelow % intervals[0] == 0 && inpShowStructureTHLines && inpShowStructureTHLineLevel1) {
+                lineNameBelow = prefix + "StructureLevel1_Down_" + IntegerToString(stepCountBelow / intervals[0]);
+                tooltipBelow = StringFormat("TH Line Level (Structure TF) -%d (%s), TH: %.1f pips", stepCountBelow / intervals[0], DoubleToString(priceLevelBelow, Digits), structureTFTHStepSizePoints / 10.0);
                 lineColor = inpStructureTHLineColor;
                 lineStyle = inpStructureTHLineStyle;
                 lineWidth = inpStructureTHLineWidth;
