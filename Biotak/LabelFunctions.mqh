@@ -130,7 +130,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         CreateTHLineObject(lineNameMid,midpointPrice,inpTriggerTHLevelColor,inpTriggerTHLevelStyle,inpTriggerTHLevelWidth,tooltipMid, inpTHLineObjectType, false);
         if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"Mid_PipsLabel", midpointPrice, pipsToMid, inpTriggerTHLevelColor);
     }
-    if (inpShowTriggerTHLevels || inpShowStructureTHLines) {
+    if (IsTriggerLevelsEnabled() || inpShowStructureTHLines) {
         // Get adaptive level counts based on start point type
         int maxLevelsAbove = 0;
         int maxLevelsBelow = 0;
@@ -193,7 +193,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureTHLineStyle;
                 lineWidth = inpStructureTHLineWidth;
                 percentageTooltip = structurePercentages[0];
-            } else if (inpShowTriggerTHLevels) {
+            } else if (IsTriggerLevelsEnabled()) {
                 string currentTF = GetFractalTimeframeForCurrent();
                 double patternTH = GetLowerTimeframeTH(currentTF, 1);
                 double triggerTH = GetLowerTimeframeTH(currentTF, 2);
@@ -275,7 +275,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureTHLineStyle;
                 lineWidth = inpStructureTHLineWidth;
                 percentageTooltip = structurePercentages[0];
-            } else if (inpShowTriggerTHLevels) {
+            } else if (IsTriggerLevelsEnabled()) {
                 string currentTF = GetFractalTimeframeForCurrent();
                 double patternTH = GetLowerTimeframeTH(currentTF, 1);
                 double triggerTH = GetLowerTimeframeTH(currentTF, 2);

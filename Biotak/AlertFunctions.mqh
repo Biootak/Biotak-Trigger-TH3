@@ -40,7 +40,7 @@ void CheckAlerts(const string objectPrefix, double currentPrice) {
     }
     
     // هشدارهای سطوح TH
-    if(inpEnableTHAlerts && inpShowTriggerTHLevels) {
+    if(inpEnableTHAlerts && IsTriggerLevelsEnabled()) {
         string prefix = objectPrefix + "TH_Level_";
         string lineNameMid = prefix + "Mid";
         double midpointLevel = ObjectGetDouble(0, lineNameMid, OBJPROP_PRICE1);

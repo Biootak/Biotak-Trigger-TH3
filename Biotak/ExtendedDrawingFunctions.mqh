@@ -6,6 +6,17 @@
 #property strict
 
 //+------------------------------------------------------------------+
+//| Helper function to check if Trigger Levels should be shown      |
+//| Combines input parameter AND runtime toggle (hotkey T)          |
+//+------------------------------------------------------------------+
+bool IsTriggerLevelsEnabled() {
+    // Both conditions must be true:
+    // 1. Input parameter is enabled (inpShowTriggerTHLevels)
+    // 2. Runtime toggle is enabled (g_triggerLevelsEnabled, controlled by hotkey T)
+    return inpShowTriggerTHLevels && g_triggerLevelsEnabled;
+}
+
+//+------------------------------------------------------------------+
 //| Calculate Structure level interval based on base multiplier     |
 //| محاسبه فاصله سطح ساختار بر اساس ضریب پایه                       |
 //+------------------------------------------------------------------+
@@ -32,7 +43,7 @@ int CalculateStructureInterval(const int baseMultiplier, const int level) {
 //+------------------------------------------------------------------+
 bool ShouldDrawStep(const int step) {
     // Java logic (line 231-233): if trigger enabled, draw all; else draw only multiples of base
-    if(inpShowTriggerTHLevels) return true;
+    if(IsTriggerLevelsEnabled()) return true;
     
     // Use configurable base multiplier instead of hardcoded 4
     int baseMultiplier = inpStructureBaseMultiplier;
@@ -137,7 +148,7 @@ bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outS
     }
     
     // If Trigger lines are enabled, all steps use trigger path (matching Java line 139-140)
-    if(inpShowTriggerTHLevels) {
+    if(IsTriggerLevelsEnabled()) {
         outColor = inpTriggerTHLevelColor;
         outStyle = inpTriggerTHLevelStyle;
         outWidth = inpTriggerTHLevelWidth;
@@ -231,7 +242,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
         // and draw every 4th level by default
         bool shouldSkip = false;
-        if(inpShowStructureTHLines || inpShowTriggerTHLevels) {
+        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
             if(!ShouldDrawStep(logicalStep)) {
                 continue;
             }
@@ -299,7 +310,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         // Check if this step should be drawn (matching Java shouldDrawStep line 210)
         // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
         // and draw every 4th level by default
-        if(inpShowStructureTHLines || inpShowTriggerTHLevels) {
+        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
             if(!ShouldDrawStep(logicalStep)) {
                 continue;
             }
@@ -404,7 +415,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
         // Check if this step should be drawn (matching Java shouldDrawStep line 270)
         // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
         // and draw every 4th level by default
-        if(inpShowStructureTHLines || inpShowTriggerTHLevels) {
+        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
             if(!ShouldDrawStep(logicalStep)) {
                 logicalStep++;
                 priceAbove += controlDistance;
@@ -429,7 +440,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
         
         if(GetPathForLevel(logicalStep, levelColor, levelStyle, levelWidth)) {
             // Got path from structure levels
-        } else if(inpShowTriggerTHLevels) {
+        } else if(IsTriggerLevelsEnabled()) {
             // Use Trigger if enabled (matching Java line 276-278)
             levelColor = inpTriggerTHLevelColor;
             levelStyle = inpTriggerTHLevelStyle;
@@ -482,7 +493,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
         // Check if this step should be drawn (matching Java shouldDrawStep line 297)
         // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
         // and draw every 4th level by default
-        if(inpShowStructureTHLines || inpShowTriggerTHLevels) {
+        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
             if(!ShouldDrawStep(logicalStep)) {
                 logicalStep++;
                 priceBelow -= controlDistance;
@@ -507,7 +518,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
         
         if(GetPathForLevel(logicalStep, levelColor, levelStyle, levelWidth)) {
             // Got path from structure levels
-        } else if(inpShowTriggerTHLevels) {
+        } else if(IsTriggerLevelsEnabled()) {
             // Use Trigger if enabled (matching Java line 304-306)
             levelColor = inpTriggerTHLevelColor;
             levelStyle = inpTriggerTHLevelStyle;
@@ -730,7 +741,7 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
         
         if(!GetPathForLevel(step, levelColor, levelStyle, levelWidth)) {
             // Fall back: if Trigger is on, use Trigger; else use Structure L1 (matching Java)
-            if(inpShowTriggerTHLevels) {
+            if(IsTriggerLevelsEnabled()) {
                 levelColor = inpTriggerTHLevelColor;
                 levelStyle = inpTriggerTHLevelStyle;
                 levelWidth = inpTriggerTHLevelWidth;
@@ -774,7 +785,7 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
         
         if(!GetPathForLevel(step, levelColor, levelStyle, levelWidth)) {
             // Fall back: if Trigger is on, use Trigger; else use Structure L1 (matching Java)
-            if(inpShowTriggerTHLevels) {
+            if(IsTriggerLevelsEnabled()) {
                 levelColor = inpTriggerTHLevelColor;
                 levelStyle = inpTriggerTHLevelStyle;
                 levelWidth = inpTriggerTHLevelWidth;

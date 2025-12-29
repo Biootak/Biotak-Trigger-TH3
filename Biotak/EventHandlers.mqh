@@ -1,4 +1,7 @@
 int OnInitHandler() {
+    // Initialize Trigger Levels toggle state from input parameter
+    g_triggerLevelsEnabled = inpShowTriggerTHLevels;
+    
     // Safety: Limit max levels to prevent performance issues
     // Note: Since input parameters cannot be modified, we validate them here
     if(inpMaxTHLevelsAbove > MAX_SAFE_LEVELS) {
@@ -960,6 +963,28 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 Print("Custom price mode cancelled - returned to Input Parameter setting");
                 ChartRedraw();
             }
+        }
+        
+        // Handle Trigger Levels toggle key (T)
+        string mutableTriggerKey = inpTriggerLevelsKey;
+        StringToUpper(mutableTriggerKey);
+        int triggerKeyCode = StringGetCharacter(mutableTriggerKey, 0);
+        if(lparam == triggerKeyCode)
+        {
+            // Toggle Trigger TH Levels visibility
+            // Note: We can't modify input parameters at runtime, so we use a global variable
+            g_triggerLevelsEnabled = !g_triggerLevelsEnabled;
+            
+            if(g_triggerLevelsEnabled) {
+                Print("🔵 Trigger Levels: ON");
+            } else {
+                Print("⚪ Trigger Levels: OFF");
+            }
+            
+            // Force redraw to apply the change
+            g_redrawTHLevelsNeeded = true;
+            RedrawAllObjects(true);
+            ChartRedraw();
         }
         
         // Handle timeframe lock/unlock key

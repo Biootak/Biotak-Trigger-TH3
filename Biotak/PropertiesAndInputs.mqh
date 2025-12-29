@@ -56,6 +56,7 @@ input ENUM_APPLIED_PRICE inpTHPriceType = PRICE_CLOSE;  // Price Type for TH Cal
 input ENUM_LINE_STYLE inpTHLineStyle = STYLE_DOT;  // Default Line Style
 input double inpCustomTHStartPrice = 0.0;  // Custom Start Price (if applicable)
 input string inpCustomPriceKey = "C";  // Hotkey: Set Custom Price
+input string inpTriggerLevelsKey = "T";  // Hotkey: Toggle Trigger Levels
 
 // Custom Price Line Styling
 input string Group_Separator_CustomPriceLevel = "-------- Custom Price Line --------";

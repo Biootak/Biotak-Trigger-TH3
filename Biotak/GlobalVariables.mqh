@@ -36,6 +36,9 @@ static uint g_lastClickTickCount = 0; // For detecting double clicks using GetTi
 static bool g_customPriceLineDragging = false; // Track if custom price line is being dragged
 static double g_lastCustomPriceLinePos = 0.0; // Last known position of custom price line
 
+// Trigger Levels toggle state (controlled by hotkey T)
+static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowTriggerTHLevels initially)
+
 // Alert tracking to prevent spam
 static datetime g_lastAlertTime = 0;
 static string g_lastAlertLevel = "";
