@@ -87,13 +87,8 @@ input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style
 input int inpCLevelWidth = 1;  // C Level Width
 input int inpMLevelWidth = 1;  // M Level Width
 
-// TP Step Settings (TP = E × 3 = TH × 2.25)
-input string Group_Separator_TPStep = "================ TP Step Mode ================";
-input group "TP Step Mode"
-input string Info_TPStep_Help = "--- Formula: TP = E × 3 = TH × 0.75 × 3 = TH × 2.25 ---";  // Help
-input color inpTPLevelColor = clrMagenta;  // TP Level Color
-input ENUM_LINE_STYLE inpTPLevelStyle = STYLE_DOT;  // TP Level Style
-input int inpTPLevelWidth = 1;  // TP Level Width
+// TP Step Mode Info (uses Structure/Trigger colors like TH mode)
+// TP = E × 3 = TH × 0.75 × 3 = TH × 2.25
 
 //============================================================================
 //  SECTION 3: HISTORICAL DATA & LEVELS
