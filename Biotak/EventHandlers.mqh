@@ -124,7 +124,7 @@ int OnInitHandler() {
     Print("🧹 MEMORY: BasePriceManager & PerformanceMonitor cleanup added");
     Print("🚀 PERFORMANCE: Debug logging guarded, string ops optimized");
     Print("📊 MONITORING: PerformanceMonitor.mqh added for profiling");
-    Print("🔧 FEATURES: Multiple step modes (TH, SS/LS, M, E, TP)");
+    Print("🔧 FEATURES: Multiple step modes (TH, SS/LS, M, TP, Shared)");
     Print("💾 PERSISTENT: GlobalVariableTemp for settings across restarts");
     Print("📈 IMPROVEMENTS: 30-50% faster, 100% memory leak free");
     Print("To enable 'Chart Shift': Right-click chart > Chart Shift (or F11)");
@@ -239,7 +239,6 @@ void ClearAllLevels(const string objectPrefix)
     ObjectsDeleteAll(0, objectPrefix + "MLabel_", -1, -1);         // M labels
     ObjectsDeleteAll(0, objectPrefix + "MEq_", -1, -1);            // M Equal mode
     ObjectsDeleteAll(0, objectPrefix + "MEqLabel_", -1, -1);       // M Equal labels
-    ObjectsDeleteAll(0, objectPrefix + "E_", -1, -1);              // E mode
     ObjectsDeleteAll(0, objectPrefix + "TP_", -1, -1);             // TP mode
     ObjectsDeleteAll(0, objectPrefix + "SharedPattern_", -1, -1);  // Shared Pattern Step mode
     ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);       // TH mode
@@ -411,21 +410,17 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             break;
         }
         
-        case E_STEP:
+        case TP_STEP:
         {
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // E value is already in PRICE units (no conversion needed)
-            double eValue = CalculateEStep(data.thValue);
-            double finalValue = inpUseTPForEStep ? CalculateTPStep(eValue) : eValue;
-            double finalValuePrice = finalValue;
+            // TP = E × 3 = TH × 0.75 × 3 = TH × 2.25 (matching Java TP_STEP)
+            double eValue = CalculateEStep(data.thValue);  // E = TH × 0.75
+            double tpValue = CalculateTPStep(eValue);       // TP = E × 3
             
-            // Determine mode name for labels
-            string modeName = inpUseTPForEStep ? "TP" : "E";
-            
-            // Use DrawTHLevelsWithStep for E and TP modes
-            DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, finalValuePrice, modeName,
+            // Use DrawTHLevelsWithStep for TP mode
+            DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, tpValue, "TP",
                                 data.maxLevelsAbove, data.maxLevelsBelow);
             break;
         }

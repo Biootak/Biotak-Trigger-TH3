@@ -50,7 +50,7 @@ input bool inpShowTimeframeInLabels = true;  // Show Timeframe in Labels
 // TH Calculation
 input string Group_Separator_THCalc = "================ TH Calculation ================";
 input group "TH Calculation"
-input ENUM_STEP_CALCULATION_MODE inpStepCalculationMode = M_STEP;  // Step Mode (TH | SS_LS | M | E)
+input ENUM_STEP_CALCULATION_MODE inpStepCalculationMode = M_STEP;  // Step Mode (TH | SS_LS | M | TP | Shared)
 input ENUM_TH_START_POINT_TYPE inpTHStartPointType = TH_START_POINT_CUSTOM_PRICE;  // Start Point
 input ENUM_APPLIED_PRICE inpTHPriceType = PRICE_CLOSE;  // Price Type for TH Calculation
 input ENUM_LINE_STYLE inpTHLineStyle = STYLE_DOT;  // Default Line Style
@@ -87,11 +87,13 @@ input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style
 input int inpCLevelWidth = 1;  // C Level Width
 input int inpMLevelWidth = 1;  // M Level Width
 
-// E Step Settings (E Mode or TP Mode)
-input string Group_Separator_EStep = "================ E Step Mode ================";
-input group "E Step Mode"
-input bool inpUseTPForEStep = false;  // Use TP (3xE) instead of E (0.75xTH)
-input string Info_EStep_Help = "--- Formula: OFF = E Mode (TH x 0.75) | ON = TP Mode (TH x 2.25) ---";  // Help
+// TP Step Settings (TP = E × 3 = TH × 2.25)
+input string Group_Separator_TPStep = "================ TP Step Mode ================";
+input group "TP Step Mode"
+input string Info_TPStep_Help = "--- Formula: TP = E × 3 = TH × 0.75 × 3 = TH × 2.25 ---";  // Help
+input color inpTPLevelColor = clrMagenta;  // TP Level Color
+input ENUM_LINE_STYLE inpTPLevelStyle = STYLE_DOT;  // TP Level Style
+input int inpTPLevelWidth = 1;  // TP Level Width
 
 //============================================================================
 //  SECTION 3: HISTORICAL DATA & LEVELS

@@ -60,13 +60,13 @@ enum ENUM_LABEL_ARRANGEMENT {
     LABEL_ARRANGEMENT_HORIZONTAL = 1
 };
 
-// Step calculation modes (like MotiveWave implementation)
-// Note: TP is not a separate mode - it's a sub-option of E_STEP via inpUseTPForEStep
+// Step calculation modes (matching MotiveWave implementation exactly)
+// E_STEP removed - TP is now a standalone mode (like Java version)
 enum ENUM_STEP_CALCULATION_MODE {
     TH_STEP = 0,        // Traditional TH step mode
     SS_LS_STEP = 1,     // Short Step / Long Step alternating mode
     M_STEP = 2,         // M levels mode (Control-based)
-    E_STEP = 3,         // E levels mode (0.75 * TH) - can be TP via inpUseTPForEStep
+    TP_STEP = 3,        // TP levels mode (TH × 0.75 × 3 = TH × 2.25)
     SHARED_PATTERN_STEP = 4  // Shared Pattern Step mode (SS_current + SS_pattern)
 };
 
