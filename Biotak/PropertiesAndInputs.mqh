@@ -127,8 +127,8 @@ input color inpTriggerTHLevelLabelColor = clrGray;  // Trigger Label Color
 // Structure Levels (Collapsible Groups)
 input string Group_Separator_StructureTH = "================ Structure Levels ================";
 input group "Structure Levels"
-input int inpStructureBaseMultiplier = 4;  // Base Multiplier (2-9): Levels at base^1, base^2, base^3, base^4, base^5
-input string Info_Structure_Help = "--- Example: 4 → 4,16,64,256,1024 | 3 → 3,9,27,81,243 ---";  // Help
+input int inpStructureBaseMultiplier = 3;  // Base Multiplier (2-9): Levels at base^1, base^2, base^3, base^4, base^5
+input string Info_Structure_Help = "--- Example: 3 → 3,9,27,81,243 | 4 → 4,16,64,256,1024 ---";  // Help
 
 // Structure Level 1
 input string Group_Separator_Level1 = "-------- Level 1 (Single Structure) --------";

@@ -36,7 +36,7 @@ bool ShouldDrawStep(const int step) {
     
     // Use configurable base multiplier instead of hardcoded 4
     int baseMultiplier = inpStructureBaseMultiplier;
-    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
     
     return (step % baseMultiplier == 0);
 }
@@ -84,9 +84,9 @@ void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
 bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth) {
     // First check structure levels (matching Java getPathForLevel line 131-136)
     if(inpShowStructureTHLines) {
-        // Get base multiplier from settings (default: 4)
+        // Get base multiplier from settings (default: 3)
         int baseMultiplier = inpStructureBaseMultiplier;
-        if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+        if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
         
         // Get cached intervals (recalculates only if base changed)
         int intervals[];
@@ -239,7 +239,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
             // FIX: Use configurable base multiplier instead of hardcoded 4
             int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 continue;
             }
@@ -307,7 +307,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
             // FIX: Use configurable base multiplier instead of hardcoded 4
             int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 continue;
             }
@@ -414,7 +414,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
             // FIX: Use configurable base multiplier instead of hardcoded 4
             int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 logicalStep++;
                 priceAbove += controlDistance;
@@ -492,7 +492,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
             // FIX: Use configurable base multiplier instead of hardcoded 4
             int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 logicalStep++;
                 priceBelow -= controlDistance;

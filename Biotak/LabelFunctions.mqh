@@ -107,7 +107,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
     // Matches Java implementation in LevelDrawer.java (getPathForStep)
     // ═══════════════════════════════════════════════════════════════════
     int baseMultiplier = inpStructureBaseMultiplier;
-    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 4; // Fallback to default
+    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
     
     // Get cached intervals for the base multiplier (base^1, base^2, base^3, base^4, base^5)
     int intervals[];
