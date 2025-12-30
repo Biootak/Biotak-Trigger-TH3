@@ -67,79 +67,83 @@ int OnInitHandler() {
     // Check if custom price is saved in GlobalVariable (persistent with temp)
     string symbolName = Symbol();
     string gvarName = "Biotak_CustomPrice_" + symbolName;
+    string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
+    int digits = Digits;
     
     // ═══════════════════════════════════════════════════════════════════
-    // FIX: Input parameter takes priority over saved GlobalVariable
-    // This allows users to set Custom Price via settings panel
+    // Custom Price Priority Logic (OnInit) - SIMPLIFIED VERSION:
+    // 
+    // Key insight: Use ONLY override flag to determine source
+    // - override = true → user dragged/pressed C → use savedPrice
+    // - override = false → use settings (inpCustomTHStartPrice)
+    // 
+    // REASON_PARAMETERS resets override in OnDeinit
+    // REASON_CHARTCHANGE preserves override in OnDeinit
+    // 
+    // Priority:
+    // 1. If override AND savedPrice > 0 → use dragged/C price
+    // 2. If inpCustomTHStartPrice > 0 → use settings
+    // 3. If savedPrice > 0 (no override, no input) → restore saved
+    // 4. Default mode
     // ═══════════════════════════════════════════════════════════════════
-    if(inpCustomTHStartPrice > 0.0) {
-        // User explicitly set a custom price in settings - use it (highest priority)
+    
+    // Restore keyboard override flag
+    g_customPriceKeyboardOverride = GlobalVariableCheck(overrideFlagName) ? (bool)GlobalVariableGet(overrideFlagName) : false;
+    
+    // Get saved price from GlobalVariable
+    double savedPrice = GlobalVariableCheck(gvarName) ? GlobalVariableGet(gvarName) : 0.0;
+    
+    // Debug logging (only when debug mode enabled)
+    if(inpDebugMode) {
+        Print("=== Custom Price Debug (OnInit) ===");
+        Print("inpCustomTHStartPrice: ", inpCustomTHStartPrice);
+        Print("savedPrice: ", savedPrice);
+        Print("override: ", g_customPriceKeyboardOverride);
+    }
+    
+    // Priority logic - SIMPLIFIED
+    if(g_customPriceKeyboardOverride && savedPrice > 0.0) {
+        // 1. User pressed C key or dragged line - PRESERVE across TF changes
+        g_customTHStartPrice = savedPrice;
+        g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        
+        Print("OnInit: Using keyboard/drag price (override): ", DoubleToString(g_customTHStartPrice, digits));
+        CreateCustomPriceLine(g_customTHStartPrice, digits);
+        
+    } else if(inpCustomTHStartPrice > 0.0) {
+        // 2. User set custom price in settings - use it
         g_customTHStartPrice = inpCustomTHStartPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        g_customPriceKeyboardOverride = false; // Reset override
         
-        // Save to GlobalVariable for persistence
+        // Save to GlobalVariables
         GlobalVariableSet(gvarName, g_customTHStartPrice);
-        if(!GlobalVariableTemp(gvarName)) {
-            Print("⚠️ Failed to set temp flag for: ", gvarName);
-        }
+        GlobalVariableSet(overrideFlagName, 0.0);
+        GlobalVariableTemp(gvarName);
+        GlobalVariableTemp(overrideFlagName);
         
-        Print("OnInit: Using custom price from settings: ", DoubleToString(g_customTHStartPrice, Digits));
+        Print("OnInit: Using custom price from settings: ", DoubleToString(g_customTHStartPrice, digits));
+        CreateCustomPriceLine(g_customTHStartPrice, digits);
         
-        // Create the custom price horizontal line
-        ObjectDelete(0, g_customPriceHorizontalLineName);
-        if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-            string tooltip = StringFormat("📍 Custom Price: %s | Drag to adjust (live update)", 
-                                        DoubleToString(g_customTHStartPrice, Digits));
-            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
-            g_customPriceLineCreated = true;
-            Print("✅ Custom price line created from settings at: ", DoubleToString(g_customTHStartPrice, Digits));
-        }
-    } else if(GlobalVariableCheck(gvarName)) {
-        // No input price set, but saved price exists - restore it
-        g_customTHStartPrice = GlobalVariableGet(gvarName);
+    } else if(savedPrice > 0.0) {
+        // 3. No input price set, but saved price exists - restore it
+        g_customTHStartPrice = savedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
-        // Set expiration to 30 days to keep it persistent
-        if(!GlobalVariableTemp(gvarName)) {
-            Print("⚠️ Failed to set temp flag for: ", gvarName);
-        }
-        GlobalVariableSet(gvarName, g_customTHStartPrice);
+        Print("OnInit: Restored custom price from GlobalVariable: ", DoubleToString(g_customTHStartPrice, digits));
+        CreateCustomPriceLine(g_customTHStartPrice, digits);
         
-        Print("OnInit: Restored custom TH start price from GlobalVariable: ", g_customTHStartPrice);
-        
-        // IMPORTANT: Restore the custom price horizontal line immediately
-        if(g_customTHStartPrice > 0) {
-            // Delete any existing line first
-            ObjectDelete(0, g_customPriceHorizontalLineName);
-            
-            // Create the custom price horizontal line
-            if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true); // ALWAYS draggable
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-                // OPTIMIZATION: Use StringFormat instead of concatenation
-                string tooltip = StringFormat("📍 Custom Price: %s | Drag to adjust (live update)", 
-                                            DoubleToString(g_customTHStartPrice, Digits));
-                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
-                g_customPriceLineCreated = true;
-                Print("✅ Custom price line restored in OnInit at: ", DoubleToString(g_customTHStartPrice, Digits));
-            } else {
-                Print("❌ Failed to restore custom price line in OnInit. Error: ", GetLastError());
-            }
-        }
     } else {
-        // No custom price saved and no input - use the input parameter values
+        // 4. No custom price - use default
         g_customTHStartPrice = 0.0;
         g_thStartPointType = inpTHStartPointType;
+        g_customPriceKeyboardOverride = false;
+        
+        // Clear GlobalVariables
+        if(GlobalVariableCheck(gvarName)) GlobalVariableDel(gvarName);
+        if(GlobalVariableCheck(overrideFlagName)) GlobalVariableDel(overrideFlagName);
+        
+        Print("OnInit: Using default mode (no custom price)");
     }
     
     g_redrawTHLevelsNeeded = true;
@@ -179,6 +183,26 @@ int OnInitHandler() {
     return INIT_SUCCEEDED;
 }
 
+// Helper function to create custom price horizontal line (DRY)
+void CreateCustomPriceLine(double price, int digits)
+{
+    ObjectDelete(0, g_customPriceHorizontalLineName);
+    if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, price)) {
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+        ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                      "📍 Custom Price: " + DoubleToString(price, digits) + " | Drag to adjust");
+        g_customPriceLineCreated = true;
+    } else {
+        Print("⚠️ Failed to create custom price line. Error: ", GetLastError());
+        g_customPriceLineCreated = false;
+    }
+}
+
 // Helper function to clean up custom price selection objects
 void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = false)
 {
@@ -192,15 +216,21 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
     
     g_waitingForCustomPriceClick = false;
     
-    // If resetGlobalVars is true, also delete the global variable
+    // If resetGlobalVars is true, also delete the global variable and reset keyboard override
     if (resetGlobalVars) {
         // OPTIMIZATION: Use Symbol() directly here since this is cleanup code (not in a loop)
-        string gvarName = "Biotak_CustomPrice_" + Symbol();
+        string symbolName = Symbol();
+        string gvarName = "Biotak_CustomPrice_" + symbolName;
+        string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
         if(GlobalVariableCheck(gvarName)) {
             GlobalVariableDel(gvarName);
         }
+        if(GlobalVariableCheck(overrideFlagName)) {
+            GlobalVariableDel(overrideFlagName);
+        }
         g_customTHStartPrice = 0.0;
         g_thStartPointType = inpTHStartPointType;
+        g_customPriceKeyboardOverride = false; // Reset keyboard override flag
     }
 }
 
@@ -220,11 +250,21 @@ void OnDeinitHandler(const int reason) {
         // Use comprehensive cleanup function
         CleanupAllGlobalVariables();
     }
+    else if(reason == REASON_PARAMETERS)
+    {
+        // User opened settings and clicked OK - reset override flag
+        // This means user wants to use settings value (even if same as before)
+        string symbolName = Symbol();
+        string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
+        if(GlobalVariableCheck(overrideFlagName)) {
+            GlobalVariableSet(overrideFlagName, 0.0);
+        }
+        Print("💾 OnDeinit (REASON_PARAMETERS) - reset override, settings will take priority");
+    }
     else
     {
-        // Keep the global variables for persistence
+        // Keep the global variables for persistence (timeframe change, terminal close)
         Print("💾 OnDeinit (reason=", reason, ") - keeping persistent data for next session");
-        // Also keep timeframe lock state persistent across timeframe changes/terminal restarts
     }
 
     // Clean up custom price selection objects (force delete the line)
@@ -681,139 +721,172 @@ void RedrawAllObjects(bool force_redraw=false)
     // Base price stays constant within each 30-minute block for consistent levels
     g_dailyClosePriceForTH = thBasePrice;
 
+    // OPTIMIZATION: Cache gvarName and line existence check once
+    string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
+    string overrideFlagName = "Biotak_CustomPriceOverride_" + s_cachedSymbol;
+    bool lineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
+    double currentLinePrice = lineExists ? ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0) : 0.0;
+
     // Check if custom price line is being dragged (live update)
-    if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
-        double currentLinePrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
-        
-        // Check if line is being dragged
-        if(currentLinePrice > 0) {
-            // Detect if dragging
-            // OPTIMIZATION: Use s_cachedPoint instead of Point()
-            if(MathAbs(currentLinePrice - g_lastCustomPriceLinePos) > s_cachedPoint * 0.1) {
-                g_customPriceLineDragging = true;
-                g_lastCustomPriceLinePos = currentLinePrice;
-            } else if(g_customPriceLineDragging) {
-                // Drag just ended (position stable) - auto-confirm
-                g_customPriceLineDragging = false;
-                g_waitingForCustomPriceClick = false;
-                
-                // Update custom price
-                g_customTHStartPrice = currentLinePrice;
-                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-                
-                // Save to GlobalVariable with temp (persistent)
-                // OPTIMIZATION: Use s_cachedSymbol instead of Symbol()
-                string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
-                GlobalVariableSet(gvarName, currentLinePrice);
-                if(!GlobalVariableTemp(gvarName)) {
-                    Print("⚠️ Failed to set temp flag for: ", gvarName);
-                }
-                
-                // Update tooltip to show it's confirmed
-                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                              "📍 Custom Price: " + DoubleToString(currentLinePrice, Digits) + " | Click to adjust");
-                
-                Print("✅ Custom price confirmed at: ", DoubleToString(currentLinePrice, Digits));
-                g_redrawTHLevelsNeeded = true;
+    if(lineExists && currentLinePrice > 0) {
+        // Detect if dragging
+        if(MathAbs(currentLinePrice - g_lastCustomPriceLinePos) > s_cachedPoint * 0.1) {
+            g_customPriceLineDragging = true;
+            g_lastCustomPriceLinePos = currentLinePrice;
+        } else if(g_customPriceLineDragging) {
+            // Drag just ended (position stable) - auto-confirm
+            g_customPriceLineDragging = false;
+            g_waitingForCustomPriceClick = false;
+            g_customPriceKeyboardOverride = true; // User dragged line - override input parameter
+            
+            // Save override flag to GlobalVariable for persistence
+            GlobalVariableSet(overrideFlagName, 1.0);
+            if(!GlobalVariableTemp(overrideFlagName)) {
+                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
             }
             
-            // If price changed during drag, update immediately
-            // OPTIMIZATION: Use s_cachedPoint instead of Point()
-            if(g_customPriceLineDragging && MathAbs(currentLinePrice - g_customTHStartPrice) > s_cachedPoint * 0.1) {
-                g_customTHStartPrice = currentLinePrice;
-                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-                
-                // Save to GlobalVariable with temp (persistent)
-                // OPTIMIZATION: Use s_cachedSymbol instead of Symbol()
-                string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
-                GlobalVariableSet(gvarName, currentLinePrice);
-                if(!GlobalVariableTemp(gvarName)) {
-                    Print("⚠️ Failed to set temp flag for: ", gvarName);
-                }
-                
-                g_redrawTHLevelsNeeded = true;
+            // Update custom price
+            g_customTHStartPrice = currentLinePrice;
+            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+            
+            // Save to GlobalVariable with temp (persistent)
+            GlobalVariableSet(gvarName, currentLinePrice);
+            if(!GlobalVariableTemp(gvarName)) {
+                Print("⚠️ Failed to set temp flag for: ", gvarName);
             }
+            
+            // Update tooltip to show it's confirmed
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                          "📍 Custom Price: " + DoubleToString(currentLinePrice, s_cachedDigits) + " | Click to adjust");
+            
+            Print("✅ Custom price confirmed at: ", DoubleToString(currentLinePrice, s_cachedDigits));
+            g_redrawTHLevelsNeeded = true;
         }
-    } else {
+        
+        // If price changed during drag, update immediately
+        if(g_customPriceLineDragging && MathAbs(currentLinePrice - g_customTHStartPrice) > s_cachedPoint * 0.1) {
+            g_customTHStartPrice = currentLinePrice;
+            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+            g_customPriceKeyboardOverride = true; // User is dragging - override input parameter
+            
+            // Save override flag to GlobalVariable for persistence
+            GlobalVariableSet(overrideFlagName, 1.0);
+            if(!GlobalVariableTemp(overrideFlagName)) {
+                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
+            }
+            
+            // Save to GlobalVariable with temp (persistent)
+            GlobalVariableSet(gvarName, currentLinePrice);
+            if(!GlobalVariableTemp(gvarName)) {
+                Print("⚠️ Failed to set temp flag for: ", gvarName);
+            }
+            
+            // Update tooltip to show current price during drag
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                          "📍 Custom Price: " + DoubleToString(currentLinePrice, s_cachedDigits) + " | Dragging...");
+            
+            g_redrawTHLevelsNeeded = true;
+        }
+    } else if(!lineExists) {
         // Line doesn't exist - reset drag state
         g_customPriceLineDragging = false;
         g_lastCustomPriceLinePos = 0.0;
     }
     
-    // Check if custom price is saved in GlobalVariable
-    string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
-    
-    // ═══════════════════════════════════════════════════════════════════
-    // FIX: Input parameter takes priority over saved GlobalVariable
-    // This allows users to set Custom Price via settings panel
-    // ═══════════════════════════════════════════════════════════════════
-    if(inpCustomTHStartPrice > 0.0) {
-        // User explicitly set a custom price in settings - use it (highest priority)
-        // Only update if different from current value to avoid unnecessary redraws
-        // OPTIMIZATION: Use s_cachedPoint instead of Point()
-        if(MathAbs(g_customTHStartPrice - inpCustomTHStartPrice) > s_cachedPoint * 0.1) {
-            g_customTHStartPrice = inpCustomTHStartPrice;
-            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-            
-            // Save to GlobalVariable for persistence
-            GlobalVariableSet(gvarName, g_customTHStartPrice);
-            if(!GlobalVariableTemp(gvarName)) {
-                Print("⚠️ Failed to set temp flag for: ", gvarName);
+    // OPTIMIZATION: Only check GlobalVariable if not currently dragging
+    // During drag, we already have the latest price from the line
+    if(!g_customPriceLineDragging) {
+        // ═══════════════════════════════════════════════════════════════════
+        // Custom Price Priority Logic (RedrawAllObjects):
+        // 1. If keyboard override is active (user pressed C) → use GlobalVariable
+        // 2. If input parameter is set and no keyboard override → use input parameter
+        // 3. If only GlobalVariable exists → use it
+        // ═══════════════════════════════════════════════════════════════════
+        
+        bool hasGlobalVar = GlobalVariableCheck(gvarName);
+        double savedPrice = hasGlobalVar ? GlobalVariableGet(gvarName) : 0.0;
+        
+        if(g_customPriceKeyboardOverride && savedPrice > 0.0) {
+            // User pressed C key - use keyboard-set price (ignore input parameter)
+            if(MathAbs(g_customTHStartPrice - savedPrice) > s_cachedPoint * 0.1) {
+                g_customTHStartPrice = savedPrice;
+                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
             }
             
-            // Update or create the custom price horizontal line
-            if(ObjectFind(0, g_customPriceHorizontalLineName) < 0) {
+            // Restore custom price horizontal line if it doesn't exist
+            if(!lineExists) {
                 if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+                    ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                                  "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
                     g_customPriceLineCreated = true;
                 }
-            } else {
-                ObjectSetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, g_customTHStartPrice);
+            }
+        } else if(inpCustomTHStartPrice > 0.0) {
+            // User set custom price in settings - use it (no keyboard override)
+            // OPTIMIZATION: Only update if different from current value
+            if(MathAbs(g_customTHStartPrice - inpCustomTHStartPrice) > s_cachedPoint * 0.1) {
+                g_customTHStartPrice = inpCustomTHStartPrice;
+                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+                
+                // Save to GlobalVariable for persistence
+                GlobalVariableSet(gvarName, g_customTHStartPrice);
+                if(!GlobalVariableTemp(gvarName)) {
+                    Print("⚠️ Failed to set temp flag for: ", gvarName);
+                }
+                
+                // Update or create the custom price horizontal line
+                if(!lineExists) {
+                    if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
+                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+                        ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                                      "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
+                        g_customPriceLineCreated = true;
+                    }
+                } else {
+                    ObjectSetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, g_customTHStartPrice);
+                    ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                                  "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
+                }
+                
+                g_redrawTHLevelsNeeded = true;
+            }
+        } else if(hasGlobalVar && savedPrice > 0.0) {
+            // Input parameter is 0, restore from GlobalVariable (keyboard-set price)
+            if(MathAbs(g_customTHStartPrice - savedPrice) > s_cachedPoint * 0.1) {
+                g_customTHStartPrice = savedPrice;
+                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
             }
             
-            if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                              "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, Digits) + " | Drag to adjust (live update)");
+            // Restore custom price horizontal line if it doesn't exist
+            if(!lineExists) {
+                if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+                    ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                                  "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
+                    g_customPriceLineCreated = true;
+                    Print("🔄 Custom price line restored at: ", DoubleToString(g_customTHStartPrice, s_cachedDigits));
+                }
             }
-            
-            g_redrawTHLevelsNeeded = true;
+        } else {
+            // No custom price set - use the input parameter setting
+            g_thStartPointType = inpTHStartPointType;
+            g_customTHStartPrice = 0.0;
         }
-    } else if(GlobalVariableCheck(gvarName)) {
-        // No input price set, but saved price exists - restore it
-        g_customTHStartPrice = GlobalVariableGet(gvarName);
-        g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-        
-        // Restore custom price horizontal line if it doesn't exist (e.g., after timeframe change)
-        if(ObjectFind(0, g_customPriceHorizontalLineName) < 0 && g_customTHStartPrice > 0) {
-            // Recreate the custom price horizontal line
-            if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true); // ALWAYS draggable
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
-                ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                              "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, Digits) + " | Drag to adjust (live update)");
-                g_customPriceLineCreated = true;
-                Print("🔄 Custom price line restored after timeframe change at: ", DoubleToString(g_customTHStartPrice, Digits));
-            }
-        } else if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
-            // Line exists - ensure it's always draggable and has correct styling
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-        }
-    } else {
-        // No custom price set - use the input parameter setting
-        g_thStartPointType = inpTHStartPointType;
-        g_customTHStartPrice = 0.0;
     }
     
     if (inpShowTHLevels && g_redrawTHLevelsNeeded)
@@ -954,14 +1027,35 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         if(lparam == customKeyCode)
         {
             g_waitingForCustomPriceClick = true;
+            g_customPriceKeyboardOverride = true; // User pressed C - override input parameter
+            
+            // Save override flag to GlobalVariable for persistence across timeframe changes
+            string overrideFlagName = "Biotak_CustomPriceOverride_" + Symbol();
+            GlobalVariableSet(overrideFlagName, 1.0);
+            if(!GlobalVariableTemp(overrideFlagName)) {
+                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
+            }
+            
             Print("Press anywhere on the chart to set custom TH start price");
             
             // Delete existing horizontal line if any (force delete even if not in selection mode)
             ObjectDelete(0, g_customPriceHorizontalLineName);
             g_customPriceLineCreated = false;
             
-            // Create a horizontal line at current price
+            // Create a horizontal line at current price (original behavior - always reset to current price)
             double currentPrice = iClose(Symbol(), Period(), 0); // Get current price
+            
+            // IMPORTANT: Update global variables immediately so TH levels update
+            g_customTHStartPrice = currentPrice;
+            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+            
+            // Save to GlobalVariable for persistence
+            string gvarName = "Biotak_CustomPrice_" + Symbol();
+            GlobalVariableSet(gvarName, currentPrice);
+            if(!GlobalVariableTemp(gvarName)) {
+                Print("⚠️ Failed to set temp flag for: ", gvarName);
+            }
+            
             if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, currentPrice)) {
                 Print("Failed to create custom price horizontal line. Error: ", GetLastError());
                 return;
@@ -972,9 +1066,14 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, true);
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100); // Bring to front
-            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price Line - Drag to adjust, Double-click to confirm");
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                          "📍 Custom Price: " + DoubleToString(currentPrice, Digits) + " | Drag to adjust, Double-click to confirm");
             g_customPriceLineCreated = true;
-            Print("📍 Drag the orange dotted line to adjust price. Double-click to confirm.");
+            
+            // Force redraw TH levels with new custom price
+            g_redrawTHLevelsNeeded = true;
+            
+            Print("📍 Custom price set to: ", DoubleToString(currentPrice, Digits), " - Drag to adjust.");
             
             ChartRedraw();
         }
@@ -984,12 +1083,21 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         {
             string symbolName = Symbol();
             string gvarName = "Biotak_CustomPrice_" + symbolName;
+            string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
             bool customPriceActive = GlobalVariableCheck(gvarName);
             
-            if(g_waitingForCustomPriceClick || customPriceActive)
+            if(g_waitingForCustomPriceClick || customPriceActive || g_customPriceKeyboardOverride)
             {
                 CleanupCustomPriceObjects(true, true); // Reset global variables too and force delete the line
                 g_thStartPointType = inpTHStartPointType; // Return to input parameter setting
+                g_customPriceKeyboardOverride = false; // Reset keyboard override flag
+                
+                // Clear override flag from GlobalVariable
+                GlobalVariableSet(overrideFlagName, 0.0);
+                if(!GlobalVariableTemp(overrideFlagName)) {
+                    Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
+                }
+                
                 g_redrawTHLevelsNeeded = true;
                 RedrawAllObjects(true); // Force redraw with input parameter setting
                 Print("Custom price mode cancelled - returned to Input Parameter setting");
@@ -1073,6 +1181,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             
             // Restore custom price line if it existed
             if(hadCustomPrice && savedCustomPrice > 0) {
+                // FIX: Also restore global variables to ensure consistency
+                g_customTHStartPrice = savedCustomPrice;
+                g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+                
                 if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, savedCustomPrice)) {
                     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
                     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
@@ -1134,6 +1246,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             if (isDoubleClick || !g_customPriceLineCreated) // Confirm on double-click or second single click
             {
                 g_waitingForCustomPriceClick = false;
+                g_customPriceKeyboardOverride = true; // User confirmed via click - override input parameter
                 
                 // Get the current price from the horizontal line
                 double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
@@ -1147,9 +1260,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // IMPORTANT: Save to GlobalVariable with temp (persistent)
                 string symbolName = Symbol();
                 string gvarName = "Biotak_CustomPrice_" + symbolName;
+                string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
                 GlobalVariableSet(gvarName, selectedPrice);
                 if(!GlobalVariableTemp(gvarName)) {
                     Print("⚠️ Failed to set temp flag for: ", gvarName);
+                }
+                // Save override flag
+                GlobalVariableSet(overrideFlagName, 1.0);
+                if(!GlobalVariableTemp(overrideFlagName)) {
+                    Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
                 }
                 
                 // Keep the horizontal line for future adjustments
@@ -1182,6 +1301,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         if (isDoubleClick)
         {
             g_waitingForCustomPriceClick = false;
+            g_customPriceKeyboardOverride = true; // User confirmed via double-click - override input parameter
             
             // Get the current price from the horizontal line
             double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
@@ -1195,9 +1315,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // IMPORTANT: Save to GlobalVariable with temp (persistent)
             string symbolName = Symbol();
             string gvarName = "Biotak_CustomPrice_" + symbolName;
+            string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
             GlobalVariableSet(gvarName, selectedPrice);
             if(!GlobalVariableTemp(gvarName)) {
                 Print("⚠️ Failed to set temp flag for: ", gvarName);
+            }
+            // Save override flag
+            GlobalVariableSet(overrideFlagName, 1.0);
+            if(!GlobalVariableTemp(overrideFlagName)) {
+                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
             }
             
             // Keep the horizontal line for future adjustments
@@ -1225,13 +1351,20 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         // Update custom price for live preview
         g_customTHStartPrice = draggedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+        g_customPriceKeyboardOverride = true; // User dragged line - override input parameter
         
         // Save to GlobalVariable with temp IMMEDIATELY for live preview
         string symbolName = Symbol();
         string gvarName = "Biotak_CustomPrice_" + symbolName;
+        string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
         GlobalVariableSet(gvarName, draggedPrice);
         if(!GlobalVariableTemp(gvarName)) {
             Print("⚠️ Failed to set temp flag for: ", gvarName);
+        }
+        // Save override flag
+        GlobalVariableSet(overrideFlagName, 1.0);
+        if(!GlobalVariableTemp(overrideFlagName)) {
+            Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
         }
         
         // If we're still in the initial custom price selection mode

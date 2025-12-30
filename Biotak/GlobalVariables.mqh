@@ -35,6 +35,7 @@ static ENUM_TH_START_POINT_TYPE g_thStartPointType = TH_START_POINT_MIDPOINT; //
 static uint g_lastClickTickCount = 0; // For detecting double clicks using GetTickCount()
 static bool g_customPriceLineDragging = false; // Track if custom price line is being dragged
 static double g_lastCustomPriceLinePos = 0.0; // Last known position of custom price line
+static bool g_customPriceKeyboardOverride = false; // Flag: user pressed C key to override input parameter
 
 // Trigger Levels toggle state (controlled by hotkey T)
 static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowTriggerTHLevels initially)
@@ -85,10 +86,12 @@ void CleanupAllGlobalVariables() {
     string gvar3 = "Biotak_LockTF_" + chartIdStr;
     string gvar4 = "Biotak_LockTFPeriod_" + chartIdStr;
     string gvar5 = "Biotak_TriggerLevels_" + chartIdStr;
+    string gvar6 = "Biotak_CustomPriceOverride_" + symbolName;
     
     if(GlobalVariableCheck(gvar1)) GlobalVariableDel(gvar1);
     if(GlobalVariableCheck(gvar2)) GlobalVariableDel(gvar2);
     if(GlobalVariableCheck(gvar3)) GlobalVariableDel(gvar3);
     if(GlobalVariableCheck(gvar4)) GlobalVariableDel(gvar4);
     if(GlobalVariableCheck(gvar5)) GlobalVariableDel(gvar5);
+    if(GlobalVariableCheck(gvar6)) GlobalVariableDel(gvar6);
 }
