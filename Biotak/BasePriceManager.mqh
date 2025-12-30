@@ -10,7 +10,8 @@
 
 // Constants
 #define BLOCK_MINUTES 30                                 // 30-minute blocks
-#define M1_THRESHOLD_PERCENT 0.33                        // 0.33% threshold for M1 power change
+// NOTE: M1_THRESHOLD_PERCENT is now configurable via inpBasePriceThresholdPercent input
+// Default value: 0.066% (matches Java implementation)
 #define SANITY_CHECK_THRESHOLD_PERCENT 10.0              // 10% threshold for restored price validation
 
 // Debug logging helper function
@@ -1056,7 +1057,9 @@ bool UpdateBasePrice()
     }
     
     // Apply M1 power gating logic
-    if(deltaAbsPct >= M1_THRESHOLD_PERCENT)
+    // Use configurable threshold (default: 0.066% to match Java)
+    double thresholdPercent = inpBasePriceThresholdEnabled ? inpBasePriceThresholdPercent : 0.0;
+    if(deltaAbsPct >= thresholdPercent)
     {
         // ACCEPT: Update base price
         double oldBasePrice = g_basePriceCached;
@@ -1288,7 +1291,9 @@ void RebuildHistoryFromStartOfDay()
         double refPrice;
         double oldM1 = rebuildReferenceM1;
         
-        if(isValid && deltaAbsPct >= M1_THRESHOLD_PERCENT)
+        // Use configurable threshold (default: 0.066% to match Java)
+        double thresholdPercent = inpBasePriceThresholdEnabled ? inpBasePriceThresholdPercent : 0.0;
+        if(isValid && deltaAbsPct >= thresholdPercent)
         {
             // ACCEPT: Update base price
             status = StringFormat("OK D=%.3f%%", deltaAbsPct);

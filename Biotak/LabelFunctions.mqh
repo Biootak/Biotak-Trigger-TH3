@@ -141,7 +141,10 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         CreateTHLineObject(lineNameMid,midpointPrice,inpTriggerTHLevelColor,inpTriggerTHLevelStyle,inpTriggerTHLevelWidth,tooltipMid, inpTHLineObjectType, false);
         if(inpShowPipDistanceLabels) CreatePipDistanceLabel(prefix+"Mid_PipsLabel", midpointPrice, pipsToMid, inpTriggerTHLevelColor);
     }
-    if (IsTriggerLevelsEnabled() || inpShowStructureTHLines) {
+    // OPTIMIZATION: Cache IsTriggerLevelsEnabled() result BEFORE the loops
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    
+    if (triggerEnabled || inpShowStructureTHLines) {
         // Get adaptive level counts based on start point type
         int maxLevelsAbove = 0;
         int maxLevelsBelow = 0;
@@ -154,6 +157,13 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         
         // Use cached point value for better performance
         double pointValue = s_cachedPointValue;
+        
+        // OPTIMIZATION: Cache GetFractalTimeframeForCurrent() and related values BEFORE the loops
+        string cachedCurrentTF = GetFractalTimeframeForCurrent();
+        double cachedPatternTH = GetLowerTimeframeTH(cachedCurrentTF, 1);
+        double cachedTriggerTH = GetLowerTimeframeTH(cachedCurrentTF, 2);
+        double cachedLongStep = timeframePercentage * 2.0;
+        double cachedShortStep = timeframePercentage * 1.5;
         double priceLevelAbove = midpointPrice + (thStepSizePoints * pointValue);
         // NO NormalizeDouble - keep full precision to match MotiveWave
         int stepCountAbove = 1;
@@ -204,18 +214,14 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureTHLineStyle;
                 lineWidth = inpStructureTHLineWidth;
                 percentageTooltip = structurePercentages[0];
-            } else if (IsTriggerLevelsEnabled()) {
-                string currentTF = GetFractalTimeframeForCurrent();
-                double patternTH = GetLowerTimeframeTH(currentTF, 1);
-                double triggerTH = GetLowerTimeframeTH(currentTF, 2);
+            } else if (triggerEnabled) {
+                // OPTIMIZATION: Use cached values instead of calling functions inside loop
                 // Use simple multipliers: SS = 1.5 * Structure, LS = 2.0 * Structure
-                double longStep = timeframePercentage * 2.0;
-                double shortStep = timeframePercentage * 1.5;
                 lineNameAbove = prefix + "TriggerTH_Up_" + IntegerToString(stepCountAbove);
                 tooltipAbove = StringFormat("Trigger TH Level +%d (%s), Long: %.1f, Short: %.1f pips",
                     stepCountAbove, DoubleToString(priceLevelAbove, Digits),
-                    longStep * thStepSizePoints / 10.0,
-                    shortStep * thStepSizePoints / 10.0);
+                    cachedLongStep * thStepSizePoints / 10.0,
+                    cachedShortStep * thStepSizePoints / 10.0);
                 lineColor = inpTriggerTHLevelColor;
                 lineStyle = inpTriggerTHLevelStyle;
                 lineWidth = inpTriggerTHLevelWidth;
@@ -286,16 +292,14 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureTHLineStyle;
                 lineWidth = inpStructureTHLineWidth;
                 percentageTooltip = structurePercentages[0];
-            } else if (IsTriggerLevelsEnabled()) {
-                string currentTF = GetFractalTimeframeForCurrent();
-                double patternTH = GetLowerTimeframeTH(currentTF, 1);
-                double triggerTH = GetLowerTimeframeTH(currentTF, 2);
+            } else if (triggerEnabled) {
+                // OPTIMIZATION: Use cached values instead of calling functions inside loop
                 lineNameBelow = prefix + "TriggerTH_Down_" + IntegerToString(stepCountBelow);
                 // Use simple multipliers: SS = 1.5 * Structure, LS = 2.0 * Structure
                 tooltipBelow = StringFormat("Trigger TH Level -%d (%s), Long: %.1f, Short: %.1f pips",
                     stepCountBelow, DoubleToString(priceLevelBelow, Digits),
-                    timeframePercentage * 2.0 * thStepSizePoints / 10.0,
-                    timeframePercentage * 1.5 * thStepSizePoints / 10.0);
+                    cachedLongStep * thStepSizePoints / 10.0,
+                    cachedShortStep * thStepSizePoints / 10.0);
                 lineColor = inpTriggerTHLevelColor;
                 lineStyle = inpTriggerTHLevelStyle;
                 lineWidth = inpTriggerTHLevelWidth;
@@ -306,7 +310,8 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 stepCountBelow++;
                 continue;
             }
-            double pipsToLevelBelow = NormalizeDouble(MathAbs(priceLevelBelow - g_currentPrice) / Point() / 10.0, 1);
+            // OPTIMIZATION: Use cached pointValue instead of Point() inside loop
+            double pipsToLevelBelow = NormalizeDouble(MathAbs(priceLevelBelow - g_currentPrice) / pointValue / 10.0, 1);
             tooltipBelow = StringFormat("%s, Distance: +/- %.1f pips", tooltipBelow, pipsToLevelBelow);
             CreateTHLineObject(lineNameBelow, priceLevelBelow, lineColor, lineStyle, lineWidth, tooltipBelow, inpTHLineObjectType, false);
             if(inpShowPipDistanceLabels) CreatePipDistanceLabel(lineNameBelow+"_PipsLabel", priceLevelBelow, pipsToLevelBelow, lineColor);
@@ -430,7 +435,8 @@ bool CreateTHLabel(const string objectPrefix, const string timeframeName, const 
 
 void DisplayFractalTHs(const string objectPrefix, const double dailyPriceForTH, const datetime currentTime) {
     double point = GetSymbolPoint();
-    int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+    // OPTIMIZATION: Use global Digits instead of MarketInfo call
+    int digits = Digits;
     if(point == 0 || digits == 0) return;
     int startXPos = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 5 : inpInitialX;
     int startYPos = inpInitialY;
@@ -477,7 +483,8 @@ void DisplayFractalTHs(const string objectPrefix, const double dailyPriceForTH, 
 
 void DisplayStandardTHs(const string objectPrefix, const double dailyPriceForTH, const datetime currentTime) {
     double point = GetSymbolPoint();
-    int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+    // OPTIMIZATION: Use global Digits instead of MarketInfo call
+    int digits = Digits;
     if(point == 0 || digits == 0) return;
     int startXPos = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 5 : inpInitialX;
     int startYPos = inpInitialY;

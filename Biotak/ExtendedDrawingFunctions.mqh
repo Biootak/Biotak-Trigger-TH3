@@ -7,13 +7,14 @@
 
 //+------------------------------------------------------------------+
 //| Helper function to check if Trigger Levels should be shown      |
-//| Combines input parameter AND runtime toggle (hotkey T)          |
+//| Runtime toggle (hotkey T) can override input parameter          |
 //+------------------------------------------------------------------+
 bool IsTriggerLevelsEnabled() {
-    // Both conditions must be true:
-    // 1. Input parameter is enabled (inpShowTriggerTHLevels)
-    // 2. Runtime toggle is enabled (g_triggerLevelsEnabled, controlled by hotkey T)
-    return inpShowTriggerTHLevels && g_triggerLevelsEnabled;
+    // FIX: Runtime toggle (g_triggerLevelsEnabled) works independently
+    // - If input parameter is ON: use runtime toggle state
+    // - If input parameter is OFF: runtime toggle can still enable it
+    // This allows hotkey T to work even when input parameter is disabled
+    return g_triggerLevelsEnabled;
 }
 
 //+------------------------------------------------------------------+
@@ -40,6 +41,18 @@ int CalculateStructureInterval(const int baseMultiplier, const int level) {
 //+------------------------------------------------------------------+
 //| Helper function to determine if a step should be drawn          |
 //| Matches Java's shouldDrawStep (line 231)                        |
+//| OPTIMIZED: Takes triggerEnabled as parameter to avoid repeated calls |
+//+------------------------------------------------------------------+
+bool ShouldDrawStepOptimized(const int step, const bool triggerEnabled, const int baseMultiplier) {
+    // Java logic (line 231-233): if trigger enabled, draw all; else draw only multiples of base
+    if(triggerEnabled) return true;
+    
+    return (step % baseMultiplier == 0);
+}
+
+//+------------------------------------------------------------------+
+//| Legacy wrapper for backward compatibility                       |
+//| Use ShouldDrawStepOptimized in loops for better performance     |
 //+------------------------------------------------------------------+
 bool ShouldDrawStep(const int step) {
     // Java logic (line 231-233): if trigger enabled, draw all; else draw only multiples of base
@@ -91,8 +104,9 @@ void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
 //| Matches Java's getPathForLevel (line 130)                       |
 //| Returns true if level should be drawn with output parameters    |
 //| Uses configurable base multiplier to calculate Structure levels |
+//| OPTIMIZED VERSION: Takes triggerEnabled as parameter            |
 //+------------------------------------------------------------------+
-bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth) {
+bool GetPathForLevelOptimized(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth, const bool triggerEnabled) {
     // First check structure levels (matching Java getPathForLevel line 131-136)
     if(inpShowStructureTHLines) {
         // Get base multiplier from settings (default: 3)
@@ -148,7 +162,7 @@ bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outS
     }
     
     // If Trigger lines are enabled, all steps use trigger path (matching Java line 139-140)
-    if(IsTriggerLevelsEnabled()) {
+    if(triggerEnabled) {
         outColor = inpTriggerTHLevelColor;
         outStyle = inpTriggerTHLevelStyle;
         outWidth = inpTriggerTHLevelWidth;
@@ -157,6 +171,14 @@ bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outS
     
     // Don't draw anything if neither structure nor trigger lines are enabled (matching Java line 143)
     return false;
+}
+
+//+------------------------------------------------------------------+
+//| Legacy wrapper for backward compatibility                       |
+//| Use GetPathForLevelOptimized in loops for better performance    |
+//+------------------------------------------------------------------+
+bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth) {
+    return GetPathForLevelOptimized(stepCount, outColor, outStyle, outWidth, IsTriggerLevelsEnabled());
 }
 
 //+------------------------------------------------------------------+
@@ -180,6 +202,13 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
     int effectiveMaxBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
+    
+    // OPTIMIZATION: Cache frequently called values BEFORE the loop
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    bool structureEnabled = inpShowStructureTHLines;
+    int baseMultiplier = inpStructureBaseMultiplier;
+    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Validate once
+    bool checkCustomPrice = (g_thStartPointType != TH_START_POINT_CUSTOM_PRICE);
     
     // Draw level at midpoint (step 0)
     color midpointColor;
@@ -219,38 +248,31 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         
         double priceLevel = midpointPrice + cumulative;
         
-        // LOG FIRST LEVEL for debugging
-        if(logicalStep == 1) {
+        // LOG FIRST LEVEL for debugging (GUARDED)
+        if(inpDebugMode && logicalStep == 1) {
             Print("========== MT4 FIRST LEVEL DEBUG ==========");
             Print("Anchor (midpoint): ", DoubleToString(midpointPrice, 10));
             Print("Step distance (LS): ", DoubleToString(dist, 10));
             Print("First level price: ", DoubleToString(priceLevel, 10));
             Print("Formula: ", DoubleToString(midpointPrice, 10), " + ", DoubleToString(dist, 10), " = ", DoubleToString(priceLevel, 10));
             Print("===========================================");
-            
-            // SIMPLE LOG for easy comparison with MotiveWave
             Print("🔵 MT4 FIRST LEVEL: ", DoubleToString(priceLevel, 10), " (LS=", DoubleToString(dist, 10), ")");
         }
         
         // Check if we exceeded the highest high (only in non-Custom Price modes)
         // In Custom Price Mode, we draw exactly the requested number of levels
-        if(g_thStartPointType != TH_START_POINT_CUSTOM_PRICE) {
+        if(checkCustomPrice) {
             if(priceLevel > g_highestHigh) break;
         }
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 184)
-        // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
-        // and draw every 4th level by default
-        bool shouldSkip = false;
-        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
-            if(!ShouldDrawStep(logicalStep)) {
+        // OPTIMIZATION: Use ShouldDrawStepOptimized with cached values
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
                 continue;
             }
         } else {
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
-            // FIX: Use configurable base multiplier instead of hardcoded 4
-            int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 continue;
             }
@@ -262,7 +284,8 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         int levelWidth;
         bool isSS = ((logicalStep % 2 == 0) == lsFirst); // Determine if SS or LS
         
-        if(!GetPathForLevel(logicalStep, levelColor, levelStyle, levelWidth)) {
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
+        if(!GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             // Fall back to SS/LS specific paths when structure/trigger disabled (Java line 189-191)
             levelColor = isSS ? inpSSLevelColor : inpLSLevelColor;
             levelStyle = isSS ? inpSSLevelStyle : inpLSLevelStyle;
@@ -303,22 +326,18 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         
         // Check if we went below the lowest low (only in non-Custom Price modes)
         // In Custom Price Mode, we draw exactly the requested number of levels
-        if(g_thStartPointType != TH_START_POINT_CUSTOM_PRICE) {
+        if(checkCustomPrice) {
             if(priceLevel < g_lowestLow) break;
         }
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 210)
-        // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
-        // and draw every 4th level by default
-        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
-            if(!ShouldDrawStep(logicalStep)) {
+        // OPTIMIZATION: Use ShouldDrawStepOptimized with cached values
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
                 continue;
             }
         } else {
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
-            // FIX: Use configurable base multiplier instead of hardcoded 4
-            int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 continue;
             }
@@ -330,7 +349,8 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         int levelWidth;
         bool isSS = ((logicalStep % 2 == 0) == lsFirst); // Determine if SS or LS
         
-        if(!GetPathForLevel(logicalStep, levelColor, levelStyle, levelWidth)) {
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
+        if(!GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             // Fall back to SS/LS specific paths when structure/trigger disabled (Java line 215-216)
             levelColor = isSS ? inpSSLevelColor : inpLSLevelColor;
             levelStyle = isSS ? inpSSLevelStyle : inpLSLevelStyle;
@@ -375,6 +395,13 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
     int effectiveMaxBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
     
+    // OPTIMIZATION: Cache frequently called values BEFORE the loop
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    bool structureEnabled = inpShowStructureTHLines;
+    int baseMultiplier = inpStructureBaseMultiplier;
+    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Validate once
+    bool isCustomPriceMode = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
+    
     // Draw level at midpoint (step 0)
     color midpointColor;
     ENUM_LINE_STYLE midpointStyle;
@@ -408,24 +435,19 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical high boundary
-    while(drawnAbove < effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceAbove <= g_highestHigh)) {
+    while(drawnAbove < effectiveMaxAbove && (isCustomPriceMode || priceAbove <= g_highestHigh)) {
         bool isM = (logicalStep % 3 == 0); // Every 3rd level is M
-        string label = isM ? "M" : "C";
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 270)
-        // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
-        // and draw every 4th level by default
-        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
-            if(!ShouldDrawStep(logicalStep)) {
+        // OPTIMIZATION: Use ShouldDrawStepOptimized with cached values
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
                 logicalStep++;
                 priceAbove += controlDistance;
                 continue;
             }
         } else {
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
-            // FIX: Use configurable base multiplier instead of hardcoded 4
-            int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 logicalStep++;
                 priceAbove += controlDistance;
@@ -438,9 +460,10 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        if(GetPathForLevel(logicalStep, levelColor, levelStyle, levelWidth)) {
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             // Got path from structure levels
-        } else if(IsTriggerLevelsEnabled()) {
+        } else if(triggerEnabled) {
             // Use Trigger if enabled (matching Java line 276-278)
             levelColor = inpTriggerTHLevelColor;
             levelStyle = inpTriggerTHLevelStyle;
@@ -486,24 +509,19 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical low boundary
-    while(drawnBelow < effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceBelow >= g_lowestLow)) {
+    while(drawnBelow < effectiveMaxBelow && (isCustomPriceMode || priceBelow >= g_lowestLow)) {
         bool isM2 = (logicalStep % 3 == 0); // Every 3rd level is M
-        string label2 = isM2 ? "M" : "C";
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 297)
-        // IMPORTANT: If Structure/Trigger are both disabled, skip ShouldDrawStep check
-        // and draw every 4th level by default
-        if(inpShowStructureTHLines || IsTriggerLevelsEnabled()) {
-            if(!ShouldDrawStep(logicalStep)) {
+        // OPTIMIZATION: Use ShouldDrawStepOptimized with cached values
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
                 logicalStep++;
                 priceBelow -= controlDistance;
                 continue;
             }
         } else {
             // Neither structure nor trigger enabled - draw every baseMultiplier-th step
-            // FIX: Use configurable base multiplier instead of hardcoded 4
-            int baseMultiplier = inpStructureBaseMultiplier;
-            if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
             if(logicalStep % baseMultiplier != 0) {
                 logicalStep++;
                 priceBelow -= controlDistance;
@@ -516,9 +534,10 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        if(GetPathForLevel(logicalStep, levelColor, levelStyle, levelWidth)) {
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             // Got path from structure levels
-        } else if(IsTriggerLevelsEnabled()) {
+        } else if(triggerEnabled) {
             // Use Trigger if enabled (matching Java line 304-306)
             levelColor = inpTriggerTHLevelColor;
             levelStyle = inpTriggerTHLevelStyle;
@@ -577,11 +596,15 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
     int effectiveMaxBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
     
+    // OPTIMIZATION: Cache IsTriggerLevelsEnabled() result BEFORE the loops
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    
     // Draw level at midpoint (step 0)
     color midpointColor;
     ENUM_LINE_STYLE midpointStyle;
     int midpointWidth;
-    if(GetPathForLevel(0, midpointColor, midpointStyle, midpointWidth)) {
+    // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
+    if(GetPathForLevelOptimized(0, midpointColor, midpointStyle, midpointWidth, triggerEnabled)) {
         // Use structure/trigger path if available
     } else {
         // Use default structure L1 style
@@ -612,11 +635,12 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // In other modes, respect historical high boundary
     while(levelCountAbove < effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceAbove <= g_highestHigh)) {
         // Get path for this level (matching Java line 97)
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
         color levelColor;
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        if(GetPathForLevel(stepCountAbove, levelColor, levelStyle, levelWidth)) {
+        if(GetPathForLevelOptimized(stepCountAbove, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             string levelName = objectPrefix + modeName + "_Above_" + IntegerToString(stepCountAbove);
             
             if(ObjectFind(0, levelName) < 0) {
@@ -649,11 +673,12 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // In other modes, respect historical low boundary
     while(levelCountBelow < effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceBelow >= g_lowestLow)) {
         // Get path for this level (matching Java line 112)
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
         color levelColor;
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        if(GetPathForLevel(stepCountBelow, levelColor, levelStyle, levelWidth)) {
+        if(GetPathForLevelOptimized(stepCountBelow, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             string levelName = objectPrefix + modeName + "_Below_" + IntegerToString(stepCountBelow);
             
             if(ObjectFind(0, levelName) < 0) {
@@ -678,9 +703,8 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     }
 }
 
-
 //+------------------------------------------------------------------+
-//| Draw M levels with equal spacing                                |
+//| Draw M-Equal levels with equal spacing                          |
 //+------------------------------------------------------------------+
 void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, const double mDistance,
                       const int maxLevelsAbove = 0, const int maxLevelsBelow = 0)
@@ -695,6 +719,9 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
     int effectiveMaxBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
+    
+    // OPTIMIZATION: Cache IsTriggerLevelsEnabled() result BEFORE the loops
+    bool triggerEnabled = IsTriggerLevelsEnabled();
     
     // Draw level at midpoint (step 0)
     color midpointColor;
@@ -741,9 +768,11 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        if(!GetPathForLevel(step, levelColor, levelStyle, levelWidth)) {
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
+        if(!GetPathForLevelOptimized(step, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             // Fall back: if Trigger is on, use Trigger; else use Structure L1 (matching Java)
-            if(IsTriggerLevelsEnabled()) {
+            // OPTIMIZATION: Use cached triggerEnabled instead of IsTriggerLevelsEnabled()
+            if(triggerEnabled) {
                 levelColor = inpTriggerTHLevelColor;
                 levelStyle = inpTriggerTHLevelStyle;
                 levelWidth = inpTriggerTHLevelWidth;
@@ -787,9 +816,11 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        if(!GetPathForLevel(step, levelColor, levelStyle, levelWidth)) {
+        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
+        if(!GetPathForLevelOptimized(step, levelColor, levelStyle, levelWidth, triggerEnabled)) {
             // Fall back: if Trigger is on, use Trigger; else use Structure L1 (matching Java)
-            if(IsTriggerLevelsEnabled()) {
+            // OPTIMIZATION: Use cached triggerEnabled instead of IsTriggerLevelsEnabled()
+            if(triggerEnabled) {
                 levelColor = inpTriggerTHLevelColor;
                 levelStyle = inpTriggerTHLevelStyle;
                 levelWidth = inpTriggerTHLevelWidth;

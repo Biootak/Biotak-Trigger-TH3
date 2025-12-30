@@ -20,6 +20,12 @@ input string inpHideKey = "F";  // Hide/Show Key
 input string inpLockKey = "G";  // Lock/Unlock Timeframe Key
 input bool inpDebugMode = false;  // Debug Mode (Show Base Price Logs)
 
+// Base Price Update Settings
+input string Group_Separator_BasePrice = "================ Base Price Update ================";
+input group "Base Price Update"
+input bool inpBasePriceThresholdEnabled = true;  // Enable Threshold Filter
+input double inpBasePriceThresholdPercent = 0.066;  // M1 Power Threshold % (0.001-10.0)
+
 // Display - What to Show
 input string Group_Separator_Display = "================ Display ================";
 input group "Display"

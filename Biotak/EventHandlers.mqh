@@ -194,6 +194,7 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
     
     // If resetGlobalVars is true, also delete the global variable
     if (resetGlobalVars) {
+        // OPTIMIZATION: Use Symbol() directly here since this is cleanup code (not in a loop)
         string gvarName = "Biotak_CustomPrice_" + Symbol();
         if(GlobalVariableCheck(gvarName)) {
             GlobalVariableDel(gvarName);
@@ -377,7 +378,8 @@ bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &
     
     // Calculate TH in PRICE units directly (matching MotiveWave)
     double timeframePercentage = GetTimeframeTH();
-    int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+    // OPTIMIZATION: Use global Digits instead of MarketInfo call
+    int digits = Digits;
     
     // Use CalculateTH which returns price units, NOT CalculateTHPoints
     data.thValue = CalculateTH(dailyClosePrice, digits, timeframePercentage);
@@ -498,7 +500,8 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             
             // Get TH percentage for higher pattern timeframe
             double higherTFPercentage = CalculateTimeframeTH(higherTimeframe);
-            int digits = (int)MarketInfo(Symbol(), MODE_DIGITS);
+            // OPTIMIZATION: Use global Digits instead of MarketInfo call
+            int digits = Digits;
             
             // Calculate TH for higher pattern timeframe
             double higherPatternTH = CalculateTH(dailyClosePrice, digits, higherTFPercentage);
@@ -685,7 +688,8 @@ void RedrawAllObjects(bool force_redraw=false)
         // Check if line is being dragged
         if(currentLinePrice > 0) {
             // Detect if dragging
-            if(MathAbs(currentLinePrice - g_lastCustomPriceLinePos) > Point() * 0.1) {
+            // OPTIMIZATION: Use s_cachedPoint instead of Point()
+            if(MathAbs(currentLinePrice - g_lastCustomPriceLinePos) > s_cachedPoint * 0.1) {
                 g_customPriceLineDragging = true;
                 g_lastCustomPriceLinePos = currentLinePrice;
             } else if(g_customPriceLineDragging) {
@@ -698,8 +702,8 @@ void RedrawAllObjects(bool force_redraw=false)
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
                 
                 // Save to GlobalVariable with temp (persistent)
-                string symbolName = Symbol();
-                string gvarName = "Biotak_CustomPrice_" + symbolName;
+                // OPTIMIZATION: Use s_cachedSymbol instead of Symbol()
+                string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
                 GlobalVariableSet(gvarName, currentLinePrice);
                 if(!GlobalVariableTemp(gvarName)) {
                     Print("⚠️ Failed to set temp flag for: ", gvarName);
@@ -714,13 +718,14 @@ void RedrawAllObjects(bool force_redraw=false)
             }
             
             // If price changed during drag, update immediately
-            if(g_customPriceLineDragging && MathAbs(currentLinePrice - g_customTHStartPrice) > Point() * 0.1) {
+            // OPTIMIZATION: Use s_cachedPoint instead of Point()
+            if(g_customPriceLineDragging && MathAbs(currentLinePrice - g_customTHStartPrice) > s_cachedPoint * 0.1) {
                 g_customTHStartPrice = currentLinePrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
                 
                 // Save to GlobalVariable with temp (persistent)
-                string symbolName = Symbol();
-                string gvarName = "Biotak_CustomPrice_" + symbolName;
+                // OPTIMIZATION: Use s_cachedSymbol instead of Symbol()
+                string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
                 GlobalVariableSet(gvarName, currentLinePrice);
                 if(!GlobalVariableTemp(gvarName)) {
                     Print("⚠️ Failed to set temp flag for: ", gvarName);
@@ -745,7 +750,8 @@ void RedrawAllObjects(bool force_redraw=false)
     if(inpCustomTHStartPrice > 0.0) {
         // User explicitly set a custom price in settings - use it (highest priority)
         // Only update if different from current value to avoid unnecessary redraws
-        if(MathAbs(g_customTHStartPrice - inpCustomTHStartPrice) > Point() * 0.1) {
+        // OPTIMIZATION: Use s_cachedPoint instead of Point()
+        if(MathAbs(g_customTHStartPrice - inpCustomTHStartPrice) > s_cachedPoint * 0.1) {
             g_customTHStartPrice = inpCustomTHStartPrice;
             g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
             
