@@ -101,3 +101,88 @@ double GetTimeframePercentage(const string timeframe) {
     // Default fallback
     return 1.0;
 }
+
+// Convert long timeframe name to short format
+// e.g., "H1+M4" -> "H1.4", "D2+H20+M16" -> "D2.20.16"
+string GetShortTimeframeName(const string longTimeframeName) {
+    // Simple timeframes - return as is
+    if (longTimeframeName == "M1" || longTimeframeName == "M4" || longTimeframeName == "M16") {
+        return longTimeframeName;
+    }
+    
+    // Composite timeframes - convert to short format
+    if (longTimeframeName == "H1+M4") return "H1.4";
+    if (longTimeframeName == "H4+M16") return "H4.16";
+    if (longTimeframeName == "H17+M4") return "H17.4";
+    if (longTimeframeName == "D2+H20+M16") return "D2.20.16";
+    if (longTimeframeName == "D11+H9+M4") return "D11.9.4";
+    if (longTimeframeName == "D45+H12+M16") return "D45.12.16";
+    
+    // No match found - return original
+    return longTimeframeName;
+}
+
+// Get timeframe name for a structure level (L1-L5)
+// L1 = current fractal TF, L2 = one higher, etc.
+string GetTimeframeForStructureLevel(int level) {
+    if(level < 1 || level > 5) return "";
+    
+    string currentTF = GetFractalTimeframeForCurrent();
+    int arraySize = ArraySize(FRACTAL_TIMEFRAMES);
+    
+    // Find current TF index
+    int currentIndex = -1;
+    for(int i = 0; i < arraySize; i++) {
+        if(FRACTAL_TIMEFRAMES[i] == currentTF) {
+            currentIndex = i;
+            break;
+        }
+    }
+    
+    if(currentIndex < 0) return currentTF;
+    
+    // L1 = current TF, L2 = current + 1, etc.
+    int targetIndex = currentIndex + (level - 1);
+    if(targetIndex >= arraySize) targetIndex = arraySize - 1;
+    
+    return FRACTAL_TIMEFRAMES[targetIndex];
+}
+
+// Helper function to build overlap info string for a step
+// Returns string like "L1+L2" or "L1+L2+L3" when multiple levels overlap
+string GetOverlapLevelsInfo(int step, const int &intervals[]) {
+    string result = "";
+    
+    // Check each level from L1 to L5
+    for(int lvl = 0; lvl < 5; lvl++) {
+        if(intervals[lvl] > 0 && step % intervals[lvl] == 0) {
+            if(StringLen(result) > 0) result += "+";
+            result += "L" + IntegerToString(lvl + 1);
+        }
+    }
+    
+    return result;
+}
+
+// Helper function to build timeframe info for overlapping levels
+string GetOverlapTimeframesInfo(int step, const int &intervals[]) {
+    string result = "";
+    
+    // Check each level from L1 to L5
+    for(int lvl = 0; lvl < 5; lvl++) {
+        if(intervals[lvl] > 0 && step % intervals[lvl] == 0) {
+            string tf = GetShortTimeframeName(GetTimeframeForStructureLevel(lvl + 1));
+            if(StringLen(result) > 0) {
+                // Only add if different from previous
+                if(StringFind(result, tf) < 0) {
+                    result += "/" + tf;
+                }
+            } else {
+                result = tf;
+            }
+        }
+    }
+    
+    return result;
+}
+

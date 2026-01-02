@@ -28,13 +28,22 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
     return true;
 }
 
-bool CreatePipDistanceLabel(const string name, const double price, const double pips, const color textColor) {
+bool CreatePipDistanceLabel(const string name, const double price, const double pips, const color textColor, const string levelInfo = "") {
     if(!inpShowPipDistanceLabels) return true;
     if(!ObjectCreate(0, name, OBJ_TEXT, 0, 0, price)) {
         ObjectDelete(0, name);
         if(!ObjectCreate(0, name, OBJ_TEXT, 0, 0, price)) return false;
     }
-    ObjectSetString(0, name, OBJPROP_TEXT, StringFormat("%.1f pips", pips));
+    
+    // Format: "M1 +3 | 45.2 pips" or just "45.2 pips" if no levelInfo
+    string labelText;
+    if(StringLen(levelInfo) > 0) {
+        labelText = StringFormat("%s | %.1f", levelInfo, pips);
+    } else {
+        labelText = StringFormat("%.1f pips", pips);
+    }
+    
+    ObjectSetString(0, name, OBJPROP_TEXT, labelText);
     ObjectSetInteger(0, name, OBJPROP_COLOR, textColor);
     ObjectSetString(0, name, OBJPROP_FONT, inpFontName);
     ObjectSetInteger(0, name, OBJPROP_FONTSIZE, inpFontSize);
