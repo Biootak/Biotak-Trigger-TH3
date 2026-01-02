@@ -35,23 +35,23 @@ string GetCorrespondingFractalTimeframe(const string standardTimeframe) {
 
 double GetLowerTimeframeTH(const string currentTimeframe, int offset) {
     if(StringLen(currentTimeframe) == 0) {
-        Print("GetLowerTimeframeTH - Error: Empty timeframe string");
+        DEBUG_PRINT("GetLowerTimeframeTH - Error: Empty timeframe string");
         return EMPTY_VALUE;
     }
     if(offset < 0) {
-        Print("GetLowerTimeframeTH - Error: Invalid offset value: ", offset);
+        DEBUG_PRINTF("GetLowerTimeframeTH - Error: Invalid offset value: ", offset);
         return EMPTY_VALUE;
     }
     int arraySize = ArraySize(FRACTAL_TIMEFRAMES);
     int percentageArraySize = ArraySize(MODIFIED_FRACTAL_PERCENTAGES);
     if(arraySize <= 0 || percentageArraySize <= 0) {
-        Print("GetLowerTimeframeTH - Error: Empty arrays - FRACTAL_TIMEFRAMES: ", arraySize,
-              ", MODIFIED_FRACTAL_PERCENTAGES: ", percentageArraySize);
+        DEBUG_PRINTF2("GetLowerTimeframeTH - Error: Empty arrays - FRACTAL_TIMEFRAMES: ", IntegerToString(arraySize),
+              ", MODIFIED_FRACTAL_PERCENTAGES: " + IntegerToString(percentageArraySize));
         return EMPTY_VALUE;
     }
     if(arraySize != percentageArraySize) {
-        Print("GetLowerTimeframeTH - Error: Array size mismatch - FRACTAL_TIMEFRAMES: ", arraySize,
-              ", MODIFIED_FRACTAL_PERCENTAGES: ", percentageArraySize);
+        DEBUG_PRINTF2("GetLowerTimeframeTH - Error: Array size mismatch - FRACTAL_TIMEFRAMES: ", IntegerToString(arraySize),
+              ", MODIFIED_FRACTAL_PERCENTAGES: " + IntegerToString(percentageArraySize));
         return EMPTY_VALUE;
     }
     // Debug: Print("GetLowerTimeframeTH - Looking for timeframe: ", currentTimeframe, " with offset: ", offset);
@@ -63,18 +63,18 @@ double GetLowerTimeframeTH(const string currentTimeframe, int offset) {
         }
     }
     if(matchIndex == -1) {
-        Print("GetLowerTimeframeTH - Error: No matching timeframe found for: ", currentTimeframe);
+        DEBUG_PRINTF("GetLowerTimeframeTH - Error: No matching timeframe found for: ", currentTimeframe);
         return EMPTY_VALUE;
     }
     int targetIndex = matchIndex - offset;
     if(targetIndex < 0 || targetIndex >= arraySize) {
-        Print("GetLowerTimeframeTH - Error: Invalid target index after offset. Index: ", targetIndex,
-              ", Timeframe: ", currentTimeframe, ", Offset: ", offset);
+        DEBUG_PRINTF3("GetLowerTimeframeTH - Error: Invalid target index. Index: ", IntegerToString(targetIndex),
+              ", TF: " + currentTimeframe, ", Offset: " + IntegerToString(offset));
         return EMPTY_VALUE;
     }
     double result = MODIFIED_FRACTAL_PERCENTAGES[targetIndex];
     if(result <= 0.0) {
-        Print("GetLowerTimeframeTH - Warning: Zero or negative percentage value at index ", targetIndex);
+        DEBUG_PRINTF("GetLowerTimeframeTH - Warning: Zero or negative percentage at index ", targetIndex);
     }
     // Debug: Print("GetLowerTimeframeTH - Found at index ", matchIndex, " returning value: ", result);
     return result;

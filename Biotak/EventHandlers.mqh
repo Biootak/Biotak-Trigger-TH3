@@ -1,12 +1,10 @@
-int OnInitHandler() {
+﻿int OnInitHandler() {
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
     string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(triggerGvarName)) {
         // Restore saved state
         g_triggerLevelsEnabled = (bool)GlobalVariableGet(triggerGvarName);
-        if(!GlobalVariableTemp(triggerGvarName)) {
-            Print("⚠️ Failed to set temp flag for: ", triggerGvarName);
-        }
+        GlobalVariableTemp(triggerGvarName); // Ignore failure - not critical
     } else {
         // First time - use input parameter
         g_triggerLevelsEnabled = inpShowTriggerTHLevels;
@@ -93,13 +91,13 @@ int OnInitHandler() {
     // Get saved price from GlobalVariable
     double savedPrice = GlobalVariableCheck(gvarName) ? GlobalVariableGet(gvarName) : 0.0;
     
-    // Debug logging (only when debug mode enabled)
-    if(inpDebugMode) {
-        Print("=== Custom Price Debug (OnInit) ===");
-        Print("inpCustomTHStartPrice: ", inpCustomTHStartPrice);
-        Print("savedPrice: ", savedPrice);
-        Print("override: ", g_customPriceKeyboardOverride);
-    }
+    // Debug logging (only in DEBUG_BUILD - zero overhead in production)
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("=== Custom Price Debug (OnInit) ===");
+    Print("inpCustomTHStartPrice: ", inpCustomTHStartPrice);
+    Print("savedPrice: ", savedPrice);
+    Print("override: ", g_customPriceKeyboardOverride);
+    #endif
     
     // Priority logic - SIMPLIFIED
     if(g_customPriceKeyboardOverride && savedPrice > 0.0) {
@@ -107,7 +105,7 @@ int OnInitHandler() {
         g_customTHStartPrice = savedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
-        Print("OnInit: Using keyboard/drag price (override): ", DoubleToString(g_customTHStartPrice, digits));
+        DEBUG_PRINTF("OnInit: Using keyboard/drag price (override): ", DoubleToString(g_customTHStartPrice, digits));
         CreateCustomPriceLine(g_customTHStartPrice, digits);
         
     } else if(inpCustomTHStartPrice > 0.0) {
@@ -122,7 +120,7 @@ int OnInitHandler() {
         GlobalVariableTemp(gvarName);
         GlobalVariableTemp(overrideFlagName);
         
-        Print("OnInit: Using custom price from settings: ", DoubleToString(g_customTHStartPrice, digits));
+        DEBUG_PRINTF("OnInit: Using custom price from settings: ", DoubleToString(g_customTHStartPrice, digits));
         CreateCustomPriceLine(g_customTHStartPrice, digits);
         
     } else if(savedPrice > 0.0) {
@@ -143,7 +141,7 @@ int OnInitHandler() {
         if(GlobalVariableCheck(gvarName)) GlobalVariableDel(gvarName);
         if(GlobalVariableCheck(overrideFlagName)) GlobalVariableDel(overrideFlagName);
         
-        Print("OnInit: Using default mode (no custom price)");
+        DEBUG_PRINT("OnInit: Using default mode (no custom price)");
     }
     
     g_redrawTHLevelsNeeded = true;
@@ -155,40 +153,37 @@ int OnInitHandler() {
     string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(lockFlagName)) {
         g_timeframeLocked = (bool)GlobalVariableGet(lockFlagName);
-        if(!GlobalVariableTemp(lockFlagName)) {
-            Print("⚠️ Failed to set temp flag for: ", lockFlagName);
-        }
+        GlobalVariableTemp(lockFlagName); // Ignore failure - not critical
     }
     string lockPeriodName = "Biotak_LockTFPeriod_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(lockPeriodName)) {
         g_lockedPeriod = (int)GlobalVariableGet(lockPeriodName);
-        if(!GlobalVariableTemp(lockPeriodName)) {
-            Print("⚠️ Failed to set temp flag for: ", lockPeriodName);
-        }
+        GlobalVariableTemp(lockPeriodName); // Ignore failure - not critical
     }
     
     // Restore step mode override state (persist across timeframe changes)
     string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(stepModeGvarName)) {
         g_stepModeOverride = (int)GlobalVariableGet(stepModeGvarName);
-        if(!GlobalVariableTemp(stepModeGvarName)) {
-            Print("⚠️ Failed to set temp flag for: ", stepModeGvarName);
-        }
+        GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
     }
     
     // Update lock status label on chart (shows 🔒 TF when locked)
     UpdateLockStatusLabel();
 
-    Print("======== Biotak Trigger TH3 - Version 3.04 ========");
+    // Print build info (uses compile-time constants)
+    PrintBuildInfo();
+    
+    #ifdef ENABLE_DEBUG_LOGS
     Print("✅ AUDIT COMPLETE: All critical memory leaks fixed");
     Print("⚡ OPTIMIZED: API calls cached (Symbol, Digits, Point)");
     Print("🧹 MEMORY: BasePriceManager & PerformanceMonitor cleanup added");
-    Print("🚀 PERFORMANCE: Debug logging guarded, string ops optimized");
+    Print("🔧 BUILD: Debug/Production modes with compile-time optimization");
     Print("📊 MONITORING: PerformanceMonitor.mqh added for profiling");
-    Print("🔧 FEATURES: Multiple step modes (TH, SS/LS, M, TP, Shared)");
+    Print("🔧 FEATURES: Multiple step modes (TH, SS/LS, M, TP, Combo)");
     Print("💾 PERSISTENT: GlobalVariableTemp for settings across restarts");
-    Print("📈 IMPROVEMENTS: 30-50% faster, 100% memory leak free");
     Print("To enable 'Chart Shift': Right-click chart > Chart Shift (or F11)");
+    #endif
     return INIT_SUCCEEDED;
 }
 
@@ -245,7 +240,9 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
 
 void OnDeinitHandler(const int reason) {
     // OPTIMIZATION: Comprehensive memory cleanup
+    #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Starting cleanup - Reason: ", reason);
+    #endif
     
     // Clean up the terminal global variable on exit (always)
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
@@ -288,21 +285,29 @@ void OnDeinitHandler(const int reason) {
     Comment("");
     
     // Delete all chart objects with prefix
+    #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Deleting chart objects...");
+    #endif
     ObjectsDeleteAll(0, inpObjectPrefix);
     
     // Free all dynamic arrays to prevent memory leaks
+    #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Freeing arrays...");
+    #endif
     ArrayFree(g_thCache);
     ArrayFree(g_storedTHs);
     ArrayFree(g_labelPositions);
     
     // OPTIMIZATION: Clean up BasePriceManager arrays
+    #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Cleaning up BasePriceManager...");
+    #endif
     CleanupBasePriceManager();
     
     // OPTIMIZATION: Clean up PerformanceMonitor arrays
+    #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Cleaning up PerformanceMonitor...");
+    #endif
     ClearPerformanceStats();
     
     // Reset all global state variables
@@ -320,7 +325,9 @@ void OnDeinitHandler(const int reason) {
     g_objectCountLast = 0;
     g_lastObjectCleanup = 0;
     
+    #ifdef ENABLE_DEBUG_LOGS
     Print("✅ Cleanup completed successfully");
+    #endif
 }
 
 //+------------------------------------------------------------------+
@@ -333,12 +340,14 @@ void ClearAllLevels(const string objectPrefix)
     // This is much faster than checking each object individually
     // Delete all level objects from all modes to prevent overlapping when switching modes
     
-    // Log clearing (throttled)
+    // Log clearing (throttled) - DEBUG only
+    #ifdef ENABLE_DEBUG_LOGS
     static datetime s_lastClearLog = 0;
-    if(TimeCurrent() - s_lastClearLog > 5) {  // Every 5 seconds
+    if(TimeCurrent() - s_lastClearLog > 5) {
         Print("[MT4] 🧹 CLEARING ALL LEVELS with prefix: ", objectPrefix);
         s_lastClearLog = TimeCurrent();
     }
+    #endif
     
     // Delete objects with each prefix individually (MQL4 doesn't support dynamic arrays)
     // همه مودها باید پاک شوند تا سطوح قبلی باقی نمانند
@@ -441,24 +450,24 @@ bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &
     CalculateFractalValues(data.thValue, data.structureValue, data.patternValue, data.triggerValue);
     
     // OPTIMIZATION: Reduce debug logging frequency from 60s to 300s (5 minutes)
-    // OPTIMIZATION: Guard with inpDebugMode to avoid string building overhead
-    if(inpDebugMode) {
-        static datetime s_lastDebugLogTime = 0;
-        datetime currentDebugTime = TimeCurrent();
-        if(currentDebugTime - s_lastDebugLogTime > 300) {
-            Print("========== MT4 CALCULATION DEBUG (matching MotiveWave) ==========");
-            Print("Base Price (dailyClosePrice): ", DoubleToString(dailyClosePrice, 10));
-            Print("Timeframe Percentage: ", DoubleToString(timeframePercentage, 10));
-            Print("TH Value (price units): ", DoubleToString(data.thValue, 10));
-            Print("Structure Value: ", DoubleToString(data.structureValue, 10));
-            Print("Pattern Value: ", DoubleToString(data.patternValue, 10));
-            Print("Trigger Value: ", DoubleToString(data.triggerValue, 10));
-            Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
-            Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
-            Print("================================================================");
-            s_lastDebugLogTime = currentDebugTime;
-        }
+    // OPTIMIZATION: Uses compile-time flag - zero overhead in production
+    #ifdef ENABLE_DEBUG_LOGS
+    static datetime s_lastDebugLogTime = 0;
+    datetime currentDebugTime = TimeCurrent();
+    if(currentDebugTime - s_lastDebugLogTime > 300) {
+        Print("========== MT4 CALCULATION DEBUG (matching MotiveWave) ==========");
+        Print("Base Price (dailyClosePrice): ", DoubleToString(dailyClosePrice, 10));
+        Print("Timeframe Percentage: ", DoubleToString(timeframePercentage, 10));
+        Print("TH Value (price units): ", DoubleToString(data.thValue, 10));
+        Print("Structure Value: ", DoubleToString(data.structureValue, 10));
+        Print("Pattern Value: ", DoubleToString(data.patternValue, 10));
+        Print("Trigger Value: ", DoubleToString(data.triggerValue, 10));
+        Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
+        Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
+        Print("================================================================");
+        s_lastDebugLogTime = currentDebugTime;
     }
+    #endif
     
     // Calculate SS/LS values using simple multipliers (in PRICE units)
     // SS = 1.5 * Structure, LS = 2.0 * Structure
@@ -691,11 +700,13 @@ void RedrawAllObjects(bool force_redraw=false)
     s_lastPrefix = objectPrefix;
     
     // OPTIMIZATION: Reduce debug log frequency to 60s (was 5s)
+    #ifdef ENABLE_DEBUG_LOGS
     static datetime s_lastDebugLog = 0;
     if(TimeGMT() - s_lastDebugLog > 60) {
         Print("[MT4 DEBUG] RedrawAllObjects executing - Bid: ", DoubleToString(Bid, Digits));
         s_lastDebugLog = TimeGMT();
     }
+    #endif
     
     // Use thBasePrice instead of g_currentPrice for TH calculations
     g_dailyClosePriceForTH = thBasePrice;
@@ -750,9 +761,7 @@ void RedrawAllObjects(bool force_redraw=false)
             
             // Save override flag to GlobalVariable for persistence
             GlobalVariableSet(overrideFlagName, 1.0);
-            if(!GlobalVariableTemp(overrideFlagName)) {
-                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
-            }
+            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
             
             // Update custom price
             g_customTHStartPrice = currentLinePrice;
@@ -760,15 +769,15 @@ void RedrawAllObjects(bool force_redraw=false)
             
             // Save to GlobalVariable with temp (persistent)
             GlobalVariableSet(gvarName, currentLinePrice);
-            if(!GlobalVariableTemp(gvarName)) {
-                Print("⚠️ Failed to set temp flag for: ", gvarName);
-            }
+            GlobalVariableTemp(gvarName); // Ignore failure - not critical
             
             // Update tooltip to show it's confirmed
             ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
                           "📍 Custom Price: " + DoubleToString(currentLinePrice, s_cachedDigits) + " | Click to adjust");
             
+            #ifdef ENABLE_DEBUG_LOGS
             Print("✅ Custom price confirmed at: ", DoubleToString(currentLinePrice, s_cachedDigits));
+            #endif
             g_redrawTHLevelsNeeded = true;
         }
         
@@ -780,15 +789,11 @@ void RedrawAllObjects(bool force_redraw=false)
             
             // Save override flag to GlobalVariable for persistence
             GlobalVariableSet(overrideFlagName, 1.0);
-            if(!GlobalVariableTemp(overrideFlagName)) {
-                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
-            }
+            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
             
             // Save to GlobalVariable with temp (persistent)
             GlobalVariableSet(gvarName, currentLinePrice);
-            if(!GlobalVariableTemp(gvarName)) {
-                Print("⚠️ Failed to set temp flag for: ", gvarName);
-            }
+            GlobalVariableTemp(gvarName); // Ignore failure - not critical
             
             // Update tooltip to show current price during drag
             ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
@@ -845,9 +850,7 @@ void RedrawAllObjects(bool force_redraw=false)
                 
                 // Save to GlobalVariable for persistence
                 GlobalVariableSet(gvarName, g_customTHStartPrice);
-                if(!GlobalVariableTemp(gvarName)) {
-                    Print("⚠️ Failed to set temp flag for: ", gvarName);
-                }
+                GlobalVariableTemp(gvarName); // Ignore failure - not critical
                 
                 // Update or create the custom price horizontal line
                 if(!lineExists) {
@@ -901,12 +904,14 @@ void RedrawAllObjects(bool force_redraw=false)
     if (inpShowTHLevels && g_redrawTHLevelsNeeded)
     {
         // Log level redraw with reason
+        #ifdef ENABLE_DEBUG_LOGS
         static datetime s_lastLevelRedrawLog = 0;
-        if(TimeCurrent() - s_lastLevelRedrawLog > 5) {  // Every 5 seconds
+        if(TimeCurrent() - s_lastLevelRedrawLog > 5) {
             Print("[MT4] 🎨 REDRAWING LEVELS | Base Price: ", DoubleToString(g_dailyClosePriceForTH, Digits), 
                   " | Mode: ", GetStepModeName(GetCurrentStepMode()));
             s_lastLevelRedrawLog = TimeCurrent();
         }
+        #endif
         
         DrawLevelsBasedOnMode(objectPrefix, g_dailyClosePriceForTH);
         g_redrawTHLevelsNeeded = false;
@@ -950,15 +955,19 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
             // OPTIMIZATION: Enhanced object count monitoring with auto-cleanup
             int totalObjects = ObjectsTotal(0, -1, -1);
             if(totalObjects > MAX_SAFE_OBJECTS && totalObjects < CRITICAL_OBJECT_LIMIT) {
+                #ifdef ENABLE_DEBUG_LOGS
                 if(s_cpuWarningCount % 10 == 0) { // Log every 10th warning to avoid spam
                     Print("⚠️ Performance Warning: ", totalObjects, " objects on chart (recommended max: ", MAX_SAFE_OBJECTS, ")");
                     Print("🧹 Consider reducing inpMaxTHLevelsAbove/Below for better performance");
                 }
+                #endif
                 s_cpuWarningCount++;
             }
             else if(totalObjects >= CRITICAL_OBJECT_LIMIT) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("🔴 CRITICAL: ", totalObjects, " objects approaching MT4 limit (64000)!");
                 Print("🧹 EMERGENCY: Forcing cleanup of old objects...");
+                #endif
                 // Emergency cleanup: delete all non-current objects
                 for(int i = ObjectsTotal(0, -1, -1) - 1; i >= 0; i--) {
                     string objName = ObjectName(0, i, -1, -1);
@@ -967,8 +976,10 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
                         ObjectDelete(0, objName);
                     }
                 }
+                #ifdef ENABLE_DEBUG_LOGS
                 int afterCleanup = ObjectsTotal(0, -1, -1);
                 Print("✅ Emergency cleanup completed. Objects: ", totalObjects, " -> ", afterCleanup);
+                #endif
             }
         }
     }
@@ -977,10 +988,14 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     uint elapsed = GetTickCount() - startTime;
     if(elapsed > CPU_WARNING_MS) {
         if(elapsed > CPU_CRITICAL_MS) {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("🔴 CRITICAL CPU: OnCalculate took ", elapsed, "ms! Reduce inpMaxTHLevels!");
+            #endif
         }
         else if(s_lastCPUTime == 0 || GetTickCount() - s_lastCPUTime > 60000) { // Log once per minute
+            #ifdef ENABLE_DEBUG_LOGS
             Print("⚠️ CPU Warning: OnCalculate took ", elapsed, "ms (threshold: ", CPU_WARNING_MS, "ms)");
+            #endif
             s_lastCPUTime = GetTickCount();
         }
     }
@@ -1005,9 +1020,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             bool isBecomingHidden = !currentState;
 
             GlobalVariableSet(gvar_name, isBecomingHidden);
-            if(!GlobalVariableTemp(gvar_name)) {
-                Print("⚠️ Failed to set temp flag for: ", gvar_name);
-            }
+            GlobalVariableTemp(gvar_name); // Ignore failure - not critical
 
             if(isBecomingHidden)
             {
@@ -1041,9 +1054,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Save override flag to GlobalVariable for persistence across timeframe changes
             string overrideFlagName = "Biotak_CustomPriceOverride_" + Symbol();
             GlobalVariableSet(overrideFlagName, 1.0);
-            if(!GlobalVariableTemp(overrideFlagName)) {
-                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
-            }
+            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
             
             Print("Press anywhere on the chart to set custom TH start price");
             
@@ -1061,9 +1072,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Save to GlobalVariable for persistence
             string gvarName = "Biotak_CustomPrice_" + Symbol();
             GlobalVariableSet(gvarName, currentPrice);
-            if(!GlobalVariableTemp(gvarName)) {
-                Print("⚠️ Failed to set temp flag for: ", gvarName);
-            }
+            GlobalVariableTemp(gvarName); // Ignore failure - not critical
             
             if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, currentPrice)) {
                 Print("Failed to create custom price horizontal line. Error: ", GetLastError());
@@ -1103,9 +1112,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 
                 // Clear override flag from GlobalVariable
                 GlobalVariableSet(overrideFlagName, 0.0);
-                if(!GlobalVariableTemp(overrideFlagName)) {
-                    Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
-                }
+                GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
                 
                 g_redrawTHLevelsNeeded = true;
                 RedrawAllObjects(true); // Force redraw with input parameter setting
@@ -1127,9 +1134,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Persist state per chart
             string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
             GlobalVariableSet(triggerGvarName, g_triggerLevelsEnabled);
-            if(!GlobalVariableTemp(triggerGvarName)) {
-                Print("⚠️ Failed to set temp flag for: ", triggerGvarName);
-            }
+            GlobalVariableTemp(triggerGvarName); // Ignore failure - not critical
             
             if(g_triggerLevelsEnabled) {
                 Print("🔵 Trigger Levels: ON");
@@ -1161,9 +1166,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Persist state per chart
             string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
             GlobalVariableSet(stepModeGvarName, g_stepModeOverride);
-            if(!GlobalVariableTemp(stepModeGvarName)) {
-                Print("⚠️ Failed to set temp flag for: ", stepModeGvarName);
-            }
+            GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
             
             // Update step mode label on chart
             UpdateStepModeLabel();
@@ -1260,14 +1263,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Persist lock state per chart
             string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
             GlobalVariableSet(lockFlagName, g_timeframeLocked);
-            if(!GlobalVariableTemp(lockFlagName)) {
-                Print("⚠️ Failed to set temp flag for: ", lockFlagName);
-            }
+            GlobalVariableTemp(lockFlagName); // Ignore failure - not critical
             string lockPeriodName = "Biotak_LockTFPeriod_" + IntegerToString(ChartID());
             GlobalVariableSet(lockPeriodName, g_lockedPeriod);
-            if(!GlobalVariableTemp(lockPeriodName)) {
-                Print("⚠️ Failed to set temp flag for: ", lockPeriodName);
-            }
+            GlobalVariableTemp(lockPeriodName); // Ignore failure - not critical
             
             // Trigger full redraw with new lock state
             g_calculatedOnce = false;
@@ -1357,14 +1356,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 string gvarName = "Biotak_CustomPrice_" + symbolName;
                 string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
                 GlobalVariableSet(gvarName, selectedPrice);
-                if(!GlobalVariableTemp(gvarName)) {
-                    Print("⚠️ Failed to set temp flag for: ", gvarName);
-                }
+                GlobalVariableTemp(gvarName); // Ignore failure - not critical
                 // Save override flag
                 GlobalVariableSet(overrideFlagName, 1.0);
-                if(!GlobalVariableTemp(overrideFlagName)) {
-                    Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
-                }
+                GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
                 
                 // Keep the horizontal line for future adjustments
                 // No need to delete vertical line as it's not created anymore
@@ -1412,14 +1407,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             string gvarName = "Biotak_CustomPrice_" + symbolName;
             string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
             GlobalVariableSet(gvarName, selectedPrice);
-            if(!GlobalVariableTemp(gvarName)) {
-                Print("⚠️ Failed to set temp flag for: ", gvarName);
-            }
+            GlobalVariableTemp(gvarName); // Ignore failure - not critical
             // Save override flag
             GlobalVariableSet(overrideFlagName, 1.0);
-            if(!GlobalVariableTemp(overrideFlagName)) {
-                Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
-            }
+            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
             
             // Keep the horizontal line for future adjustments
             // No need to delete vertical line as it's not created anymore
@@ -1453,14 +1444,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         string gvarName = "Biotak_CustomPrice_" + symbolName;
         string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
         GlobalVariableSet(gvarName, draggedPrice);
-        if(!GlobalVariableTemp(gvarName)) {
-            Print("⚠️ Failed to set temp flag for: ", gvarName);
-        }
+        GlobalVariableTemp(gvarName); // Ignore failure - not critical
         // Save override flag
         GlobalVariableSet(overrideFlagName, 1.0);
-        if(!GlobalVariableTemp(overrideFlagName)) {
-            Print("⚠️ Failed to set temp flag for: ", overrideFlagName);
-        }
+        GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
         
         // If we're still in the initial custom price selection mode
         if (g_waitingForCustomPriceClick) {

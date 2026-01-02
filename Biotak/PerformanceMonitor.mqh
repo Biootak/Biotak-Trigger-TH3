@@ -35,9 +35,11 @@ void LogPerformanceMetrics(const string operation, const ulong elapsedMs, const 
             Print("⚠️ WARNING PERFORMANCE: ", operation, " took ", elapsedMs, "ms (objects: ", objectCount, ")");
         }
     }
-    else if(inpDebugMode)
+    else
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("✅ PERFORMANCE OK: ", operation, " took ", elapsedMs, "ms (objects: ", objectCount, ")");
+        #endif
     }
 }
 
@@ -82,9 +84,11 @@ void LogMemoryUsage(const string context)
     {
         Print("⚠️ WARNING MEMORY: ", context, " - Objects: ", objectCount, " (exceeds safe limit)");
     }
-    else if(inpDebugMode)
+    else
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("✅ MEMORY OK: ", context, " - Objects: ", objectCount);
+        #endif
     }
 }
 

@@ -14,23 +14,25 @@
 // Default value: 0.066% (matches Java implementation)
 #define SANITY_CHECK_THRESHOLD_PERCENT 10.0              // 10% threshold for restored price validation
 
-// Debug logging helper function
+// Debug logging helper function - NOW USES BUILD CONFIG
+// Uses compile-time macros for zero overhead in production
 void DebugPrint(string msg)
 {
-    if(inpDebugMode) Print(msg);
+    DEBUG_PRINT(msg);
 }
 
 // Variadic debug print (for formatted messages)
+// Uses compile-time macros for zero overhead in production
 void DebugPrintF(string msg1, string msg2 = "", string msg3 = "", string msg4 = "", string msg5 = "")
 {
-    if(!inpDebugMode) return;
-    
+    #ifdef ENABLE_DEBUG_LOGS
     string fullMsg = msg1;
     if(msg2 != "") fullMsg += msg2;
     if(msg3 != "") fullMsg += msg3;
     if(msg4 != "") fullMsg += msg4;
     if(msg5 != "") fullMsg += msg5;
     Print(fullMsg);
+    #endif
 }
 
 // HISTORY FORMAT VERSION: Increment this when timezone logic changes
@@ -47,8 +49,11 @@ void DebugPrintF(string msg1, string msg2 = "", string msg3 = "", string msg4 = 
 //+------------------------------------------------------------------+
 void PrintRecentM30Bars(int count = 5)
 {
-    if(!inpDebugMode) return;  // Only show in debug mode
+    #ifndef ENABLE_DEBUG_LOGS
+    return;  // Compile-time removal in production
+    #endif
     
+    #ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ╔═══════════════════════════════════════════════════════════════╗");
     Print("[BasePriceManager] ║  RECENT M30 BARS (Last ", count, " completed bars)                    ║");
     Print("[BasePriceManager] ╠═══════════════════════════════════════════════════════════════╣");
@@ -70,6 +75,7 @@ void PrintRecentM30Bars(int count = 5)
     }
     
     Print("[BasePriceManager] ╚═══════════════════════════════════════════════════════════════╝");
+    #endif
 }
 
 //+------------------------------------------------------------------+
@@ -121,7 +127,7 @@ int GetSymbolStateIndex()
     g_symbolStates[g_symbolStateCount].lastHistoryYear = -1;
     g_symbolStates[g_symbolStateCount].systemInitialized = false;
     
-    Print("[BasePriceManager] Created new state for symbol: ", currentSymbol);
+    DEBUG_PRINTF("Created new state for symbol: ", currentSymbol);
     
     g_symbolStateCount++;
     return g_symbolStateCount - 1;
@@ -194,7 +200,7 @@ bool ValidateRestoredBasePrice(const double restoredPrice, const double currentB
     // Handle edge case: invalid restored price
     if(restoredPrice <= 0.0)
     {
-        Print("[BasePriceManager] ValidateRestoredBasePrice() - ERROR: Invalid restored price, using bid");
+        DEBUG_PRINT("[BasePriceManager] ValidateRestoredBasePrice() - ERROR: Invalid restored price, using bid");
         validatedPrice = currentBid;
         return false;
     }
@@ -202,7 +208,7 @@ bool ValidateRestoredBasePrice(const double restoredPrice, const double currentB
     // Handle edge case: invalid bid price
     if(currentBid <= 0.0)
     {
-        Print("[BasePriceManager] ValidateRestoredBasePrice() - ERROR: Invalid bid, using restored price");
+        DEBUG_PRINT("[BasePriceManager] ValidateRestoredBasePrice() - ERROR: Invalid bid, using restored price");
         validatedPrice = restoredPrice;
         return true;
     }
@@ -215,17 +221,14 @@ bool ValidateRestoredBasePrice(const double restoredPrice, const double currentB
     {
         // ACCEPT: Restored price is reasonable
         validatedPrice = restoredPrice;
-        Print("[BasePriceManager] ValidateRestoredBasePrice() - ✅ ACCEPTED (diff=", 
-              DoubleToString(percentDiff, 2), "%)");
+        DEBUG_PRINTF2("[BasePriceManager] ValidateRestoredBasePrice() - ✅ ACCEPTED (diff=", DoubleToString(percentDiff, 2), "%)");
         return true;
     }
     else
     {
         // REJECT: Restored price is stale/invalid
         validatedPrice = currentBid;
-        Print("[BasePriceManager] ValidateRestoredBasePrice() - ⚠️ REJECTED (diff=", 
-              DoubleToString(percentDiff, 2), "% > ", 
-              DoubleToString(SANITY_CHECK_THRESHOLD_PERCENT, 1), "%), using bid");
+        DEBUG_PRINTF5("[BasePriceManager] ValidateRestoredBasePrice() - ⚠️ REJECTED (diff=", DoubleToString(percentDiff, 2), "% > ", DoubleToString(SANITY_CHECK_THRESHOLD_PERCENT, 1), "%), using bid", "");
         return false;
     }
 }
@@ -239,17 +242,21 @@ void InitializeBasePriceSystem()
     // CHECK HISTORY FORMAT VERSION: Auto-cleanup if timezone logic changed
     if(!CheckHistoryFormatVersion(HISTORY_FORMAT_VERSION))
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("╔═══════════════════════════════════════════════════════════════╗");
         Print("║  🔄 HISTORY FORMAT UPGRADE DETECTED                          ║");
         Print("║  Cleaning up old history files with incorrect timestamps...  ║");
         Print("╚═══════════════════════════════════════════════════════════════╝");
+        #endif
         
         DeleteAllHistoryFiles();
         UpdateHistoryFormatVersion(HISTORY_FORMAT_VERSION);
         
+        #ifdef ENABLE_DEBUG_LOGS
         Print("╔═══════════════════════════════════════════════════════════════╗");
         Print("║  ✅ History cleanup complete. Will rebuild from M30 data.    ║");
         Print("╚═══════════════════════════════════════════════════════════════╝");
+        #endif
     }
     
     // CRITICAL: Use GMT/UTC time to match Java implementation
@@ -268,18 +275,17 @@ void InitializeBasePriceSystem()
     int timezoneOffsetSeconds = (int)(serverTime - gmtTime);
     int timezoneOffsetHours = timezoneOffsetSeconds / 3600;
     
-    if(inpDebugMode)
-    {
-        Print("[BasePriceManager] ╔═══════════════════════════════════════════════════════════════╗");
-        Print("[BasePriceManager] ║  TIMEZONE INFORMATION                                         ║");
-        Print("[BasePriceManager] ╠═══════════════════════════════════════════════════════════════╣");
-        Print("[BasePriceManager] ║  Server Time: ", TimeToString(serverTime, TIME_DATE|TIME_MINUTES));
-        Print("[BasePriceManager] ║  GMT Time:    ", TimeToString(gmtTime, TIME_DATE|TIME_MINUTES));
-        Print("[BasePriceManager] ║  Offset:      Server = GMT", (timezoneOffsetHours >= 0 ? "+" : ""), timezoneOffsetHours, " hours");
-        Print("[BasePriceManager] ║  Day (Server): ", dtServer.day_of_year + 1);
-        Print("[BasePriceManager] ║  Day (GMT):    ", dtGMT.day_of_year + 1);
-        Print("[BasePriceManager] ╚═══════════════════════════════════════════════════════════════╝");
-    }
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("[BasePriceManager] ╔═══════════════════════════════════════════════════════════════╗");
+    Print("[BasePriceManager] ║  TIMEZONE INFORMATION                                         ║");
+    Print("[BasePriceManager] ╠═══════════════════════════════════════════════════════════════╣");
+    Print("[BasePriceManager] ║  Server Time: ", TimeToString(serverTime, TIME_DATE|TIME_MINUTES));
+    Print("[BasePriceManager] ║  GMT Time:    ", TimeToString(gmtTime, TIME_DATE|TIME_MINUTES));
+    Print("[BasePriceManager] ║  Offset:      Server = GMT", (timezoneOffsetHours >= 0 ? "+" : ""), timezoneOffsetHours, " hours");
+    Print("[BasePriceManager] ║  Day (Server): ", dtServer.day_of_year + 1);
+    Print("[BasePriceManager] ║  Day (GMT):    ", dtGMT.day_of_year + 1);
+    Print("[BasePriceManager] ╚═══════════════════════════════════════════════════════════════╝");
+    #endif
     
     // Debug: Show recent M30 bars
     PrintRecentM30Bars(5);
@@ -292,16 +298,20 @@ void InitializeBasePriceSystem()
     // Verify file integrity before loading
     if(!VerifyHistoryFileIntegrity(year, dayOfYear))
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] InitializeBasePriceSystem() - File integrity check failed, attempting repair...");
+        #endif
         int repairedCount = RepairHistoryFile(year, dayOfYear);
         if(repairedCount < 0)
         {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] InitializeBasePriceSystem() - Repair failed, starting fresh");
+            #endif
         }
     }
     
     // Load history from file
-    if(inpDebugMode) Print("[BasePriceManager] InitializeBasePriceSystem() - Loading history for year=", year, ", dayOfYear=", dayOfYear);
+    DEBUG_PRINTF2("[BasePriceManager] InitializeBasePriceSystem() - Loading history for year=", IntegerToString(year), ", dayOfYear=" + IntegerToString(dayOfYear));
     string tempHistory[];
     int loadedCount = LoadBasePriceHistory(year, dayOfYear, tempHistory);
     
@@ -310,7 +320,9 @@ void InitializeBasePriceSystem()
     bool needsMigration = false;
     if(loadedCount > 0)
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] Checking ", loadedCount, " entries for migration...");
+        #endif
         
         // Check all entries for times >= 22:00 (yesterday's data)
         for(int i = 0; i < loadedCount; i++)
@@ -331,34 +343,44 @@ void InitializeBasePriceSystem()
                 if(hour >= 22)
                 {
                     needsMigration = true;
+                    #ifdef ENABLE_DEBUG_LOGS
                     Print("[BasePriceManager] ✅ Migration needed: Found entry at ", timeStr, " (yesterday's data)");
+                    #endif
                     break;  // No need to check more
                 }
             }
         }
         
+        #ifdef ENABLE_DEBUG_LOGS
         if(!needsMigration)
         {
             Print("[BasePriceManager] ✓ No migration needed: All entries are from today");
         }
+        #endif
     }
     
     if(needsMigration && loadedCount > 0)
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("╔═══════════════════════════════════════════════════════════════╗");
         Print("║  🔄 MIGRATION DETECTED - OLD FORMAT WITH SERVER TIME         ║");
         Print("║  Deleting old file and rebuilding with GMT format...         ║");
         Print("╚═══════════════════════════════════════════════════════════════╝");
+        #endif
         
         // Delete old file
         string filePath = GetHistoryFilePath(year, dayOfYear);
         if(FileDelete(filePath))
         {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] ✅ Old history file deleted successfully");
+            #endif
         }
         else
         {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] ⚠️ Could not delete old file (error: ", GetLastError(), ")");
+            #endif
         }
         
         // Clear loaded data
@@ -370,7 +392,7 @@ void InitializeBasePriceSystem()
     g_historyCount = loadedCount;
     g_lastHistoryDay = dayOfYear;
     g_lastHistoryYear = year;
-    if(inpDebugMode) Print("[BasePriceManager] InitializeBasePriceSystem() - Loaded ", loadedCount, " entries");
+    DEBUG_PRINTF("[BasePriceManager] InitializeBasePriceSystem() - Loaded ", IntegerToString(loadedCount) + " entries");
     
     if(loadedCount > 0)
     {
@@ -428,7 +450,8 @@ void InitializeBasePriceSystem()
                 g_referenceM1Power = CalculateM1PowerForBasePrice(g_basePriceCached);
                 
                 // Log detailed info only on first initialization
-                if(!g_systemInitialized && inpDebugMode)
+                #ifdef ENABLE_DEBUG_LOGS
+                if(!g_systemInitialized)
                 {
                     Print("╔═══════════════════════════════════════════════════════════════╗");
                     if(isValid)
@@ -441,6 +464,7 @@ void InitializeBasePriceSystem()
                     }
                     Print("╚═══════════════════════════════════════════════════════════════╝");
                 }
+                #endif
             }
         }
         else
@@ -452,12 +476,14 @@ void InitializeBasePriceSystem()
                 g_basePriceCached = currentBid;
                 g_referenceM1Power = CalculateM1PowerForBasePrice(g_basePriceCached);
                 
+                #ifdef ENABLE_DEBUG_LOGS
                 if(!g_systemInitialized)
                 {
                     Print("╔═══════════════════════════════════════════════════════════════╗");
                     Print("║  🆕 BASE PRICE INIT: ", DoubleToString(g_basePriceCached, Digits), " | M1: ", DoubleToString(g_referenceM1Power, 5));
                     Print("╚═══════════════════════════════════════════════════════════════╝");
                 }
+                #endif
             }
         }
     }
@@ -470,12 +496,14 @@ void InitializeBasePriceSystem()
             g_basePriceCached = currentBid;
             g_referenceM1Power = CalculateM1PowerForBasePrice(g_basePriceCached);
             
+            #ifdef ENABLE_DEBUG_LOGS
             if(!g_systemInitialized)
             {
                 Print("╔═══════════════════════════════════════════════════════════════╗");
                 Print("║  🆕 BASE PRICE INIT (First Run): ", DoubleToString(g_basePriceCached, Digits), " | M1: ", DoubleToString(g_referenceM1Power, 5));
                 Print("╚═══════════════════════════════════════════════════════════════╝");
             }
+            #endif
         }
     }
     
@@ -486,6 +514,7 @@ void InitializeBasePriceSystem()
         CleanupOldHistory(DEFAULT_DAYS_TO_KEEP);
         
         // Print and save history table on first initialization
+        #ifdef ENABLE_DEBUG_LOGS
         if(g_historyCount > 0)
         {
             Print("╔═══════════════════════════════════════════════════════════════╗");
@@ -503,11 +532,16 @@ void InitializeBasePriceSystem()
             Print("║  🆕 FIRST RUN TODAY - REBUILDING HISTORY FROM START OF DAY   ║");
             Print("║  Current time: ", TimeToString(gmtTime, TIME_DATE|TIME_MINUTES));
             Print("╚═══════════════════════════════════════════════════════════════╝");
+        }
+        #endif
             
-            // Rebuild history from start of day (like Java)
+        // Rebuild history from start of day (like Java) - always run regardless of debug mode
+        if(g_historyCount == 0)
+        {
             RebuildHistoryFromStartOfDay();
             
             // Print rebuilt history
+            #ifdef ENABLE_DEBUG_LOGS
             if(g_historyCount > 0)
             {
                 Print("╔═══════════════════════════════════════════════════════════════╗");
@@ -518,6 +552,7 @@ void InitializeBasePriceSystem()
                 PrintBasePriceHistory();
                 SaveBasePriceHistoryToFile();
             }
+            #endif
         }
     }
     
@@ -604,7 +639,9 @@ int FindLastM1CandleInBlock(const datetime blockStart, const datetime blockEnd)
     int totalM1Bars = iBars(Symbol(), PERIOD_M1);
     if(totalM1Bars <= 0)
     {
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] FindLastM1CandleInBlock() - No M1 bars available");
+#endif
         return -1;
     }
     
@@ -638,6 +675,7 @@ int FindLastM1CandleInBlock(const datetime blockStart, const datetime blockEnd)
         }
     }
     
+    #ifdef ENABLE_DEBUG_LOGS
     if(lastBarIdx != -1)
     {
         Print("[BasePriceManager] FindLastM1CandleInBlock() - Found M1 bar #", lastBarIdx, 
@@ -651,6 +689,7 @@ int FindLastM1CandleInBlock(const datetime blockStart, const datetime blockEnd)
               TimeToString(blockStart, TIME_MINUTES), "-",
               TimeToString(blockEnd, TIME_MINUTES), "]");
     }
+    #endif
     
     return lastBarIdx;
 }
@@ -664,7 +703,9 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
                        const string &rebuiltHistory[], const int rebuiltCount,
                        string &mergedHistory[], int &mergedCount)
 {
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] MergeHistoryLists() - Merging ", existingCount, " existing + ", rebuiltCount, " rebuilt entries");
+#endif
     
     // Use a simple map approach: store time blocks we've seen
     string timeBlocks[];
@@ -736,7 +777,9 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
         }
         else
         {
+#ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] MergeHistoryLists() - Skipping duplicate time block: ", timeBlock);
+#endif
         }
     }
     
@@ -766,7 +809,9 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
     }
     mergedCount = totalEntries;
     
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] MergeHistoryLists() - Merged result: ", mergedCount, " total entries");
+#endif
 }
 
 //+------------------------------------------------------------------+
@@ -806,20 +851,24 @@ int FindLastBarInPreviousBlock(const datetime currentBlockStart, const datetime 
             {
                 targetBarIdx = i;
                 targetBarTime = Time[i];
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("⚠️ No bar found in previous 30-min block [", 
                       TimeToString(previousBlockStart, TIME_MINUTES), "-",
                       TimeToString(currentBlockStart, TIME_MINUTES), 
                       "], using last bar before current block at ", 
                       TimeToString(targetBarTime, TIME_MINUTES));
+                #endif
                 break;
             }
         }
     }
     else
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("✓ Found bar #", targetBarIdx, " at ", TimeToString(targetBarTime, TIME_MINUTES),
               " in previous block [", TimeToString(previousBlockStart, TIME_MINUTES), "-",
               TimeToString(currentBlockStart, TIME_MINUTES), "]");
+        #endif
     }
     
     return targetBarIdx;
@@ -894,7 +943,9 @@ void AddBasePriceHistoryEntry(const datetime blockTime, const double thirtyMinPr
         SetHistoryEntry(g_historyCount, entry);
         g_historyCount++;
         
+#ifdef ENABLE_DEBUG_LOGS
         Print("📝 History: ", entry);
+#endif
         
         // Persist to file
         MqlDateTime dt;
@@ -902,12 +953,16 @@ void AddBasePriceHistoryEntry(const datetime blockTime, const double thirtyMinPr
         int dayOfYear = dt.day_of_year + 1;  // Convert from 0-based to 1-based
         if(!AppendBasePriceHistoryEntry(dt.year, dayOfYear, entry))
         {
+#ifdef ENABLE_DEBUG_LOGS
             Print("⚠️ WARNING: Failed to persist history entry to file");
+#endif
         }
     }
     else
     {
+#ifdef ENABLE_DEBUG_LOGS
         Print("⚠️ Skipping duplicate history entry for block ", timeStr);
+#endif
     }
 }
 
@@ -958,7 +1013,9 @@ bool UpdateBasePrice()
         // Only log once per block to avoid spam
         if(g_lastProcessedBlockTimestamp != previousBlockStart)
         {
+#ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] UpdateBasePrice() - Entry already exists for block ", blockTimeStr, " (GMT), skipping");
+#endif
             g_lastProcessedBlockTimestamp = previousBlockStart;
         }
         return false;
@@ -970,13 +1027,27 @@ bool UpdateBasePrice()
     if(currentDayOfYear != g_lastHistoryDay || dt.year != g_lastHistoryYear)
     {
         // New day - reset history
+#ifdef ENABLE_DEBUG_LOGS
         Print("╔═══════════════════════════════════════════════════════════════╗");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
         Print("║  🆕 NEW DAY DETECTED - RESETTING BASE PRICE HISTORY           ║");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
         Print("╠═══════════════════════════════════════════════════════════════╣");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
         Print("║  Old Date: ", g_lastHistoryYear, "/", g_lastHistoryDay);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
         Print("║  New Date: ", dt.year, "/", currentDayOfYear);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
         Print("║  Action: Clearing all history and resetting base price");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
         Print("╚═══════════════════════════════════════════════════════════════╝");
+#endif
         
         ResizeHistory(0);
         g_historyCount = 0;
@@ -997,14 +1068,18 @@ bool UpdateBasePrice()
     // Validate bar exists
     if(m30BarTime == 0)
     {
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] UpdateBasePrice() - ERROR: No M30 bar available");
+#endif
         return false;
     }
     
     // Validate price
     if(newBasePrice <= 0.0)
     {
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] UpdateBasePrice() - ERROR: Invalid M30 close price: ", newBasePrice);
+#endif
         return false;
     }
     
@@ -1016,16 +1091,36 @@ bool UpdateBasePrice()
     datetime serverNow = TimeCurrent();
     int timezoneOffsetHours = (int)((serverNow - gmtNow) / 3600);
     
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ╔═══════════════════════════════════════════════════════════════╗");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ║  M30 BAR DETAILS                                              ║");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ╠═══════════════════════════════════════════════════════════════╣");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ║  Bar Index:        ", m30BarIdx);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ║  Server Time:      ", TimeToString(m30BarTime, TIME_DATE|TIME_MINUTES));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ║  GMT Time:         ", TimeToString(m30BarTimeGMT, TIME_DATE|TIME_MINUTES));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ║  Expected Block:   ", TimeToString(previousBlockStartGMT, TIME_DATE|TIME_MINUTES), " (GMT)");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ║  Close Price:      ", DoubleToString(newBasePrice, Digits));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ║  Timezone Offset:  GMT", (timezoneOffsetHours >= 0 ? "+" : ""), timezoneOffsetHours, " hours");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ╚═══════════════════════════════════════════════════════════════╝");
+#endif
     
     // Check if this is first update of the day
     if(g_basePriceCached == EMPTY_VALUE || g_basePriceCached == 0.0)
@@ -1038,7 +1133,9 @@ bool UpdateBasePrice()
         AddBasePriceHistoryEntry(m30BarTime, newBasePrice, newBasePrice, 
                                  "-", 0.0, 0.0, g_referenceM1Power);
         
+#ifdef ENABLE_DEBUG_LOGS
         Print("INIT: Base price ", DoubleToString(newBasePrice, Digits), " | M1: ", DoubleToString(g_referenceM1Power, 5));
+#endif
         return true;
     }
     
@@ -1071,8 +1168,10 @@ bool UpdateBasePrice()
         AddBasePriceHistoryEntry(m30BarTime, newBasePrice, newBasePrice, 
                                  okStatus, deltaAbsPct, oldPowerM1, newPowerM1);
         
+#ifdef ENABLE_DEBUG_LOGS
         Print("OK: Base price updated to ", DoubleToString(newBasePrice, Digits), 
               " (D=", DoubleToString(deltaAbsPct, 3), "%)");
+#endif
         
         // Save history table to file after update
         SaveBasePriceHistoryToFile();
@@ -1088,8 +1187,10 @@ bool UpdateBasePrice()
         AddBasePriceHistoryEntry(m30BarTime, newBasePrice, g_basePriceCached, 
                                  skipStatus, deltaAbsPct, oldPowerM1, newPowerM1);
         
+#ifdef ENABLE_DEBUG_LOGS
         Print("SKIP: Base price unchanged at ", DoubleToString(g_basePriceCached, Digits),
               " (D=", DoubleToString(deltaAbsPct, 3), "%)");
+#endif
         
         // Save history table to file after skip
         SaveBasePriceHistoryToFile();
@@ -1105,9 +1206,15 @@ bool UpdateBasePrice()
 //+------------------------------------------------------------------+
 void RebuildHistoryFromStartOfDay()
 {
+#ifdef ENABLE_DEBUG_LOGS
     Print("╔═══════════════════════════════════════════════════════════════╗");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  REBUILD HISTORY FROM START OF DAY                           ║");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("╚═══════════════════════════════════════════════════════════════╝");
+#endif
     
     // CRITICAL: Find start of trading day
     // Strategy: Dynamic Detection → Market Type Default
@@ -1122,8 +1229,10 @@ void RebuildHistoryFromStartOfDay()
     {
         // Use dynamic detection from data gaps
         startOfDayGMT = FindCurrentSessionStart(PERIOD_M1);
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] Using DYNAMIC detection: Trading day starts at ", 
               TimeToString(startOfDayGMT, TIME_DATE|TIME_MINUTES));
+#endif
     }
     else
     {
@@ -1131,8 +1240,10 @@ void RebuildHistoryFromStartOfDay()
         int startHour = GetTradingDayStartHour(Symbol());
         ENUM_MARKET_TYPE marketType = DetectMarketType(Symbol());
         
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] Symbol: ", Symbol(), " | Market Type: ", GetMarketTypeName(marketType), 
               " | Trading day starts at: ", startHour, ":00 GMT");
+#endif
         
         MqlDateTime dtGMT;
         TimeToStruct(gmtTime, dtGMT);
@@ -1148,11 +1259,15 @@ void RebuildHistoryFromStartOfDay()
         if(startHour == 22 && gmtTime < startOfDayGMT)
         {
             startOfDayGMT -= 24 * 60 * 60; // Go back one day
+#ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] Adjusted start time to previous day (before 22:00)");
+#endif
         }
         
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] Using MARKET TYPE default: Trading day starts at ", 
               TimeToString(startOfDayGMT, TIME_DATE|TIME_MINUTES));
+#endif
     }
     
     // Convert to Server Time for M30 bar access
@@ -1169,16 +1284,26 @@ void RebuildHistoryFromStartOfDay()
     // Convert to Server Time for M30 bar access
     datetime currentBlockStartServer = ConvertGMTToServer(currentBlockStartGMT);
     
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] Start of day (Server): ", TimeToString(startOfDayServer, TIME_DATE|TIME_MINUTES));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] Start of day (GMT): ", TimeToString(startOfDayGMT, TIME_DATE|TIME_MINUTES));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] Current block (Server): ", TimeToString(currentBlockStartServer, TIME_DATE|TIME_MINUTES));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] Current block (GMT): ", TimeToString(currentBlockStartGMT, TIME_DATE|TIME_MINUTES));
+#endif
     
     // Calculate number of completed 30-minute blocks (in Server Time)
     int totalMinutes = (int)((currentBlockStartServer - startOfDayServer) / 60);
     int totalBlocks = totalMinutes / 30;
     
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] Total completed blocks to rebuild: ", totalBlocks);
+#endif
     
     // Store existing history for merge
     string existingHistory[];
@@ -1215,7 +1340,9 @@ void RebuildHistoryFromStartOfDay()
         // Check if entry already exists in existing history (skip if exists)
         if(HistoryEntryExists(blockTimeStr))
         {
+#ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] Block ", blockTimeStr, " already exists, skipping");
+#endif
             continue;
         }
         
@@ -1226,8 +1353,10 @@ void RebuildHistoryFromStartOfDay()
         if(m30BarIdx == -1)
         {
             // No M30 data available for this block
+#ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] ⚠️ No M30 data for block ", blockTimeStr, 
                   " (GMT), Server: ", TimeToString(blockStartServer, TIME_MINUTES));
+#endif
             missingDataCount++;
             continue;
         }
@@ -1238,16 +1367,20 @@ void RebuildHistoryFromStartOfDay()
         // Validate M30 candle price
         if(closePrice <= 0.0)
         {
+#ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] ⚠️ Invalid M30 candle price for block ", blockTimeStr, ": ", closePrice);
+#endif
             missingDataCount++;
             continue;
         }
         
         // Verify the M30 bar (for debugging)
         datetime m30BarTime = iTime(Symbol(), PERIOD_M30, m30BarIdx);
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] Block ", blockTimeStr, 
               " | M30 Bar: ", TimeToString(m30BarTime, TIME_MINUTES),
               " | Close: ", DoubleToString(closePrice, Digits));
+#endif
         
         // Calculate M1 power for this candle
         double newM1Power = CalculateM1PowerForBasePrice(closePrice);
@@ -1268,7 +1401,9 @@ void RebuildHistoryFromStartOfDay()
             successCount++;
             isFirstEntry = false;
             
+#ifdef ENABLE_DEBUG_LOGS
             Print("[BasePriceManager] INIT: ", blockTimeStr, " | Price: ", DoubleToString(closePrice, Digits));
+#endif
             continue;
         }
         
@@ -1326,19 +1461,41 @@ void RebuildHistoryFromStartOfDay()
         rebuiltHistory[rebuiltCount] = entry;
         rebuiltCount++;
         
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] ", status, ": ", blockTimeStr, " | Price: ", DoubleToString(closePrice, Digits));
+#endif
     }
     
+#ifdef ENABLE_DEBUG_LOGS
     Print("╔═══════════════════════════════════════════════════════════════╗");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  REBUILD STATISTICS                                           ║");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("╠═══════════════════════════════════════════════════════════════╣");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Total Blocks: ", totalBlocks);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Success: ", successCount);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Skipped: ", skipCount);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Missing Data: ", missingDataCount);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Rebuilt Entries: ", rebuiltCount);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Existing Entries: ", existingCount);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("╚═══════════════════════════════════════════════════════════════╝");
+#endif
     
     // Merge existing and rebuilt history
     string mergedHistory[];
@@ -1361,12 +1518,24 @@ void RebuildHistoryFromStartOfDay()
     TimeToStruct(TimeGMT(), dtSave);
     SaveBasePriceHistory(dtSave.year, dtSave.day_of_year + 1, mergedHistory, g_historyCount);
     
+#ifdef ENABLE_DEBUG_LOGS
     Print("╔═══════════════════════════════════════════════════════════════╗");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  ✅ REBUILD COMPLETE                                          ║");
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Total Entries: ", g_historyCount);
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  Base Price: ", DoubleToString(g_basePriceCached, Digits));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("║  M1 Power: ", DoubleToString(g_referenceM1Power, 5));
+#endif
+#ifdef ENABLE_DEBUG_LOGS
     Print("╚═══════════════════════════════════════════════════════════════╝");
+#endif
 }
 
 //+------------------------------------------------------------------+
@@ -1388,8 +1557,11 @@ double GetBasePriceForTH()
 //+------------------------------------------------------------------+
 void PrintBasePriceHistory()
 {
-    if(!inpDebugMode) return;  // Only show in debug mode
+    #ifndef ENABLE_DEBUG_LOGS
+    return;  // Compile-time removal in production
+    #endif
     
+    #ifdef ENABLE_DEBUG_LOGS
     if(g_historyCount == 0)
     {
         Print("📊 Base Price History: No entries yet");
@@ -1446,6 +1618,7 @@ void PrintBasePriceHistory()
     }
     
     Print("+---------------------------------------------------------------------------------------------------------------------+");
+    #endif
 }
 
 //+------------------------------------------------------------------+
@@ -1470,7 +1643,9 @@ void SaveBasePriceHistoryToFile()
     
     if(fileHandle == INVALID_HANDLE)
     {
+#ifdef ENABLE_DEBUG_LOGS
         Print("[BasePriceManager] SaveHistoryToFile: ERROR - Failed to create log file");
+#endif
         return;
     }
     
@@ -1570,7 +1745,9 @@ void SaveBasePriceHistoryToFile()
     
     FileClose(fileHandle);
     
+#ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] SaveHistoryToFile: Saved ", g_historyCount, " entries to ", filename);
+#endif
 }
 
 
@@ -1580,7 +1757,7 @@ void SaveBasePriceHistoryToFile()
 //+------------------------------------------------------------------+
 void CleanupBasePriceManager()
 {
-    if(inpDebugMode) Print("[BasePriceManager] CleanupBasePriceManager() - Freeing ", g_symbolStateCount, " symbol states");
+    DEBUG_PRINTF("[BasePriceManager] CleanupBasePriceManager() - Freeing ", IntegerToString(g_symbolStateCount) + " symbol states");
     
     // Free nested arrays within each state
     for(int i = 0; i < g_symbolStateCount; i++)
@@ -1598,5 +1775,5 @@ void CleanupBasePriceManager()
         g_symbolStateCount = 0;
     }
     
-    if(inpDebugMode) Print("[BasePriceManager] CleanupBasePriceManager() - Cleanup complete");
+    DEBUG_PRINT("[BasePriceManager] CleanupBasePriceManager() - Cleanup complete");
 }

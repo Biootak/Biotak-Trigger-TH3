@@ -13,6 +13,15 @@
 #define MAX_FILE_SIZE_KB 1024  // 1MB max file size for safety
 
 //+------------------------------------------------------------------+
+//| Debug logging helper - only prints in DEBUG build                |
+//| NOTE: Use #ifdef ENABLE_DEBUG_LOGS directly for multi-arg logs   |
+//+------------------------------------------------------------------+
+
+// Helper function for history logging - checks HISTORY_LOG_ENABLED at runtime
+// This allows variadic Print() calls while still being controlled by build mode
+#define HISTORY_PRINT if(HISTORY_LOG_ENABLED) Print
+
+//+------------------------------------------------------------------+
 //| Get history file path for a specific date and symbol             |
 //| Format: .biotak/history/base_price_history_SYMBOL_YYYY_DDD.txt   |
 //+------------------------------------------------------------------+
@@ -65,7 +74,7 @@ int LoadBasePriceHistory(int year, int dayOfYear, string &history[])
             {
                 if(attempt == 0)
                 {
-                    Print("[BasePriceHistoryManager] LoadHistory: No history file found for ", year, "/", dayOfYear);
+                    HISTORY_PRINT("[BasePriceHistoryManager] LoadHistory: No history file found for ", year, "/", dayOfYear);
                 }
                 ArrayResize(history, 0);
                 return 0;
@@ -74,13 +83,13 @@ int LoadBasePriceHistory(int year, int dayOfYear, string &history[])
             // File might be locked - retry
             if(attempt < maxRetries - 1)
             {
-                Print("[BasePriceHistoryManager] LoadHistory: File locked (error ", errorCode, "), retrying...");
+                HISTORY_PRINT("[BasePriceHistoryManager] LoadHistory: File locked (error ", errorCode, "), retrying...");
                 Sleep(retryDelay);
                 continue;
             }
             else
             {
-                Print("[BasePriceHistoryManager] LoadHistory: ERROR - Failed to open file after ", maxRetries, " attempts");
+                HISTORY_PRINT("[BasePriceHistoryManager] LoadHistory: ERROR - Failed to open file after ", maxRetries, " attempts");
                 ArrayResize(history, 0);
                 return 0;
             }
@@ -110,7 +119,7 @@ int LoadBasePriceHistory(int year, int dayOfYear, string &history[])
             if(StringFind(line, "|") == -1)
             {
                 invalidLines++;
-                Print("[BasePriceHistoryManager] LoadHistory: WARNING - Invalid line format: ", line);
+                HISTORY_PRINT("[BasePriceHistoryManager] LoadHistory: WARNING - Invalid line format: ", line);
                 continue;
             }
             
@@ -123,13 +132,13 @@ int LoadBasePriceHistory(int year, int dayOfYear, string &history[])
         
         if(attempt > 0)
         {
-            Print("[BasePriceHistoryManager] LoadHistory: Success after ", attempt + 1, " attempts");
+            HISTORY_PRINT("[BasePriceHistoryManager] LoadHistory: Success after ", attempt + 1, " attempts");
         }
         
-        Print("[BasePriceHistoryManager] LoadHistory: Loaded ", count, " valid entries from ", filePath);
+        HISTORY_PRINT("[BasePriceHistoryManager] LoadHistory: Loaded ", count, " valid entries from ", filePath);
         if(emptyLines > 0 || invalidLines > 0)
         {
-            Print("[BasePriceHistoryManager] LoadHistory: Skipped ", emptyLines, " empty lines and ", invalidLines, " invalid lines");
+            HISTORY_PRINT("[BasePriceHistoryManager] LoadHistory: Skipped ", emptyLines, " empty lines and ", invalidLines, " invalid lines");
         }
         
         return count;
@@ -164,13 +173,13 @@ bool SaveBasePriceHistory(int year, int dayOfYear, const string &history[], int 
             int errorCode = GetLastError();
             if(attempt < maxRetries - 1)
             {
-                Print("[BasePriceHistoryManager] SaveHistory: Temp file locked (error ", errorCode, "), retrying...");
+                HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: Temp file locked (error ", errorCode, "), retrying...");
                 Sleep(retryDelay);
                 continue;
             }
             else
             {
-                Print("[BasePriceHistoryManager] SaveHistory: ERROR - Failed to create temp file after ", maxRetries, " attempts");
+                HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: ERROR - Failed to create temp file after ", maxRetries, " attempts");
                 return false;
             }
         }
@@ -191,14 +200,14 @@ bool SaveBasePriceHistory(int year, int dayOfYear, const string &history[], int 
                 int deleteError = GetLastError();
                 if(attempt < maxRetries - 1)
                 {
-                    Print("[BasePriceHistoryManager] SaveHistory: Failed to delete old file (error ", deleteError, "), retrying...");
+                    HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: Failed to delete old file (error ", deleteError, "), retrying...");
                     FileDelete(tempPath);  // Clean up temp file
                     Sleep(retryDelay);
                     continue;
                 }
                 else
                 {
-                    Print("[BasePriceHistoryManager] SaveHistory: WARNING - Could not delete old file, keeping temp file");
+                    HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: WARNING - Could not delete old file, keeping temp file");
                     // Continue anyway - temp file has the data
                 }
             }
@@ -210,13 +219,13 @@ bool SaveBasePriceHistory(int year, int dayOfYear, const string &history[], int 
             int moveError = GetLastError();
             if(attempt < maxRetries - 1)
             {
-                Print("[BasePriceHistoryManager] SaveHistory: Failed to rename temp file (error ", moveError, "), retrying...");
+                HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: Failed to rename temp file (error ", moveError, "), retrying...");
                 Sleep(retryDelay);
                 continue;
             }
             else
             {
-                Print("[BasePriceHistoryManager] SaveHistory: ERROR - Failed to rename temp file after ", maxRetries, " attempts");
+                HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: ERROR - Failed to rename temp file after ", maxRetries, " attempts");
                 return false;
             }
         }
@@ -224,10 +233,10 @@ bool SaveBasePriceHistory(int year, int dayOfYear, const string &history[], int 
         // Success
         if(attempt > 0)
         {
-            Print("[BasePriceHistoryManager] SaveHistory: Success after ", attempt + 1, " attempts");
+            HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: Success after ", attempt + 1, " attempts");
         }
         
-        Print("[BasePriceHistoryManager] SaveHistory: Saved ", count, " history entries to ", filePath);
+        HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: Saved ", count, " history entries to ", filePath);
         return true;
     }
     
@@ -264,7 +273,7 @@ bool AppendBasePriceHistoryEntry(int year, int dayOfYear, const string entry)
             
             if(attempt > 0)
             {
-                Print("[BasePriceHistoryManager] AppendEntry: Success after ", attempt + 1, " attempts");
+                HISTORY_PRINT("[BasePriceHistoryManager] AppendEntry: Success after ", attempt + 1, " attempts");
             }
             
             return true;
@@ -274,12 +283,12 @@ bool AppendBasePriceHistoryEntry(int year, int dayOfYear, const string entry)
         int errorCode = GetLastError();
         if(attempt < maxRetries - 1)
         {
-            Print("[BasePriceHistoryManager] AppendEntry: File locked (error ", errorCode, "), retrying in ", retryDelay, "ms...");
+            HISTORY_PRINT("[BasePriceHistoryManager] AppendEntry: File locked (error ", errorCode, "), retrying in ", retryDelay, "ms...");
             Sleep(retryDelay);
         }
         else
         {
-            Print("[BasePriceHistoryManager] AppendEntry: ERROR - Failed after ", maxRetries, " attempts. Error: ", errorCode);
+            HISTORY_PRINT("[BasePriceHistoryManager] AppendEntry: ERROR - Failed after ", maxRetries, " attempts. Error: ", errorCode);
         }
     }
     
@@ -346,7 +355,7 @@ int DeduplicateHistory(string &history[], int count)
     int duplicatesRemoved = count - uniqueCount;
     if(duplicatesRemoved > 0)
     {
-        Print("[BasePriceHistoryManager] DeduplicateHistory: WARNING - Removed ", duplicatesRemoved, " duplicate entries");
+        HISTORY_PRINT("[BasePriceHistoryManager] DeduplicateHistory: WARNING - Removed ", duplicatesRemoved, " duplicate entries");
     }
     
     // Copy unique entries back to history array
@@ -376,7 +385,7 @@ bool VerifyHistoryFileIntegrity(int year, int dayOfYear)
     int fileHandle = FileOpen(filePath, FILE_READ | FILE_BIN);
     if(fileHandle == INVALID_HANDLE)
     {
-        Print("[BasePriceHistoryManager] VerifyIntegrity: Cannot open file for size check");
+        HISTORY_PRINT("[BasePriceHistoryManager] VerifyIntegrity: Cannot open file for size check");
         return false;
     }
     
@@ -386,14 +395,14 @@ bool VerifyHistoryFileIntegrity(int year, int dayOfYear)
     // Check if file is too large (possible corruption)
     if(fileSize > MAX_FILE_SIZE_KB * 1024)
     {
-        Print("[BasePriceHistoryManager] VerifyIntegrity: WARNING - File too large (", fileSize, " bytes), possible corruption");
+        HISTORY_PRINT("[BasePriceHistoryManager] VerifyIntegrity: WARNING - File too large (", fileSize, " bytes), possible corruption");
         return false;
     }
     
     // Check if file is empty
     if(fileSize == 0)
     {
-        Print("[BasePriceHistoryManager] VerifyIntegrity: WARNING - File is empty");
+        HISTORY_PRINT("[BasePriceHistoryManager] VerifyIntegrity: WARNING - File is empty");
         return false;
     }
     
@@ -406,7 +415,7 @@ bool VerifyHistoryFileIntegrity(int year, int dayOfYear)
 //+------------------------------------------------------------------+
 int RepairHistoryFile(int year, int dayOfYear)
 {
-    Print("[BasePriceHistoryManager] RepairHistoryFile: Attempting to repair file for ", year, "/", dayOfYear);
+    HISTORY_PRINT("[BasePriceHistoryManager] RepairHistoryFile: Attempting to repair file for ", year, "/", dayOfYear);
     
     string filePath = GetHistoryFilePath(year, dayOfYear);
     string backupPath = filePath + ".backup";
@@ -421,7 +430,7 @@ int RepairHistoryFile(int year, int dayOfYear)
         
         if(!FileMove(filePath, 0, backupPath, 0))
         {
-            Print("[BasePriceHistoryManager] RepairHistoryFile: ERROR - Cannot create backup");
+            HISTORY_PRINT("[BasePriceHistoryManager] RepairHistoryFile: ERROR - Cannot create backup");
             return -1;
         }
     }
@@ -433,7 +442,7 @@ int RepairHistoryFile(int year, int dayOfYear)
     int fileHandle = FileOpen(backupPath, FILE_READ | FILE_TXT | FILE_ANSI);
     if(fileHandle == INVALID_HANDLE)
     {
-        Print("[BasePriceHistoryManager] RepairHistoryFile: ERROR - Cannot open backup file");
+        HISTORY_PRINT("[BasePriceHistoryManager] RepairHistoryFile: ERROR - Cannot open backup file");
         return -1;
     }
     
@@ -460,12 +469,12 @@ int RepairHistoryFile(int year, int dayOfYear)
         bool saved = SaveBasePriceHistory(year, dayOfYear, history, count);
         if(saved)
         {
-            Print("[BasePriceHistoryManager] RepairHistoryFile: Successfully recovered ", count, " entries");
+            HISTORY_PRINT("[BasePriceHistoryManager] RepairHistoryFile: Successfully recovered ", count, " entries");
             return count;
         }
     }
     
-    Print("[BasePriceHistoryManager] RepairHistoryFile: ERROR - Could not recover any entries");
+    HISTORY_PRINT("[BasePriceHistoryManager] RepairHistoryFile: ERROR - Could not recover any entries");
     return -1;
 }
 
@@ -522,7 +531,7 @@ int MigrateToNewFormat(string &history[], int count)
     
     if(migratedCount > 0)
     {
-        Print("[BasePriceHistoryManager] MigrateToNewFormat: Migrated ", migratedCount, " entries from old format to new format");
+        HISTORY_PRINT("[BasePriceHistoryManager] MigrateToNewFormat: Migrated ", migratedCount, " entries from old format to new format");
     }
     
     return migratedCount;
@@ -573,8 +582,8 @@ void CleanupOldHistory(int daysToKeep = DEFAULT_DAYS_TO_KEEP)
     int skippedCount = 0;
     int errorCount = 0;
     
-    Print("[BasePriceHistoryManager] CleanupOldHistory: Searching for files older than ", daysToKeep, " days...");
-    Print("[BasePriceHistoryManager] CleanupOldHistory: Pattern: ", searchPattern);
+    HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: Searching for files older than ", daysToKeep, " days...");
+    HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: Pattern: ", searchPattern);
     
     // Find first file
     long searchHandle = FileFindFirst(searchPattern, filename);
@@ -582,7 +591,7 @@ void CleanupOldHistory(int daysToKeep = DEFAULT_DAYS_TO_KEEP)
     if(searchHandle == INVALID_HANDLE)
     {
         // No files found - this is normal
-        Print("[BasePriceHistoryManager] CleanupOldHistory: No history files found for ", currentSymbol);
+        HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: No history files found for ", currentSymbol);
         return;
     }
     
@@ -610,7 +619,7 @@ void CleanupOldHistory(int daysToKeep = DEFAULT_DAYS_TO_KEEP)
             // Validate parsed values
             if(fileYear < 2020 || fileYear > 2100 || fileDay < 1 || fileDay > 366)
             {
-                Print("[BasePriceHistoryManager] CleanupOldHistory: WARNING - Invalid date in filename: ", filename);
+                HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: WARNING - Invalid date in filename: ", filename);
                 errorCount++;
                 continue;
             }
@@ -621,7 +630,7 @@ void CleanupOldHistory(int daysToKeep = DEFAULT_DAYS_TO_KEEP)
             // Check if file is older than cutoff
             if(fileTime < cutoffTime)
             {
-                Print("[BasePriceHistoryManager] CleanupOldHistory: Deleting old file: ", filename, 
+                HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: Deleting old file: ", filename, 
                       " (", TimeToString(fileTime, TIME_DATE), ")");
                 
                 // Try to delete with retry logic
@@ -639,12 +648,12 @@ void CleanupOldHistory(int daysToKeep = DEFAULT_DAYS_TO_KEEP)
                         int errorCode = GetLastError();
                         if(retry < 2)
                         {
-                            Print("[BasePriceHistoryManager] CleanupOldHistory: Delete failed (error ", errorCode, "), retrying...");
+                            HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: Delete failed (error ", errorCode, "), retrying...");
                             Sleep(100);
                         }
                         else
                         {
-                            Print("[BasePriceHistoryManager] CleanupOldHistory: WARNING - Failed to delete: ", fullPath, " (error ", errorCode, ")");
+                            HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: WARNING - Failed to delete: ", fullPath, " (error ", errorCode, ")");
                             errorCount++;
                         }
                     }
@@ -657,7 +666,7 @@ void CleanupOldHistory(int daysToKeep = DEFAULT_DAYS_TO_KEEP)
         }
         else
         {
-            Print("[BasePriceHistoryManager] CleanupOldHistory: WARNING - Could not parse filename: ", filename);
+            HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: WARNING - Could not parse filename: ", filename);
             errorCount++;
         }
     }
@@ -666,7 +675,7 @@ void CleanupOldHistory(int daysToKeep = DEFAULT_DAYS_TO_KEEP)
     FileFindClose(searchHandle);
     
     // Summary
-    Print("[BasePriceHistoryManager] CleanupOldHistory: Complete - Deleted: ", deletedCount, 
+    HISTORY_PRINT("[BasePriceHistoryManager] CleanupOldHistory: Complete - Deleted: ", deletedCount, 
           ", Kept: ", skippedCount, ", Errors: ", errorCount);
 }
 
@@ -696,7 +705,7 @@ void CleanupTemporaryFiles()
             if(FileDelete(fullPath))
             {
                 deletedCount++;
-                Print("[BasePriceHistoryManager] CleanupTemporaryFiles: Deleted temp file: ", filename);
+                HISTORY_PRINT("[BasePriceHistoryManager] CleanupTemporaryFiles: Deleted temp file: ", filename);
             }
         }
         while(FileFindNext(searchHandle, filename));
@@ -716,7 +725,7 @@ void CleanupTemporaryFiles()
             if(FileDelete(fullPath))
             {
                 deletedCount++;
-                Print("[BasePriceHistoryManager] CleanupTemporaryFiles: Deleted backup file: ", filename);
+                HISTORY_PRINT("[BasePriceHistoryManager] CleanupTemporaryFiles: Deleted backup file: ", filename);
             }
         }
         while(FileFindNext(searchHandle, filename));
@@ -726,7 +735,7 @@ void CleanupTemporaryFiles()
     
     if(deletedCount > 0)
     {
-        Print("[BasePriceHistoryManager] CleanupTemporaryFiles: Cleaned up ", deletedCount, " temporary files");
+        HISTORY_PRINT("[BasePriceHistoryManager] CleanupTemporaryFiles: Cleaned up ", deletedCount, " temporary files");
     }
 }
 
@@ -753,7 +762,7 @@ bool CheckHistoryFormatVersion(int currentVersion)
     // If version doesn't match, cleanup is needed
     if(storedVersion != currentVersion)
     {
-        Print("[BasePriceHistoryManager] History format version mismatch: stored=", storedVersion, ", current=", currentVersion);
+        HISTORY_PRINT("[BasePriceHistoryManager] History format version mismatch: stored=", storedVersion, ", current=", currentVersion);
         return false;
     }
     
@@ -771,11 +780,11 @@ void UpdateHistoryFormatVersion(int currentVersion)
     {
         FileWriteString(fileHandle, IntegerToString(currentVersion));
         FileClose(fileHandle);
-        Print("[BasePriceHistoryManager] Updated history format version to: ", currentVersion);
+        HISTORY_PRINT("[BasePriceHistoryManager] Updated history format version to: ", currentVersion);
     }
     else
     {
-        Print("[BasePriceHistoryManager] ERROR: Failed to write version file");
+        HISTORY_PRINT("[BasePriceHistoryManager] ERROR: Failed to write version file");
     }
 }
 
@@ -794,7 +803,7 @@ void DeleteAllHistoryFiles()
     string filename;
     int deletedCount = 0;
     
-    Print("[BasePriceHistoryManager] Deleting all history files due to format version change...");
+    HISTORY_PRINT("[BasePriceHistoryManager] Deleting all history files due to format version change...");
     
     long searchHandle = FileFindFirst(searchPattern, filename);
     
@@ -806,7 +815,7 @@ void DeleteAllHistoryFiles()
             if(FileDelete(fullPath))
             {
                 deletedCount++;
-                Print("[BasePriceHistoryManager] Deleted: ", filename);
+                HISTORY_PRINT("[BasePriceHistoryManager] Deleted: ", filename);
             }
         }
         while(FileFindNext(searchHandle, filename));
@@ -814,5 +823,5 @@ void DeleteAllHistoryFiles()
         FileFindClose(searchHandle);
     }
     
-    Print("[BasePriceHistoryManager] Deleted ", deletedCount, " history files");
+    HISTORY_PRINT("[BasePriceHistoryManager] Deleted ", deletedCount, " history files");
 }

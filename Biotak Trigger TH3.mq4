@@ -3,11 +3,17 @@
 //+------------------------------------------------------------------+
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link      "@biotak"
-#property version   "3.04"
+#property version   "3.05"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.04 - Performance & Memory Audit Complete"
-#property description "Critical memory leaks fixed, API calls optimized, monitoring added"
+#property description "Version 3.05 - Build Configuration System Added"
+#property description "Debug/Production modes with compile-time optimization"
+
+// ═══════════════════════════════════════════════════════════════════
+// BUILD CONFIG - Must be first include!
+// برای تغییر مود، فایل BuildConfig.mqh را ویرایش کنید
+// ═══════════════════════════════════════════════════════════════════
+#include "Biotak\BuildConfig.mqh"
 
 #include "Biotak\PropertiesAndInputs.mqh"
 #include "Biotak\ConstantsAndEnums.mqh"

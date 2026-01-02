@@ -84,12 +84,12 @@ void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
         }
         g_cachedBaseMultiplier = baseMultiplier;
         
-        if(inpDebugMode) {
-            Print("📊 Structure intervals calculated for base ", baseMultiplier, 
-                  ": L1=", g_cachedIntervals[0], ", L2=", g_cachedIntervals[1], 
-                  ", L3=", g_cachedIntervals[2], ", L4=", g_cachedIntervals[3], 
-                  ", L5=", g_cachedIntervals[4]);
-        }
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("📊 Structure intervals calculated for base ", baseMultiplier, 
+              ": L1=", g_cachedIntervals[0], ", L2=", g_cachedIntervals[1], 
+              ", L3=", g_cachedIntervals[2], ", L4=", g_cachedIntervals[3], 
+              ", L5=", g_cachedIntervals[4]);
+        #endif
     }
     
     // Copy to output array
@@ -248,8 +248,9 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         
         double priceLevel = midpointPrice + cumulative;
         
-        // LOG FIRST LEVEL for debugging (GUARDED)
-        if(inpDebugMode && logicalStep == 1) {
+        // LOG FIRST LEVEL for debugging (GUARDED - compile-time)
+        #ifdef ENABLE_DEBUG_LOGS
+        if(logicalStep == 1) {
             Print("========== MT4 FIRST LEVEL DEBUG ==========");
             Print("Anchor (midpoint): ", DoubleToString(midpointPrice, 10));
             Print("Step distance (LS): ", DoubleToString(dist, 10));
@@ -258,6 +259,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
             Print("===========================================");
             Print("🔵 MT4 FIRST LEVEL: ", DoubleToString(priceLevel, 10), " (LS=", DoubleToString(dist, 10), ")");
         }
+        #endif
         
         // Check if we exceeded the highest high (only in non-Custom Price modes)
         // In Custom Price Mode, we draw exactly the requested number of levels

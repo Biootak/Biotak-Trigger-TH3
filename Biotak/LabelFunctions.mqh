@@ -124,11 +124,11 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
     int intervals[];
     GetCachedIntervals(baseMultiplier, intervals);
     
-    if(inpDebugMode) {
-        Print("📊 DrawTHLevels using Base Multiplier: ", baseMultiplier,
-              " → L1=", intervals[0], ", L2=", intervals[1], ", L3=", intervals[2],
-              ", L4=", intervals[3], ", L5=", intervals[4]);
-    }
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("📊 DrawTHLevels using Base Multiplier: ", baseMultiplier,
+          " → L1=", intervals[0], ", L2=", intervals[1], ", L3=", intervals[2],
+          ", L4=", intervals[3], ", L5=", intervals[4]);
+    #endif
     // ═══════════════════════════════════════════════════════════════════
     
     // Get midpoint price using utility function

@@ -1,10 +1,10 @@
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link "@biotak"
-#property version "3.04"
+#property version "3.05"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.04 - Performance & Memory Audit Complete"
-#property description "Critical memory leaks fixed, API calls optimized, monitoring added"
+#property description "Version 3.05 - Build Configuration System Added"
+#property description "Debug/Production modes with compile-time optimization"
 
 #include "ConstantsAndEnums.mqh"
 
@@ -18,7 +18,7 @@ input group "General"
 input string inpObjectPrefix = "THLevels";  // Object Prefix
 input string inpHideKey = "F";  // Hide/Show Key
 input string inpLockKey = "G";  // Lock/Unlock Timeframe Key
-input bool inpDebugMode = false;  // Debug Mode (Show Base Price Logs)
+input bool inpDebugMode = false;  // [DEPRECATED] Use BuildConfig.mqh instead
 
 // Base Price Update Settings
 input string Group_Separator_BasePrice = "================ Base Price Update ================";

@@ -223,10 +223,10 @@ double CalculateSharedPatternStep(
         return currentSS > 0 ? currentSS : 0.0;
     }
     
-    if(inpDebugMode) {
-        Print("Shared Pattern Step calculated: ", sharedStep, 
-              " (currentSS=", currentSS, " + higherPatternSS=", higherPatternSS, ")");
-    }
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("Shared Pattern Step calculated: ", sharedStep, 
+          " (currentSS=", currentSS, " + higherPatternSS=", higherPatternSS, ")");
+    #endif
     
     return sharedStep;
 }
