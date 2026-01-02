@@ -97,3 +97,83 @@ double GetMidpointPrice(ENUM_TH_START_POINT_TYPE startPointType) {
     }
 }
 
+//+------------------------------------------------------------------+
+//| Get current step calculation mode (respects keyboard override)  |
+//+------------------------------------------------------------------+
+ENUM_STEP_CALCULATION_MODE GetCurrentStepMode() {
+    // If user has overridden via keyboard, use that
+    if(g_stepModeOverride >= 0 && g_stepModeOverride <= 4) {
+        return (ENUM_STEP_CALCULATION_MODE)g_stepModeOverride;
+    }
+    // Otherwise use input parameter
+    return inpStepCalculationMode;
+}
+
+//+------------------------------------------------------------------+
+//| Get step mode display name for UI                               |
+//+------------------------------------------------------------------+
+string GetStepModeName(ENUM_STEP_CALCULATION_MODE mode) {
+    switch(mode) {
+        case TH_STEP:           return "TH";
+        case SS_LS_STEP:        return "SS/LS";
+        case M_STEP:            return "M";
+        case TP_STEP:           return "TP";
+        case COMBO_STEP:        return "Combo";
+        default:                return "Unknown";
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Get component value based on selection                          |
+//| هر سطح فراکتال (Structure, Pattern, Trigger) خودش TH, SS, LS داره|
+//+------------------------------------------------------------------+
+double GetSharedComponentValue(ENUM_SHARED_COMPONENT component, double structure, double pattern, double trigger) {
+    switch(component) {
+        // Trigger components
+        case COMP_TRIGGER_TH:      return trigger;                    // Trigger TH
+        case COMP_TRIGGER_SS:      return trigger * 1.5;              // Trigger SS
+        case COMP_TRIGGER_LS:      return trigger * 2.0;              // Trigger LS
+        // Pattern components
+        case COMP_PATTERN_TH:      return pattern;                    // Pattern TH
+        case COMP_PATTERN_SS:      return pattern * 1.5;              // Pattern SS
+        case COMP_PATTERN_LS:      return pattern * 2.0;              // Pattern LS
+        // Structure components
+        case COMP_STRUCTURE_TH:    return structure;                  // Structure TH
+        case COMP_STRUCTURE_SS:    return structure * 1.5;            // Structure SS
+        case COMP_STRUCTURE_LS:    return structure * 2.0;            // Structure LS
+        default:                   return trigger;                    // Default to Trigger TH
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Get component name for display                                  |
+//+------------------------------------------------------------------+
+string GetSharedComponentName(ENUM_SHARED_COMPONENT component) {
+    switch(component) {
+        case COMP_TRIGGER_TH:      return "Trigger-TH";
+        case COMP_TRIGGER_SS:      return "Trigger-SS";
+        case COMP_TRIGGER_LS:      return "Trigger-LS";
+        case COMP_PATTERN_TH:      return "Pattern-TH";
+        case COMP_PATTERN_SS:      return "Pattern-SS";
+        case COMP_PATTERN_LS:      return "Pattern-LS";
+        case COMP_STRUCTURE_TH:    return "Structure-TH";
+        case COMP_STRUCTURE_SS:    return "Structure-SS";
+        case COMP_STRUCTURE_LS:    return "Structure-LS";
+        default:                   return "Trigger-TH";
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Update step mode label on chart (temporary - disappears after 3s)|
+//+------------------------------------------------------------------+
+void UpdateStepModeLabel() {
+    ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
+    string modeName = GetStepModeName(currentMode);
+    
+    // Use Comment() for temporary display - cleaner and auto-fades
+    Comment("\n\n        [ Mode: ", modeName, " ]");
+    
+    // Set timer to clear comment after 2 seconds
+    EventSetTimer(2);
+}
+

@@ -40,6 +40,11 @@ static bool g_customPriceKeyboardOverride = false; // Flag: user pressed C key t
 // Trigger Levels toggle state (controlled by hotkey T)
 static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowTriggerTHLevels initially)
 
+// Step Mode override (controlled by hotkey M - cycles through modes)
+// When -1, uses inpStepCalculationMode from settings
+// When >= 0, overrides with the selected mode
+static int g_stepModeOverride = -1; // -1 = use input parameter, 0-4 = override mode
+
 // Alert tracking to prevent spam
 static datetime g_lastAlertTime = 0;
 static string g_lastAlertLevel = "";
@@ -48,6 +53,7 @@ static string g_lastAlertLevel = "";
 static bool g_timeframeLocked = false;         // Whether timeframe is locked
 static int g_lockedPeriod = 0;                 // ENUM_TIMEFRAMES value when locked (e.g., PERIOD_M15)
 static string g_lockStatusLabelName = "Biotak_LockStatus_Label"; // Name for lock status label on chart
+static string g_stepModeLabelName = "Biotak_StepMode_Label"; // Name for step mode label on chart
 
 struct CacheEntry {
     double value;
@@ -87,6 +93,7 @@ void CleanupAllGlobalVariables() {
     string gvar4 = "Biotak_LockTFPeriod_" + chartIdStr;
     string gvar5 = "Biotak_TriggerLevels_" + chartIdStr;
     string gvar6 = "Biotak_CustomPriceOverride_" + symbolName;
+    string gvar7 = "Biotak_StepMode_" + chartIdStr;
     
     if(GlobalVariableCheck(gvar1)) GlobalVariableDel(gvar1);
     if(GlobalVariableCheck(gvar2)) GlobalVariableDel(gvar2);
@@ -94,4 +101,5 @@ void CleanupAllGlobalVariables() {
     if(GlobalVariableCheck(gvar4)) GlobalVariableDel(gvar4);
     if(GlobalVariableCheck(gvar5)) GlobalVariableDel(gvar5);
     if(GlobalVariableCheck(gvar6)) GlobalVariableDel(gvar6);
+    if(GlobalVariableCheck(gvar7)) GlobalVariableDel(gvar7);
 }

@@ -63,6 +63,8 @@ input ENUM_LINE_STYLE inpTHLineStyle = STYLE_DOT;  // Default Line Style
 input double inpCustomTHStartPrice = 0.0;  // Custom Start Price (if applicable)
 input string inpCustomPriceKey = "C";  // Hotkey: Set Custom Price
 input string inpTriggerLevelsKey = "T";  // Hotkey: Toggle Trigger Levels
+input string inpStepModeKey = "E";  // Hotkey: Cycle Step Mode (all modes)
+input string inpResetKey = "R";  // Hotkey: Reset to Default Settings
 
 // Custom Price Line Styling
 input string Group_Separator_CustomPriceLevel = "-------- Custom Price Line --------";
@@ -93,6 +95,16 @@ input ENUM_LINE_STYLE inpCLevelStyle = STYLE_DOT;  // C Level Style
 input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style
 input int inpCLevelWidth = 1;  // C Level Width
 input int inpMLevelWidth = 1;  // M Level Width
+
+// Combo Step Settings (customizable component combination)
+input string Group_Separator_ComboStep = "================ Combo Step Mode ================";
+input group "Combo Step"
+input string Info_Combo_Help = "--- Trigger=Current TF | Pattern=4x | Structure=16x ---";  // Help
+input ENUM_SHARED_COMPONENT inpSharedComponent1 = COMP_TRIGGER_SS;  // Component 1
+input ENUM_SHARED_COMPONENT inpSharedComponent2 = COMP_PATTERN_SS;  // Component 2
+input color inpSharedLevelColor = clrMagenta;  // Combo Level Color
+input ENUM_LINE_STYLE inpSharedLevelStyle = STYLE_DOT;  // Combo Level Style
+input int inpSharedLevelWidth = 1;  // Combo Level Width
 
 // TP Step Mode Info (uses Structure/Trigger colors like TH mode)
 // TP = E × 3 = TH × 0.75 × 3 = TH × 2.25

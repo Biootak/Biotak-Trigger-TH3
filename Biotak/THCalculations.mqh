@@ -152,6 +152,25 @@ double CalculateMDistance(const double controlValue) {
 // - M_STEP mode uses the Control formula: C = (SS + LS) / 2 (line 910)
 
 // Calculate fractal values for different timeframes
+//+------------------------------------------------------------------+
+//| Calculate fractal values for different timeframes               |
+//| محاسبه مقادیر فراکتال برای تایم‌فریم‌های مختلف                   |
+//|                                                                  |
+//| FRACTAL RELATIONSHIP (نسبت فراکتالی):                           |
+//| بازار فراکتال است - تایم فعلی میتونه:                           |
+//| - تریگر باشه برای تایم‌های بالاتر از خودش                        |
+//| - ساختار باشه برای تایم‌های پایین‌تر از خودش                      |
+//|                                                                  |
+//| From current timeframe perspective (از دید تایم‌فریم فعلی):     |
+//| - Structure = TH of current TF (ساختار = TH تایم فعلی)          |
+//| - Pattern = 0.5 × Structure (پترن = نصف ساختار)                 |
+//| - Trigger = 0.25 × Structure (تریگر = یک‌چهارم ساختار)          |
+//|                                                                  |
+//| Example on M15 (مثال روی M15):                                   |
+//| - Structure = M15 TH                                             |
+//| - Pattern = M15 TH × 0.5 (equivalent to ~H1 trigger)            |
+//| - Trigger = M15 TH × 0.25 (equivalent to ~M4 structure)         |
+//+------------------------------------------------------------------+
 void CalculateFractalValues(const double currentTH, double &structureValue, double &patternValue, double &triggerValue) {
     // Structure = TH (current timeframe)
     structureValue = currentTH;

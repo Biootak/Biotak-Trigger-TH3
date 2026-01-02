@@ -67,7 +67,7 @@ enum ENUM_STEP_CALCULATION_MODE {
     SS_LS_STEP = 1,     // Short Step / Long Step alternating mode
     M_STEP = 2,         // M levels mode (Control-based)
     TP_STEP = 3,        // TP levels mode (TH × 0.75 × 3 = TH × 2.25)
-    SHARED_PATTERN_STEP = 4  // Shared Pattern Step mode (SS_current + SS_pattern)
+    COMBO_STEP = 4      // Combo Step mode (customizable: Component1 + Component2)
 };
 
 // SS/LS basis type
@@ -81,4 +81,21 @@ enum ENUM_SSLS_BASIS_TYPE {
 enum ENUM_MSTEP_BASIS_TYPE {
     MSTEP_BASIS_C_BASED = 0,    // Control-based (C ladder with every 3rd as M)
     MSTEP_BASIS_M_EQUAL = 1     // Equal M spacing
+};
+
+// Shared Pattern component selection
+// هر سطح فراکتال (Structure, Pattern, Trigger) خودش TH, SS, LS داره
+enum ENUM_SHARED_COMPONENT {
+    // Trigger level components (current timeframe)
+    COMP_TRIGGER_TH = 0,        // Trigger TH
+    COMP_TRIGGER_SS = 1,        // Trigger SS (1.5 × Trigger)
+    COMP_TRIGGER_LS = 2,        // Trigger LS (2.0 × Trigger)
+    // Pattern level components (4x timeframe)
+    COMP_PATTERN_TH = 3,        // Pattern TH
+    COMP_PATTERN_SS = 4,        // Pattern SS (1.5 × Pattern)
+    COMP_PATTERN_LS = 5,        // Pattern LS (2.0 × Pattern)
+    // Structure level components (16x timeframe)
+    COMP_STRUCTURE_TH = 6,      // Structure TH
+    COMP_STRUCTURE_SS = 7,      // Structure SS (1.5 × Structure)
+    COMP_STRUCTURE_LS = 8       // Structure LS (2.0 × Structure)
 };

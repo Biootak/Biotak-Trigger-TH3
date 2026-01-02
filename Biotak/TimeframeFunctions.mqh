@@ -23,38 +23,45 @@ string GetCurrentTimeframe() {
 string GetHigherPatternTimeframeString() {
     int currentPeriod = (g_timeframeLocked && g_lockedPeriod > 0) ? g_lockedPeriod : Period();
     int higherMinutes = currentPeriod * 4;
-    
+    return GetTimeframeStringFromMinutes(higherMinutes);
+}
+
+//+------------------------------------------------------------------+
+//| Convert minutes to timeframe string                             |
+//| تبدیل دقیقه به رشته تایم‌فریم                                    |
+//+------------------------------------------------------------------+
+string GetTimeframeStringFromMinutes(int minutes) {
     // Map to standard timeframes
-    if(higherMinutes == 4) return "M4";
-    if(higherMinutes == 20) return "M20";
-    if(higherMinutes == 60) return "H1";
-    if(higherMinutes == 120) return "H2";
-    if(higherMinutes == 240) return "H4";
-    if(higherMinutes == 1440) return "D1";
-    if(higherMinutes == 10080) return "W1";
-    if(higherMinutes == 43200) return "MN1";
+    if(minutes == 4) return "M4";
+    if(minutes == 20) return "M20";
+    if(minutes == 60) return "H1";
+    if(minutes == 120) return "H2";
+    if(minutes == 240) return "H4";
+    if(minutes == 1440) return "D1";
+    if(minutes == 10080) return "W1";
+    if(minutes == 43200) return "MN1";
     
     // For non-standard timeframes, return formatted string
-    if(higherMinutes < 60) {
-        return "M" + IntegerToString(higherMinutes);
-    } else if(higherMinutes < 1440) {
-        int hours = higherMinutes / 60;
-        int remainingMinutes = higherMinutes % 60;
+    if(minutes < 60) {
+        return "M" + IntegerToString(minutes);
+    } else if(minutes < 1440) {
+        int hours = minutes / 60;
+        int remainingMinutes = minutes % 60;
         if(remainingMinutes == 0) {
             return "H" + IntegerToString(hours);
         } else {
             return "H" + IntegerToString(hours) + "+M" + IntegerToString(remainingMinutes);
         }
-    } else if(higherMinutes < 10080) {
-        int days = higherMinutes / 1440;
-        int remainingHours = (higherMinutes % 1440) / 60;
+    } else if(minutes < 10080) {
+        int days = minutes / 1440;
+        int remainingHours = (minutes % 1440) / 60;
         if(remainingHours == 0) {
             return "D" + IntegerToString(days);
         } else {
             return "D" + IntegerToString(days) + "+H" + IntegerToString(remainingHours);
         }
     } else {
-        int weeks = higherMinutes / 10080;
+        int weeks = minutes / 10080;
         return "W" + IntegerToString(weeks);
     }
 }

@@ -167,6 +167,15 @@ int OnInitHandler() {
         }
     }
     
+    // Restore step mode override state (persist across timeframe changes)
+    string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(stepModeGvarName)) {
+        g_stepModeOverride = (int)GlobalVariableGet(stepModeGvarName);
+        if(!GlobalVariableTemp(stepModeGvarName)) {
+            Print("⚠️ Failed to set temp flag for: ", stepModeGvarName);
+        }
+    }
+    
     // Update lock status label on chart (shows 🔒 TF when locked)
     UpdateLockStatusLabel();
 
@@ -275,6 +284,9 @@ void OnDeinitHandler(const int reason) {
         ObjectDelete(0, g_lockStatusLabelName);
     }
     
+    // Clear any comment
+    Comment("");
+    
     // Delete all chart objects with prefix
     Print("🧹 Deleting chart objects...");
     ObjectsDeleteAll(0, inpObjectPrefix);
@@ -313,6 +325,7 @@ void OnDeinitHandler(const int reason) {
 
 //+------------------------------------------------------------------+
 //| Clear all level objects from all modes (OPTIMIZED)             |
+//| پاک کردن تمام سطوح از همه مودها برای جلوگیری از تداخل           |
 //+------------------------------------------------------------------+
 void ClearAllLevels(const string objectPrefix)
 {
@@ -328,13 +341,15 @@ void ClearAllLevels(const string objectPrefix)
     }
     
     // Delete objects with each prefix individually (MQL4 doesn't support dynamic arrays)
+    // همه مودها باید پاک شوند تا سطوح قبلی باقی نمانند
     ObjectsDeleteAll(0, objectPrefix + "SSLS_", -1, -1);           // SS/LS mode
     ObjectsDeleteAll(0, objectPrefix + "M_", -1, -1);              // M mode
     ObjectsDeleteAll(0, objectPrefix + "MLabel_", -1, -1);         // M labels
     ObjectsDeleteAll(0, objectPrefix + "MEq_", -1, -1);            // M Equal mode
     ObjectsDeleteAll(0, objectPrefix + "MEqLabel_", -1, -1);       // M Equal labels
     ObjectsDeleteAll(0, objectPrefix + "TP_", -1, -1);             // TP mode
-    ObjectsDeleteAll(0, objectPrefix + "SharedPattern_", -1, -1);  // Shared Pattern Step mode
+    ObjectsDeleteAll(0, objectPrefix + "Combo_", -1, -1);          // Combo mode (new name)
+    ObjectsDeleteAll(0, objectPrefix + "SharedPattern_", -1, -1);  // Legacy: old Combo mode name
     ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);       // TH mode
 }
 
@@ -476,8 +491,9 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
     // Clear all existing levels from all modes to prevent overlapping
     ClearAllLevels(objectPrefix);
     
-    // Draw based on selected mode
-    switch(inpStepCalculationMode) {
+    // Draw based on selected mode (respects keyboard override)
+    ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
+    switch(currentMode) {
         case SS_LS_STEP:
         {
             StepCalculationData data;
@@ -528,54 +544,47 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             break;
         }
         
-        case SHARED_PATTERN_STEP:
+        case COMBO_STEP:
         {
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // Calculate higher pattern timeframe TH values (one fractal level up = 4x duration)
-            // محاسبه مقادیر TH برای تایم‌فریم پترن بالاتر (یک سطح فراکتال بالاتر = 4 برابر)
-            int higherPeriod = GetHigherPatternTimeframePeriod();
-            string higherTimeframe = GetHigherPatternTimeframeString();
+            // Get component values based on user selection
+            // همه مقادیر از تایم‌فریم فعلی:
+            // Trigger = تایم‌فریم فعلی (0.25 × TH)
+            // Pattern = 4x تایم‌فریم فعلی (0.5 × TH)
+            // Structure = 16x تایم‌فریم فعلی (1.0 × TH)
+            double component1 = GetSharedComponentValue(inpSharedComponent1, 
+                data.structureValue, data.patternValue, data.triggerValue);
+            double component2 = GetSharedComponentValue(inpSharedComponent2, 
+                data.structureValue, data.patternValue, data.triggerValue);
             
-            // Get TH percentage for higher pattern timeframe
-            double higherTFPercentage = CalculateTimeframeTH(higherTimeframe);
-            // OPTIMIZATION: Use global Digits instead of MarketInfo call
-            int digits = Digits;
+            // Calculate Combo Step = Component1 + Component2
+            double comboStep = component1 + component2;
             
-            // Calculate TH for higher pattern timeframe
-            double higherPatternTH = CalculateTH(dailyClosePrice, digits, higherTFPercentage);
-            
-            // Calculate fractal values for higher pattern timeframe
-            double higherPatternStructure, higherPatternPattern, higherPatternTrigger;
-            CalculateFractalValues(higherPatternTH, higherPatternStructure, higherPatternPattern, higherPatternTrigger);
-            
-            // Calculate Shared Pattern Step
-            double sharedStep = CalculateSharedPatternStep(
-                data.structureValue, data.patternValue,
-                higherPatternStructure, higherPatternPattern
-            );
-            
-            if(sharedStep <= 0) {
-                Print("⚠️ ERROR: Invalid Shared Pattern Step value: ", sharedStep);
+            if(comboStep <= 0) {
+                Print("ERROR: Invalid Combo Step value: ", comboStep);
                 return;
             }
             
-            if(inpDebugMode) {
-                Print("========== SHARED PATTERN STEP DEBUG ==========");
-                Print("Current TF: ", GetCurrentTimeframe(), " | Higher Pattern TF: ", higherTimeframe);
-                Print("Current Structure: ", DoubleToString(data.structureValue, 10));
-                Print("Current Pattern: ", DoubleToString(data.patternValue, 10));
-                Print("Current SS: ", DoubleToString((2 * data.structureValue) - data.patternValue, 10));
-                Print("Higher Pattern Structure: ", DoubleToString(higherPatternStructure, 10));
-                Print("Higher Pattern Pattern: ", DoubleToString(higherPatternPattern, 10));
-                Print("Higher Pattern SS: ", DoubleToString((2 * higherPatternStructure) - higherPatternPattern, 10));
-                Print("Shared Pattern Step: ", DoubleToString(sharedStep, 10));
-                Print("===============================================");
+            // ALWAYS log Combo calculations (throttled to once per mode switch)
+            // همیشه محاسبات کامبو رو لاگ کن (برای اطمینان از صحت محاسبات)
+            static double s_lastLoggedComboStep = 0;
+            if(MathAbs(comboStep - s_lastLoggedComboStep) > 0.0000001) {
+                Print("========== COMBO STEP ==========");
+                Print("TF: ", GetCurrentTimeframe(), " | TH: ", DoubleToString(data.thValue, Digits));
+                Print("Structure: ", DoubleToString(data.structureValue, Digits), 
+                      " | Pattern: ", DoubleToString(data.patternValue, Digits),
+                      " | Trigger: ", DoubleToString(data.triggerValue, Digits));
+                Print("Component1 [", GetSharedComponentName(inpSharedComponent1), "]: ", DoubleToString(component1, Digits));
+                Print("Component2 [", GetSharedComponentName(inpSharedComponent2), "]: ", DoubleToString(component2, Digits));
+                Print("Combo Step = ", DoubleToString(component1, Digits), " + ", DoubleToString(component2, Digits), " = ", DoubleToString(comboStep, Digits));
+                Print("=================================");
+                s_lastLoggedComboStep = comboStep;
             }
             
-            // Use DrawTHLevelsWithStep for Shared Pattern Step mode
-            DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, sharedStep, "SharedPattern",
+            // Use DrawTHLevelsWithStep for Combo Step mode
+            DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, comboStep, "Combo",
                                 data.maxLevelsAbove, data.maxLevelsBelow);
             break;
         }
@@ -895,7 +904,7 @@ void RedrawAllObjects(bool force_redraw=false)
         static datetime s_lastLevelRedrawLog = 0;
         if(TimeCurrent() - s_lastLevelRedrawLog > 5) {  // Every 5 seconds
             Print("[MT4] 🎨 REDRAWING LEVELS | Base Price: ", DoubleToString(g_dailyClosePriceForTH, Digits), 
-                  " | Mode: ", EnumToString(inpStepCalculationMode));
+                  " | Mode: ", GetStepModeName(GetCurrentStepMode()));
             s_lastLevelRedrawLog = TimeCurrent();
         }
         
@@ -1129,6 +1138,92 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             }
             
             // Force redraw to apply the change
+            g_redrawTHLevelsNeeded = true;
+            RedrawAllObjects(true);
+            ChartRedraw();
+        }
+        
+        // Handle Step Mode cycle key (E) - cycles through all modes
+        string mutableStepModeKey = inpStepModeKey;
+        StringToUpper(mutableStepModeKey);
+        int stepModeKeyCode = StringGetCharacter(mutableStepModeKey, 0);
+        if(lparam == stepModeKeyCode)
+        {
+            // Get current mode
+            ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
+            
+            // Cycle to next mode: TH -> SS/LS -> M -> TP -> Shared -> TH
+            ENUM_STEP_CALCULATION_MODE newMode = (ENUM_STEP_CALCULATION_MODE)(((int)currentMode + 1) % 5);
+            
+            // Set override
+            g_stepModeOverride = (int)newMode;
+            
+            // Persist state per chart
+            string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
+            GlobalVariableSet(stepModeGvarName, g_stepModeOverride);
+            if(!GlobalVariableTemp(stepModeGvarName)) {
+                Print("⚠️ Failed to set temp flag for: ", stepModeGvarName);
+            }
+            
+            // Update step mode label on chart
+            UpdateStepModeLabel();
+            
+            // Force redraw to apply the change
+            g_redrawTHLevelsNeeded = true;
+            RedrawAllObjects(true);
+            ChartRedraw();
+        }
+        
+        // Handle Reset key (R) - reset all settings to defaults
+        string mutableResetKey = inpResetKey;
+        StringToUpper(mutableResetKey);
+        int resetKeyCode = StringGetCharacter(mutableResetKey, 0);
+        if(lparam == resetKeyCode)
+        {
+            // Reset step mode to input parameter default
+            g_stepModeOverride = -1;
+            
+            // Reset timeframe lock
+            g_timeframeLocked = false;
+            g_lockedPeriod = 0;
+            
+            // Reset trigger levels to input parameter
+            g_triggerLevelsEnabled = inpShowTriggerTHLevels;
+            
+            // Reset custom price to INPUT PARAMETER value (not delete it)
+            g_customPriceKeyboardOverride = false;
+            g_thStartPointType = inpTHStartPointType;
+            g_customTHStartPrice = inpCustomTHStartPrice;
+            
+            // Clear keyboard override GlobalVariables but keep input parameter values
+            string chartIdStr = IntegerToString(ChartID());
+            string symbolName = Symbol();
+            if(GlobalVariableCheck("Biotak_StepMode_" + chartIdStr)) GlobalVariableDel("Biotak_StepMode_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_LockTF_" + chartIdStr)) GlobalVariableDel("Biotak_LockTF_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_LockTFPeriod_" + chartIdStr)) GlobalVariableDel("Biotak_LockTFPeriod_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_TriggerLevels_" + chartIdStr)) GlobalVariableDel("Biotak_TriggerLevels_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_CustomPriceOverride_" + symbolName)) GlobalVariableDel("Biotak_CustomPriceOverride_" + symbolName);
+            
+            // If input parameter has custom price, restore it; otherwise clear
+            if(inpCustomTHStartPrice > 0.0) {
+                // Restore custom price line from input parameter
+                GlobalVariableSet("Biotak_CustomPrice_" + symbolName, inpCustomTHStartPrice);
+                GlobalVariableTemp("Biotak_CustomPrice_" + symbolName);
+                CreateCustomPriceLine(inpCustomTHStartPrice, Digits);
+            } else {
+                // No custom price in settings - clear it
+                if(GlobalVariableCheck("Biotak_CustomPrice_" + symbolName)) GlobalVariableDel("Biotak_CustomPrice_" + symbolName);
+                ObjectDelete(0, g_customPriceHorizontalLineName);
+                g_customPriceLineCreated = false;
+            }
+            
+            // Update UI
+            UpdateLockStatusLabel();
+            Comment("\n\n        [ RESET ]");
+            EventSetTimer(2);
+            
+            // Force full redraw
+            g_calculatedOnce = false;
             g_redrawTHLevelsNeeded = true;
             RedrawAllObjects(true);
             ChartRedraw();

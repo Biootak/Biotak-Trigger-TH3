@@ -69,3 +69,14 @@ void OnChartEvent(const int id,
 {
   OnChartEventHandler(id,lparam,dparam,sparam);
 }
+
+//+------------------------------------------------------------------+
+//| Timer function - clears temporary messages                       |
+//+------------------------------------------------------------------+
+void OnTimer()
+{
+    // Clear the comment after timer fires
+    Comment("");
+    // Kill the timer
+    EventKillTimer();
+}
