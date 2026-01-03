@@ -49,6 +49,12 @@ input bool inpFontBold = true;  // Font Bold
 input color inpLabelTextColor = clrWhite;  // Label Text Color
 input bool inpShowTimeframeInLabels = true;  // Show Timeframe in Labels
 
+// Mode Change Label Settings
+input string Group_Separator_ModeLabel = "-------- Mode Change Label --------";
+input group "Mode Change Label"
+input bool inpShowModeChangeLabel = true;  // Show Mode Change Label (on/off)
+input ENUM_MODE_LABEL_DURATION inpModeLabelDuration = MODE_LABEL_2_SEC;  // Label Duration
+
 //============================================================================
 //  SECTION 2: TH CALCULATION & STEP MODES
 //============================================================================

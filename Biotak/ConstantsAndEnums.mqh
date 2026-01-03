@@ -111,3 +111,14 @@ enum ENUM_SHARED_COMPONENT {
     COMP_STRUCTURE_SS = 7,      // Structure SS (1.5 × Structure)
     COMP_STRUCTURE_LS = 8       // Structure LS (2.0 × Structure)
 };
+
+// Mode label duration options
+// مدت زمان نمایش لیبل تغییر مود
+enum ENUM_MODE_LABEL_DURATION {
+    MODE_LABEL_1_SEC = 1,       // 1 Second
+    MODE_LABEL_2_SEC = 2,       // 2 Seconds (Default)
+    MODE_LABEL_3_SEC = 3,       // 3 Seconds
+    MODE_LABEL_5_SEC = 5,       // 5 Seconds
+    MODE_LABEL_10_SEC = 10,     // 10 Seconds
+    MODE_LABEL_PERMANENT = 0    // Permanent (Always Show)
+};

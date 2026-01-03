@@ -178,11 +178,15 @@ void ClearAllModeLabels() {
 }
 
 //+------------------------------------------------------------------+
-//| Update step mode label on chart (temporary - disappears after 2s)|
+//| Update step mode label on chart (configurable duration)         |
 //| Uses Label object for larger font and better positioning        |
 //| Shows both basis and step mode: "TH | SS/LS"                    |
+//| Duration: inpModeLabelDuration (0=permanent, >0=seconds)        |
 //+------------------------------------------------------------------+
 void UpdateStepModeLabel() {
+    // Check if mode label display is enabled
+    if(!inpShowModeChangeLabel) return;
+    
     ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
     string modeName = GetStepModeName(currentMode);
     ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
@@ -214,16 +218,22 @@ void UpdateStepModeLabel() {
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_HIDDEN, true);
     
-    // Set timer to remove label after 2 seconds
-    EventSetTimer(2);
+    // Set timer based on user setting (0=permanent, >0=auto-hide after N seconds)
+    if(inpModeLabelDuration > 0) {
+        EventSetTimer(inpModeLabelDuration);
+    }
 }
 
 //+------------------------------------------------------------------+
-//| Update calculation basis label on chart (temporary - 2s)        |
+//| Update calculation basis label on chart (configurable duration) |
 //| Uses Label object matching step mode label style                |
 //| Shows both basis and current step mode: "ATR | SS/LS"           |
+//| Duration: inpModeLabelDuration (0=permanent, >0=seconds)        |
 //+------------------------------------------------------------------+
 void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
+    // Check if mode label display is enabled
+    if(!inpShowModeChangeLabel) return;
+    
     string basisName = (basis == CALC_BASIS_TH) ? "TH" : "ATR";
     string modeName = GetStepModeName(GetCurrentStepMode());
     
@@ -253,7 +263,9 @@ void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
     ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_HIDDEN, true);
     
-    // Set timer to remove label after 2 seconds
-    EventSetTimer(2);
+    // Set timer based on user setting (0=permanent, >0=auto-hide after N seconds)
+    if(inpModeLabelDuration > 0) {
+        EventSetTimer(inpModeLabelDuration);
+    }
 }
 
