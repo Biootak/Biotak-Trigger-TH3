@@ -72,6 +72,10 @@ void OnTimer()
     if(ObjectFind(0, g_stepModeLabelName) >= 0) {
         ObjectDelete(0, g_stepModeLabelName);
     }
+    // Clear the basis mode label after timer fires
+    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
+        ObjectDelete(0, g_basisModeLabelName);
+    }
     Comment("");
     EventKillTimer();
 }

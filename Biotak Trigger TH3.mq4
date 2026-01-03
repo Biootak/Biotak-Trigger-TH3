@@ -3,11 +3,11 @@
 //+------------------------------------------------------------------+
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link      "@biotak"
-#property version   "3.05"
+#property version   "3.06"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.05 - Build Configuration System Added"
-#property description "Debug/Production modes with compile-time optimization"
+#property description "Version 3.06 - ATR Basis Support Added"
+#property description "TH/ATR calculation basis toggle with hotkey B"
 
 // ═══════════════════════════════════════════════════════════════════
 // BUILD CONFIG - Must be first include!
@@ -24,6 +24,7 @@
 #include "Biotak\FractalTimeframes.mqh"
 #include "Biotak\StandardTimeframes.mqh"
 #include "Biotak\THCalculations.mqh"
+#include "Biotak\ATRCalculations.mqh"
 #include "Biotak\BasePriceManager.mqh"
 #include "Biotak\ObjectFunctions.mqh"
 #include "Biotak\ExtendedDrawingFunctions.mqh"
@@ -84,6 +85,10 @@ void OnTimer()
     // Clear the step mode label after timer fires
     if(ObjectFind(0, g_stepModeLabelName) >= 0) {
         ObjectDelete(0, g_stepModeLabelName);
+    }
+    // Clear the basis mode label after timer fires
+    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
+        ObjectDelete(0, g_basisModeLabelName);
     }
     // Also clear any comment (for backward compatibility)
     Comment("");

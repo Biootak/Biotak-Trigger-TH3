@@ -56,6 +56,7 @@ input bool inpShowTimeframeInLabels = true;  // Show Timeframe in Labels
 // TH Calculation
 input string Group_Separator_THCalc = "================ TH Calculation ================";
 input group "TH Calculation"
+input ENUM_CALCULATION_BASIS inpCalculationBasis = CALC_BASIS_TH;  // Calculation Basis (TH | ATR)
 input ENUM_STEP_CALCULATION_MODE inpStepCalculationMode = M_STEP;  // Step Mode (TH | SS_LS | M | TP | Shared)
 input ENUM_TH_START_POINT_TYPE inpTHStartPointType = TH_START_POINT_CUSTOM_PRICE;  // Start Point
 input ENUM_APPLIED_PRICE inpTHPriceType = PRICE_CLOSE;  // Price Type for TH Calculation

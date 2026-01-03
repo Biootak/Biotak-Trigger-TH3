@@ -168,6 +168,18 @@
         GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
     }
     
+    // Restore calculation basis override state (persist across timeframe changes)
+    // بازیابی وضعیت مبنای محاسبات (پایدار در تغییر تایم‌فریم)
+    string basisGvarName = "Biotak_CalcBasis_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(basisGvarName)) {
+        g_calculationBasisOverride = (int)GlobalVariableGet(basisGvarName);
+        GlobalVariableTemp(basisGvarName); // Ignore failure - not critical
+    }
+    
+    // Initialize ATR cache system
+    // راه‌اندازی سیستم کش ATR
+    InitializeATRCache();
+    
     // Update lock status label on chart (shows 🔒 TF when locked)
     UpdateLockStatusLabel();
 
@@ -304,6 +316,13 @@ void OnDeinitHandler(const int reason) {
     #endif
     CleanupBasePriceManager();
     
+    // OPTIMIZATION: Clean up ATR cache
+    // پاکسازی کش ATR
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("🧹 Cleaning up ATR cache...");
+    #endif
+    CleanupATRCache();
+    
     // OPTIMIZATION: Clean up PerformanceMonitor arrays
     #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Cleaning up PerformanceMonitor...");
@@ -356,10 +375,11 @@ void ClearAllLevels(const string objectPrefix)
     ObjectsDeleteAll(0, objectPrefix + "MLabel_", -1, -1);         // M labels
     ObjectsDeleteAll(0, objectPrefix + "MEq_", -1, -1);            // M Equal mode
     ObjectsDeleteAll(0, objectPrefix + "MEqLabel_", -1, -1);       // M Equal labels
-    ObjectsDeleteAll(0, objectPrefix + "TP_", -1, -1);             // TP mode
-    ObjectsDeleteAll(0, objectPrefix + "Combo_", -1, -1);          // Combo mode (new name)
+    ObjectsDeleteAll(0, objectPrefix + "TP_", -1, -1);             // TP mode (DrawTHLevelsWithStep)
+    ObjectsDeleteAll(0, objectPrefix + "Combo_", -1, -1);          // Combo mode (DrawTHLevelsWithStep)
     ObjectsDeleteAll(0, objectPrefix + "SharedPattern_", -1, -1);  // Legacy: old Combo mode name
-    ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);       // TH mode
+    ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);       // TH mode (DrawTHLevels)
+    ObjectsDeleteAll(0, objectPrefix + "S_", -1, -1);              // S mode (DrawTHLevelsWithStep with ATR)
 }
 
 //+------------------------------------------------------------------+
@@ -414,6 +434,17 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
 }
 
 //+------------------------------------------------------------------+
+//| Get Current Calculation Basis (respects keyboard override)       |
+//| دریافت مبنای محاسبات فعلی (با احترام به override کیبورد)         |
+//+------------------------------------------------------------------+
+ENUM_CALCULATION_BASIS GetCurrentCalculationBasis() {
+    if(g_calculationBasisOverride >= 0) {
+        return (ENUM_CALCULATION_BASIS)g_calculationBasisOverride;
+    }
+    return inpCalculationBasis;
+}
+
+//+------------------------------------------------------------------+
 //| Helper structure to hold common calculation values              |
 //| All values are in PRICE units (matching MotiveWave)             |
 //+------------------------------------------------------------------+
@@ -428,10 +459,12 @@ struct StepCalculationData {
     double midpointPrice;        // Start point price
     int maxLevelsAbove;          // Adaptive max levels above
     int maxLevelsBelow;          // Adaptive max levels below
+    bool isATRBasis;             // True if using ATR basis
 };
 
 //+------------------------------------------------------------------+
 //| Calculate common values used across all step modes              |
+//| Supports both TH_BASIS and ATR_BASIS (matching Java)            |
 //+------------------------------------------------------------------+
 bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &data)
 {
@@ -440,34 +473,71 @@ bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &
         return false;
     }
     
-    // Calculate TH in PRICE units directly (matching MotiveWave)
-    double timeframePercentage = GetTimeframeTH();
+    // Get current calculation basis
+    ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
+    data.isATRBasis = (currentBasis == CALC_BASIS_ATR);
+    
     // OPTIMIZATION: Use global Digits instead of MarketInfo call
     int digits = Digits;
     
-    // Use CalculateTH which returns price units, NOT CalculateTHPoints
-    data.thValue = CalculateTH(dailyClosePrice, digits, timeframePercentage);
-    CalculateFractalValues(data.thValue, data.structureValue, data.patternValue, data.triggerValue);
-    
-    // OPTIMIZATION: Reduce debug logging frequency from 60s to 300s (5 minutes)
-    // OPTIMIZATION: Uses compile-time flag - zero overhead in production
-    #ifdef ENABLE_DEBUG_LOGS
-    static datetime s_lastDebugLogTime = 0;
-    datetime currentDebugTime = TimeCurrent();
-    if(currentDebugTime - s_lastDebugLogTime > 300) {
-        Print("========== MT4 CALCULATION DEBUG (matching MotiveWave) ==========");
-        Print("Base Price (dailyClosePrice): ", DoubleToString(dailyClosePrice, 10));
-        Print("Timeframe Percentage: ", DoubleToString(timeframePercentage, 10));
-        Print("TH Value (price units): ", DoubleToString(data.thValue, 10));
-        Print("Structure Value: ", DoubleToString(data.structureValue, 10));
-        Print("Pattern Value: ", DoubleToString(data.patternValue, 10));
-        Print("Trigger Value: ", DoubleToString(data.triggerValue, 10));
-        Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
-        Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
-        Print("================================================================");
-        s_lastDebugLogTime = currentDebugTime;
+    if(data.isATRBasis) {
+        //=============================================================
+        // ATR_BASIS: Use Weighted ATR for calculations
+        // مبنای ATR: استفاده از ATR وزن‌دار برای محاسبات
+        //=============================================================
+        
+        // Calculate ATR-based values
+        CalculateATRFractalValues(data.structureValue, data.patternValue, data.triggerValue);
+        data.thValue = data.structureValue;  // For ATR, TH = Structure = Weighted ATR
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        static datetime s_lastATRDebugLogTime = 0;
+        datetime currentDebugTime = TimeCurrent();
+        if(currentDebugTime - s_lastATRDebugLogTime > 300) {
+            Print("========== MT4 ATR_BASIS CALCULATION ==========");
+            Print("Calculation Basis: ATR (Actual)");
+            Print("Weighted ATR (Structure): ", DoubleToString(data.structureValue, 10));
+            Print("Pattern Value (0.5×ATR): ", DoubleToString(data.patternValue, 10));
+            Print("Trigger Value (0.25×ATR): ", DoubleToString(data.triggerValue, 10));
+            Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
+            Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
+            Print("================================================");
+            s_lastATRDebugLogTime = currentDebugTime;
+        }
+        #endif
+        
+    } else {
+        //=============================================================
+        // TH_BASIS: Use TH formula for calculations (default)
+        // مبنای TH: استفاده از فرمول TH برای محاسبات (پیش‌فرض)
+        //=============================================================
+        
+        // Calculate TH in PRICE units directly (matching MotiveWave)
+        double timeframePercentage = GetTimeframeTH();
+        
+        // Use CalculateTH which returns price units, NOT CalculateTHPoints
+        data.thValue = CalculateTH(dailyClosePrice, digits, timeframePercentage);
+        CalculateFractalValues(data.thValue, data.structureValue, data.patternValue, data.triggerValue);
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        static datetime s_lastTHDebugLogTime = 0;
+        datetime currentDebugTime = TimeCurrent();
+        if(currentDebugTime - s_lastTHDebugLogTime > 300) {
+            Print("========== MT4 TH_BASIS CALCULATION ==========");
+            Print("Calculation Basis: TH (Theoretical)");
+            Print("Base Price (dailyClosePrice): ", DoubleToString(dailyClosePrice, 10));
+            Print("Timeframe Percentage: ", DoubleToString(timeframePercentage, 10));
+            Print("TH Value (price units): ", DoubleToString(data.thValue, 10));
+            Print("Structure Value: ", DoubleToString(data.structureValue, 10));
+            Print("Pattern Value: ", DoubleToString(data.patternValue, 10));
+            Print("Trigger Value: ", DoubleToString(data.triggerValue, 10));
+            Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
+            Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
+            Print("==============================================");
+            s_lastTHDebugLogTime = currentDebugTime;
+        }
+        #endif
     }
-    #endif
     
     // Calculate SS/LS values using simple multipliers (in PRICE units)
     // SS = 1.5 * Structure, LS = 2.0 * Structure
@@ -600,9 +670,24 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
         
         case TH_STEP:
         default:
-            // Use original DrawTHLevels for traditional TH mode
-            DrawTHLevels(objectPrefix, dailyClosePrice);
+        {
+            // Get calculation basis to decide which method to use
+            ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
+            
+            if(currentBasis == CALC_BASIS_ATR) {
+                // ATR_BASIS: Use CalculateCommonStepData like other modes
+                StepCalculationData data;
+                if(!CalculateCommonStepData(dailyClosePrice, data)) return;
+                
+                // Use DrawTHLevelsWithStep with Structure value as step
+                DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, data.structureValue, "S",
+                                    data.maxLevelsAbove, data.maxLevelsBelow);
+            } else {
+                // TH_BASIS: Use original DrawTHLevels for traditional TH mode
+                DrawTHLevels(objectPrefix, dailyClosePrice);
+            }
             break;
+        }
     }
 }
 
@@ -1177,6 +1262,45 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw();
         }
         
+        // Handle Calculation Basis toggle key (W) - toggles between TH and ATR
+        // کلید تغییر مبنای محاسبات (W) - تغییر بین TH و ATR
+        if(lparam == 'W' || lparam == 'w')
+        {
+            // Get current basis
+            ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
+            
+            // Toggle between TH and ATR
+            ENUM_CALCULATION_BASIS newBasis = (currentBasis == CALC_BASIS_TH) ? CALC_BASIS_ATR : CALC_BASIS_TH;
+            
+            // Set override
+            g_calculationBasisOverride = (int)newBasis;
+            
+            // Persist state per chart
+            string basisGvarName = "Biotak_CalcBasis_" + IntegerToString(ChartID());
+            GlobalVariableSet(basisGvarName, g_calculationBasisOverride);
+            GlobalVariableTemp(basisGvarName); // Ignore failure - not critical
+            
+            // Invalidate ATR cache when switching to ATR basis
+            if(newBasis == CALC_BASIS_ATR) {
+                InvalidateATRCache();
+            }
+            
+            // Show feedback using label (same style as step mode)
+            UpdateBasisModeLabel(newBasis);
+            
+            // Also print to log
+            if(newBasis == CALC_BASIS_TH) {
+                Print("📐 Calculation Basis: TH (Theoretical)");
+            } else {
+                Print("📊 Calculation Basis: ATR (Actual)");
+            }
+            
+            // Force redraw to apply the change
+            g_redrawTHLevelsNeeded = true;
+            RedrawAllObjects(true);
+            ChartRedraw();
+        }
+        
         // Handle Reset key (R) - reset all settings to defaults
         string mutableResetKey = inpResetKey;
         StringToUpper(mutableResetKey);
@@ -1185,6 +1309,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         {
             // Reset step mode to input parameter default
             g_stepModeOverride = -1;
+            
+            // Reset calculation basis to input parameter default
+            g_calculationBasisOverride = -1;
             
             // Reset timeframe lock
             g_timeframeLocked = false;
@@ -1202,6 +1329,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             string chartIdStr = IntegerToString(ChartID());
             string symbolName = Symbol();
             if(GlobalVariableCheck("Biotak_StepMode_" + chartIdStr)) GlobalVariableDel("Biotak_StepMode_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_CalcBasis_" + chartIdStr)) GlobalVariableDel("Biotak_CalcBasis_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_LockTF_" + chartIdStr)) GlobalVariableDel("Biotak_LockTF_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_LockTFPeriod_" + chartIdStr)) GlobalVariableDel("Biotak_LockTFPeriod_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_TriggerLevels_" + chartIdStr)) GlobalVariableDel("Biotak_TriggerLevels_" + chartIdStr);

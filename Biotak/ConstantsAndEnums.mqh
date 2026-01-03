@@ -77,6 +77,18 @@ enum ENUM_SSLS_BASIS_TYPE {
     SSLS_BASIS_TRIGGER = 2      // Based on Trigger TH
 };
 
+//+------------------------------------------------------------------+
+//| Calculation Basis (matching Java CalculationBasis enum)          |
+//| مبنای محاسبات (مطابق با جاوا)                                    |
+//|                                                                  |
+//| TH_BASIS - محاسبات بر اساس TH (درصد قیمت × √دقیقه)               |
+//| ATR_BASIS - محاسبات بر اساس ATR واقعی (Weighted ATR)             |
+//+------------------------------------------------------------------+
+enum ENUM_CALCULATION_BASIS {
+    CALC_BASIS_TH = 0,          // TH-Based (Theoretical) - پیش‌فرض
+    CALC_BASIS_ATR = 1          // ATR-Based (Actual) - واقعی
+};
+
 // M step basis type
 enum ENUM_MSTEP_BASIS_TYPE {
     MSTEP_BASIS_C_BASED = 0,    // Control-based (C ladder with every 3rd as M)

@@ -114,7 +114,7 @@ ENUM_STEP_CALCULATION_MODE GetCurrentStepMode() {
 //+------------------------------------------------------------------+
 string GetStepModeName(ENUM_STEP_CALCULATION_MODE mode) {
     switch(mode) {
-        case TH_STEP:           return "TH";
+        case TH_STEP:           return "S";      // Structure step (was TH - renamed to avoid confusion with TH/ATR basis)
         case SS_LS_STEP:        return "SS/LS";
         case M_STEP:            return "M";
         case TP_STEP:           return "TP";
@@ -164,23 +164,38 @@ string GetSharedComponentName(ENUM_SHARED_COMPONENT component) {
 }
 
 //+------------------------------------------------------------------+
+//| Clear all temporary mode labels (call before showing new one)   |
+//| پاک کردن همه label های موقت (قبل از نمایش جدید صدا بزن)         |
+//+------------------------------------------------------------------+
+void ClearAllModeLabels() {
+    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
+        ObjectDelete(0, g_stepModeLabelName);
+    }
+    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
+        ObjectDelete(0, g_basisModeLabelName);
+    }
+    Comment("");
+}
+
+//+------------------------------------------------------------------+
 //| Update step mode label on chart (temporary - disappears after 2s)|
 //| Uses Label object for larger font and better positioning        |
+//| Shows both basis and step mode: "TH | SS/LS"                    |
 //+------------------------------------------------------------------+
 void UpdateStepModeLabel() {
     ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
     string modeName = GetStepModeName(currentMode);
+    ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
+    string basisName = (currentBasis == CALC_BASIS_TH) ? "TH" : "ATR";
     
-    // Delete existing label if any
-    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
-        ObjectDelete(0, g_stepModeLabelName);
-    }
+    // Clear ALL temporary labels first (prevents overlap)
+    ClearAllModeLabels();
     
     // Create label object for better control over font size and position
     ObjectCreate(0, g_stepModeLabelName, OBJ_LABEL, 0, 0, 0);
     
-    // Set text with mode name
-    ObjectSetString(0, g_stepModeLabelName, OBJPROP_TEXT, "[ " + modeName + " ]");
+    // Set text with basis AND mode name: "TH | SS/LS"
+    ObjectSetString(0, g_stepModeLabelName, OBJPROP_TEXT, "[ " + basisName + " | " + modeName + " ]");
     
     // Position: top-left corner with minimal space usage
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
@@ -198,6 +213,45 @@ void UpdateStepModeLabel() {
     // Make sure it's visible
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_HIDDEN, true);
+    
+    // Set timer to remove label after 2 seconds
+    EventSetTimer(2);
+}
+
+//+------------------------------------------------------------------+
+//| Update calculation basis label on chart (temporary - 2s)        |
+//| Uses Label object matching step mode label style                |
+//| Shows both basis and current step mode: "ATR | SS/LS"           |
+//+------------------------------------------------------------------+
+void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
+    string basisName = (basis == CALC_BASIS_TH) ? "TH" : "ATR";
+    string modeName = GetStepModeName(GetCurrentStepMode());
+    
+    // Clear ALL temporary labels first (prevents overlap)
+    ClearAllModeLabels();
+    
+    // Create label object for better control over font size and position
+    ObjectCreate(0, g_basisModeLabelName, OBJ_LABEL, 0, 0, 0);
+    
+    // Set text with basis name AND step mode: "ATR | SS/LS"
+    ObjectSetString(0, g_basisModeLabelName, OBJPROP_TEXT, "[ " + basisName + " | " + modeName + " ]");
+    
+    // Position: top-left corner with minimal space usage (same as step mode)
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_XDISTANCE, 15);
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_YDISTANCE, 25);
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    
+    // Font: bold for better visibility (same as step mode)
+    ObjectSetString(0, g_basisModeLabelName, OBJPROP_FONT, "Arial Bold");
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_FONTSIZE, 11);
+    
+    // Color: use chart foreground color for consistency
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_COLOR, clrWhite);
+    
+    // Make sure it's visible
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_HIDDEN, true);
     
     // Set timer to remove label after 2 seconds
     EventSetTimer(2);
