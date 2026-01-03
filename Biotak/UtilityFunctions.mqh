@@ -164,16 +164,42 @@ string GetSharedComponentName(ENUM_SHARED_COMPONENT component) {
 }
 
 //+------------------------------------------------------------------+
-//| Update step mode label on chart (temporary - disappears after 3s)|
+//| Update step mode label on chart (temporary - disappears after 2s)|
+//| Uses Label object for larger font and better positioning        |
 //+------------------------------------------------------------------+
 void UpdateStepModeLabel() {
     ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
     string modeName = GetStepModeName(currentMode);
     
-    // Use Comment() for temporary display - cleaner and auto-fades
-    Comment("\n\n        [ Mode: ", modeName, " ]");
+    // Delete existing label if any
+    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
+        ObjectDelete(0, g_stepModeLabelName);
+    }
     
-    // Set timer to clear comment after 2 seconds
+    // Create label object for better control over font size and position
+    ObjectCreate(0, g_stepModeLabelName, OBJ_LABEL, 0, 0, 0);
+    
+    // Set text with mode name
+    ObjectSetString(0, g_stepModeLabelName, OBJPROP_TEXT, "[ " + modeName + " ]");
+    
+    // Position: top-left corner with minimal space usage
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_XDISTANCE, 15);
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_YDISTANCE, 25);
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    
+    // Font: bold for better visibility
+    ObjectSetString(0, g_stepModeLabelName, OBJPROP_FONT, "Arial Bold");
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_FONTSIZE, 11);
+    
+    // Color: use chart foreground color for consistency
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_COLOR, clrWhite);
+    
+    // Make sure it's visible
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_HIDDEN, true);
+    
+    // Set timer to remove label after 2 seconds
     EventSetTimer(2);
 }
 

@@ -81,7 +81,11 @@ void OnChartEvent(const int id,
 //+------------------------------------------------------------------+
 void OnTimer()
 {
-    // Clear the comment after timer fires
+    // Clear the step mode label after timer fires
+    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
+        ObjectDelete(0, g_stepModeLabelName);
+    }
+    // Also clear any comment (for backward compatibility)
     Comment("");
     // Kill the timer
     EventKillTimer();
