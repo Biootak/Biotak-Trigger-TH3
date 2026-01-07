@@ -380,6 +380,22 @@ void ClearAllLevels(const string objectPrefix)
     ObjectsDeleteAll(0, objectPrefix + "SharedPattern_", -1, -1);  // Legacy: old Combo mode name
     ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);       // TH mode (DrawTHLevels)
     ObjectsDeleteAll(0, objectPrefix + "S_", -1, -1);              // S mode (DrawTHLevelsWithStep with ATR)
+    
+    // FIX: Also delete Trigger level objects directly (prevents overlap when toggling T key)
+    // این خطوط برای جلوگیری از تداخل سطوح تریگر هنگام toggle کردن با کلید T اضافه شدند
+    ObjectsDeleteAll(0, objectPrefix + "TriggerTH_Up_", -1, -1);   // Trigger levels above
+    ObjectsDeleteAll(0, objectPrefix + "TriggerTH_Down_", -1, -1); // Trigger levels below
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel1_Up_", -1, -1);   // Structure L1 above
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel1_Down_", -1, -1); // Structure L1 below
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel2_Up_", -1, -1);   // Structure L2 above
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel2_Down_", -1, -1); // Structure L2 below
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel3_Up_", -1, -1);   // Structure L3 above
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel3_Down_", -1, -1); // Structure L3 below
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel4_Up_", -1, -1);   // Structure L4 above
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel4_Down_", -1, -1); // Structure L4 below
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel5_Up_", -1, -1);   // Structure L5 above
+    ObjectsDeleteAll(0, objectPrefix + "StructureLevel5_Down_", -1, -1); // Structure L5 below
+    ObjectsDeleteAll(0, objectPrefix + "Mid", -1, -1);             // Midpoint line and label
 }
 
 //+------------------------------------------------------------------+
