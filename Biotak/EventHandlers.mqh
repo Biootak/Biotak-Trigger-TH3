@@ -396,6 +396,7 @@ void ClearAllLevels(const string objectPrefix)
     ObjectsDeleteAll(0, objectPrefix + "StructureLevel5_Up_", -1, -1);   // Structure L5 above
     ObjectsDeleteAll(0, objectPrefix + "StructureLevel5_Down_", -1, -1); // Structure L5 below
     ObjectsDeleteAll(0, objectPrefix + "Mid", -1, -1);             // Midpoint line and label
+    ObjectsDeleteAll(0, objectPrefix + "Factor_", -1, -1);         // Factor mode levels
 }
 
 //+------------------------------------------------------------------+
@@ -681,6 +682,39 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             // Use DrawTHLevelsWithStep for Combo Step mode
             DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, comboStep, "Combo",
                                 data.maxLevelsAbove, data.maxLevelsBelow);
+            break;
+        }
+        
+        case FACTOR_STEP:
+        {
+            // Validate Historical High/Low before proceeding
+            if(g_highestHigh <= 0 || g_lowestLow <= 0 || g_highestHigh <= g_lowestLow) {
+                Print("FACTOR_STEP: Invalid historical range - High=", g_highestHigh, ", Low=", g_lowestLow);
+                return;
+            }
+            
+            // Get Factor value based on mode selection
+            double factorValue;
+            if(inpFactorMode == FACTOR_MODE_AUTO) {
+                // Auto mode: Calculate factor so each level equals current TF's TH
+                factorValue = GetDefaultFactorValue(dailyClosePrice);
+            } else {
+                // Manual mode: Use user-defined value
+                factorValue = inpFactorValue;
+            }
+            
+            // Validate and clamp Factor range (minimum 0.01, maximum 10000)
+            // Supports 2 decimal places for fine-grained control
+            factorValue = NormalizeDouble(MathMax(0.01, MathMin(10000, factorValue)), 2);
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            string modeStr = (inpFactorMode == FACTOR_MODE_AUTO) ? "AUTO" : "MANUAL";
+            Print("FACTOR_STEP: Mode=", modeStr, ", Factor=", DoubleToString(factorValue, 2), 
+                  ", High=", g_highestHigh, ", Low=", g_lowestLow);
+            #endif
+            
+            // Draw Factor levels between Historical High and Low
+            DrawFactorLevels(objectPrefix, g_highestHigh, g_lowestLow, factorValue);
             break;
         }
         
@@ -1258,8 +1292,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Get current mode
             ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
             
-            // Cycle to next mode: TH -> SS/LS -> M -> TP -> Shared -> TH
-            ENUM_STEP_CALCULATION_MODE newMode = (ENUM_STEP_CALCULATION_MODE)(((int)currentMode + 1) % 5);
+            // Cycle to next mode: TH -> SS/LS -> M -> TP -> Combo -> Factor -> TH
+            // Total 6 modes (0-5), so modulo 6
+            ENUM_STEP_CALCULATION_MODE newMode = (ENUM_STEP_CALCULATION_MODE)(((int)currentMode + 1) % 6);
             
             // Set override
             g_stepModeOverride = (int)newMode;

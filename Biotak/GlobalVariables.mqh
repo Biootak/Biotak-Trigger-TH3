@@ -40,10 +40,11 @@ static bool g_customPriceKeyboardOverride = false; // Flag: user pressed C key t
 // Trigger Levels toggle state (controlled by hotkey T)
 static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowTriggerTHLevels initially)
 
-// Step Mode override (controlled by hotkey M - cycles through modes)
+// Step Mode override (controlled by hotkey E - cycles through modes)
 // When -1, uses inpStepCalculationMode from settings
 // When >= 0, overrides with the selected mode
-static int g_stepModeOverride = -1; // -1 = use input parameter, 0-4 = override mode
+// Modes: 0=TH, 1=SS/LS, 2=M, 3=TP, 4=Combo, 5=Factor
+static int g_stepModeOverride = -1; // -1 = use input parameter, 0-5 = override mode
 
 // Calculation Basis override (controlled by hotkey B - toggles TH/ATR)
 // When -1, uses inpCalculationBasis from settings

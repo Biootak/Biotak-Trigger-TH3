@@ -67,7 +67,15 @@ enum ENUM_STEP_CALCULATION_MODE {
     SS_LS_STEP = 1,     // Short Step / Long Step alternating mode
     M_STEP = 2,         // M levels mode (Control-based)
     TP_STEP = 3,        // TP levels mode (TH × 0.75 × 3 = TH × 2.25)
-    COMBO_STEP = 4      // Combo Step mode (customizable: Component1 + Component2)
+    COMBO_STEP = 4,     // Combo Step mode (customizable: Component1 + Component2)
+    FACTOR_STEP = 5     // Factor Step mode (divides High-Low range by Factor × 2)
+};
+
+// Factor calculation mode (Auto vs Manual)
+// حالت محاسبه فاکتور (خودکار یا دستی)
+enum ENUM_FACTOR_MODE {
+    FACTOR_MODE_AUTO = 0,    // Auto (based on current TF's TH) - خودکار بر اساس TH تایم فعلی
+    FACTOR_MODE_MANUAL = 1   // Manual (user-defined value) - دستی (مقدار تعیین شده توسط کاربر)
 };
 
 // SS/LS basis type

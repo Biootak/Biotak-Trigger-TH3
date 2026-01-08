@@ -99,10 +99,12 @@ double GetMidpointPrice(ENUM_TH_START_POINT_TYPE startPointType) {
 
 //+------------------------------------------------------------------+
 //| Get current step calculation mode (respects keyboard override)  |
+//| Supports modes 0-5: TH, SS/LS, M, TP, Combo, Factor             |
 //+------------------------------------------------------------------+
 ENUM_STEP_CALCULATION_MODE GetCurrentStepMode() {
     // If user has overridden via keyboard, use that
-    if(g_stepModeOverride >= 0 && g_stepModeOverride <= 4) {
+    // Range 0-5 includes FACTOR_STEP (mode 5)
+    if(g_stepModeOverride >= 0 && g_stepModeOverride <= 5) {
         return (ENUM_STEP_CALCULATION_MODE)g_stepModeOverride;
     }
     // Otherwise use input parameter
@@ -119,6 +121,7 @@ string GetStepModeName(ENUM_STEP_CALCULATION_MODE mode) {
         case M_STEP:            return "M";
         case TP_STEP:           return "TP";
         case COMBO_STEP:        return "Combo";
+        case FACTOR_STEP:       return "F";      // Factor step mode
         default:                return "Unknown";
     }
 }

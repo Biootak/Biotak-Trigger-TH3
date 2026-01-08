@@ -113,6 +113,17 @@ input color inpSharedLevelColor = clrMagenta;  // Combo Level Color
 input ENUM_LINE_STYLE inpSharedLevelStyle = STYLE_DOT;  // Combo Level Style
 input int inpSharedLevelWidth = 1;  // Combo Level Width
 
+// Factor Step Settings (divides High-Low range by Factor × 2)
+input string Group_Separator_FactorStep = "================ Factor Step Mode ================";
+input group "Factor Step"
+input string Info_Factor_Help = "--- Formula: Step = (High - Low) ÷ (Factor × 2) ---";  // Help
+input ENUM_FACTOR_MODE inpFactorMode = FACTOR_MODE_AUTO;  // Factor Mode (Auto/Manual)
+input double inpFactorValue = 50.0;           // Manual Factor Value (used when Mode = Manual)
+input color inpFactorLevelColor = clrLime;    // Factor Level Color
+input ENUM_LINE_STYLE inpFactorLevelStyle = STYLE_DOT;  // Factor Level Style
+input int inpFactorLevelWidth = 1;            // Factor Level Width
+input color inpFactorLabelColor = clrLime;    // Factor Label Color
+
 // TP Step Mode Info (uses Structure/Trigger colors like TH mode)
 // TP = E × 3 = TH × 0.75 × 3 = TH × 2.25
 

@@ -6,6 +6,165 @@
 #property strict
 
 //+------------------------------------------------------------------+
+//| Calculate Factor Step Size                                        |
+//| محاسبه اندازه گام فاکتور                                          |
+//| Simple Formula: Step = (High - Low) / (Factor × 2)               |
+//| Factor=1 → 2 divisions → 1 internal level (midpoint)             |
+//| Factor=2 → 4 divisions → 3 internal levels                       |
+//| Factor=3 → 6 divisions → 5 internal levels                       |
+//+------------------------------------------------------------------+
+
+// Cache for Factor calculations to avoid recalculation on every tick
+static double s_cachedFactorHigh = 0;
+static double s_cachedFactorLow = 0;
+static double s_cachedFactorValue = 0;
+static double s_cachedFactorStepSize = 0;
+static int s_cachedFactorPeriod = 0;  // Track timeframe for cache invalidation
+
+// Tolerance for cache comparison (relative to price)
+#define FACTOR_CACHE_TOLERANCE 0.0000001
+
+//+------------------------------------------------------------------+
+//| Invalidate Factor cache (call on timeframe change)               |
+//| باطل کردن کش فاکتور (هنگام تغییر تایم‌فریم صدا بزن)              |
+//+------------------------------------------------------------------+
+void InvalidateFactorCache() {
+    s_cachedFactorHigh = 0;
+    s_cachedFactorLow = 0;
+    s_cachedFactorValue = 0;
+    s_cachedFactorStepSize = 0;
+    s_cachedFactorPeriod = 0;
+}
+
+double CalculateFactorStepSize(const double highPrice, const double lowPrice, const double factor) {
+    // Invalidate cache if timeframe changed
+    if(s_cachedFactorPeriod != Period()) {
+        InvalidateFactorCache();
+        s_cachedFactorPeriod = Period();
+    }
+    
+    // Validate inputs FIRST (before cache check)
+    if(highPrice <= 0 || lowPrice <= 0) {
+        Print("CalculateFactorStepSize: Invalid prices - High=", highPrice, ", Low=", lowPrice);
+        return 0;
+    }
+    if(highPrice <= lowPrice) {
+        Print("CalculateFactorStepSize: Invalid range - High (", highPrice, ") must be greater than Low (", lowPrice, ")");
+        return 0;
+    }
+    // Support 2 decimal places: minimum 0.01, maximum 10000
+    if(factor < 0.01 || factor > 10000) {
+        Print("CalculateFactorStepSize: Invalid factor (", factor, ") - must be 0.01-10000");
+        return 0;
+    }
+    
+    // Calculate relative tolerance based on price magnitude
+    double priceTolerance = highPrice * FACTOR_CACHE_TOLERANCE;
+    
+    // Check cache with relative tolerance (0.001 tolerance for 2 decimal factor)
+    if(MathAbs(highPrice - s_cachedFactorHigh) < priceTolerance && 
+       MathAbs(lowPrice - s_cachedFactorLow) < priceTolerance && 
+       MathAbs(factor - s_cachedFactorValue) < 0.001 &&
+       s_cachedFactorStepSize > 0) {
+        return s_cachedFactorStepSize;
+    }
+    
+    // Simple Formula: Step = Range / (Factor × 2)
+    // Factor=1 → 2 divisions → 1 internal level (midpoint)
+    // Factor=2 → 4 divisions → 3 internal levels
+    // Factor=3 → 6 divisions → 5 internal levels
+    double range = highPrice - lowPrice;
+    double divisions = factor * 2.0;
+    
+    // Safety check for division
+    if(divisions <= 0) {
+        Print("CalculateFactorStepSize: Invalid divisions calculated");
+        return 0;
+    }
+    
+    double stepSize = range / divisions;
+    
+    // Validate result
+    if(stepSize <= 0) {
+        Print("CalculateFactorStepSize: Invalid step size calculated: ", stepSize);
+        return 0;
+    }
+    
+    // Update cache
+    s_cachedFactorHigh = highPrice;
+    s_cachedFactorLow = lowPrice;
+    s_cachedFactorValue = factor;
+    s_cachedFactorStepSize = stepSize;
+    
+    return stepSize;
+}
+
+//+------------------------------------------------------------------+
+//| Get default Factor value from TH of current timeframe            |
+//| دریافت مقدار پیش‌فرض فاکتور از TH تایم‌فریم فعلی                  |
+//| Simple Formula: Step = Range / (Factor × 2)                      |
+//| We want: Step = TH                                                |
+//| So: TH = Range / (Factor × 2)                                     |
+//| Therefore: Factor = Range / (TH × 2)                              |
+//+------------------------------------------------------------------+
+double GetDefaultFactorValue(const double basePrice) {
+    // Validate input
+    if(basePrice <= 0) {
+        Print("GetDefaultFactorValue: Invalid base price (", basePrice, "), using fallback");
+        return 50.0;  // Fallback
+    }
+    
+    // Validate historical range
+    if(g_highestHigh <= 0 || g_lowestLow <= 0 || g_highestHigh <= g_lowestLow) {
+        Print("GetDefaultFactorValue: Invalid historical range, using fallback");
+        return 50.0;  // Fallback
+    }
+    
+    // Get TH percentage for CURRENT timeframe (not fixed H1+M4)
+    double thPercentage = GetTimeframeTH();
+    if(thPercentage <= 0) {
+        Print("GetDefaultFactorValue: Invalid TH percentage (", thPercentage, "), using fallback");
+        return 50.0;  // Fallback
+    }
+    
+    // Calculate TH in price units (this is the step size we want)
+    double thPriceUnits = (basePrice * thPercentage) / 100.0;
+    if(thPriceUnits <= 0) {
+        Print("GetDefaultFactorValue: Invalid TH price units, using fallback");
+        return 50.0;  // Fallback
+    }
+    
+    // Calculate range
+    double range = g_highestHigh - g_lowestLow;
+    
+    // Calculate Factor so that step size equals TH
+    // Simple Formula: Step = Range / (Factor × 2)
+    // We want: Step = TH
+    // So: TH = Range / (Factor × 2)
+    // Therefore: Factor = Range / (TH × 2)
+    double factor = range / (thPriceUnits * 2.0);
+    
+    // Validate and clamp to reasonable range
+    if(factor <= 0 || factor > 10000) {
+        Print("GetDefaultFactorValue: Calculated factor out of range (", factor, "), using fallback");
+        return 50.0;  // Fallback
+    }
+    
+    // Return value with 2 decimal places, minimum 0.01, maximum 10000
+    double result = NormalizeDouble(MathMax(0.01, MathMin(10000, factor)), 2);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("GetDefaultFactorValue: basePrice=", DoubleToString(basePrice, Digits), 
+          ", TH%=", DoubleToString(thPercentage, 4),
+          ", TH(price)=", DoubleToString(thPriceUnits, Digits),
+          ", Range=", DoubleToString(range, Digits),
+          ", Factor=", DoubleToString(result, 2));
+    #endif
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
 //| Helper function to check if Trigger Levels should be shown      |
 //| Runtime toggle (hotkey T) can override input parameter          |
 //+------------------------------------------------------------------+
@@ -845,5 +1004,241 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
         
         step++;
         price -= mDistance;
+    }
+}
+
+
+//+------------------------------------------------------------------+
+//| Draw Factor levels between Historical High and Low               |
+//| رسم سطوح فاکتور بین High و Low تاریخی                            |
+//| Divides the range into (Factor × 2) equal parts                  |
+//+------------------------------------------------------------------+
+
+// Tolerance for floating point comparison in level drawing
+#define FACTOR_LEVEL_TOLERANCE 0.01
+
+// Track last drawn level count for cleanup
+static int s_lastFactorLevelCount = 0;
+
+void DrawFactorLevels(const string objectPrefix, const double highPrice, 
+                      const double lowPrice, const double factor)
+{
+    // Comprehensive input validation
+    if(StringLen(objectPrefix) == 0) {
+        Print("DrawFactorLevels: Empty object prefix");
+        return;
+    }
+    if(highPrice <= 0 || lowPrice <= 0) {
+        Print("DrawFactorLevels: Invalid prices - High=", highPrice, ", Low=", lowPrice);
+        return;
+    }
+    if(highPrice <= lowPrice) {
+        Print("DrawFactorLevels: Invalid range - High (", highPrice, ") must be greater than Low (", lowPrice, ")");
+        return;
+    }
+    // Support 2 decimal places: minimum 0.01, maximum 10000
+    if(factor < 0.01 || factor > 10000) {
+        Print("DrawFactorLevels: Invalid factor (", DoubleToString(factor, 2), ") - must be 0.01-10000");
+        return;
+    }
+    
+    // Calculate step size
+    double stepSize = CalculateFactorStepSize(highPrice, lowPrice, factor);
+    if(stepSize <= 0) {
+        Print("DrawFactorLevels: Invalid step size calculated");
+        return;
+    }
+    
+    // Calculate total levels (internal lines between High and Low)
+    // Simple Formula: divisions = Factor × 2
+    // totalLevels = divisions - 1 (excluding High and Low boundaries)
+    // Factor=1 → 2 divisions → 1 internal level (midpoint)
+    // Factor=2 → 4 divisions → 3 internal levels
+    // Factor=3 → 6 divisions → 5 internal levels
+    int divisions = (int)MathRound(factor * 2);
+    int totalLevels = divisions - 1;
+    if(totalLevels <= 0) {
+        Print("DrawFactorLevels: No levels to draw (totalLevels=", totalLevels, ", factor=", DoubleToString(factor, 2), ")");
+        return;
+    }
+    
+    // Get Point value safely for tooltip
+    // Calculate pip size based on Digits (works for ALL symbols)
+    // Digits <= 3 (JPY pairs, some metals): 1 pip = 0.01
+    // Digits >= 4 (most forex pairs): 1 pip = 0.0001
+    // This handles: EURUSD(5), USDJPY(3), XAUUSD(2), indices, etc.
+    double pipSize;
+    if(Digits <= 3) {
+        pipSize = 0.01;  // JPY pairs, Gold (2 digits), etc.
+    } else {
+        pipSize = 0.0001;  // Standard forex pairs (4 or 5 digits)
+    }
+    
+    // Calculate range in pips (using correct pip size)
+    double rangePips = (highPrice - lowPrice) / pipSize;
+    double stepPips = stepSize / pipSize;
+    
+    // CLEANUP: Delete stale objects if level count decreased
+    if(s_lastFactorLevelCount > totalLevels) {
+        for(int i = totalLevels + 1; i <= s_lastFactorLevelCount; i++) {
+            string staleName = objectPrefix + "Factor_" + IntegerToString(i);
+            if(ObjectFind(0, staleName) >= 0) {
+                ObjectDelete(0, staleName);
+            }
+        }
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("DrawFactorLevels: High=", highPrice, ", Low=", lowPrice, ", Factor=", factor,
+          ", StepSize=", stepSize, ", TotalLevels=", totalLevels);
+    #endif
+    
+    // ========== Draw Historical HIGH line ==========
+    string highLineName = objectPrefix + "Factor_High";
+    if(ObjectFind(0, highLineName) < 0) {
+        ObjectCreate(0, highLineName, OBJ_HLINE, 0, 0, highPrice);
+    }
+    ObjectSetDouble(0, highLineName, OBJPROP_PRICE, highPrice);
+    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, STYLE_DASH);
+    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, 1);
+    ObjectSetInteger(0, highLineName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, highLineName, OBJPROP_SELECTED, false);
+    ObjectSetString(0, highLineName, OBJPROP_TOOLTIP, 
+        StringFormat("Historical HIGH | %s | Range: %.0f pips", 
+            DoubleToString(highPrice, Digits), rangePips));
+    
+    // ========== Draw Historical LOW line ==========
+    string lowLineName = objectPrefix + "Factor_Low";
+    if(ObjectFind(0, lowLineName) < 0) {
+        ObjectCreate(0, lowLineName, OBJ_HLINE, 0, 0, lowPrice);
+    }
+    ObjectSetDouble(0, lowLineName, OBJPROP_PRICE, lowPrice);
+    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, STYLE_DASH);
+    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, 1);
+    ObjectSetInteger(0, lowLineName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, lowLineName, OBJPROP_SELECTED, false);
+    ObjectSetString(0, lowLineName, OBJPROP_TOOLTIP, 
+        StringFormat("Historical LOW | %s | Range: %.0f pips", 
+            DoubleToString(lowPrice, Digits), rangePips));
+    
+    // ========== Draw HIGH label ==========
+    string highLabelName = objectPrefix + "Factor_High_Label";
+    if(ObjectFind(0, highLabelName) < 0) {
+        ObjectCreate(0, highLabelName, OBJ_TEXT, 0, TimeCurrent(), highPrice);
+    }
+    ObjectSetDouble(0, highLabelName, OBJPROP_PRICE, highPrice);
+    ObjectSetInteger(0, highLabelName, OBJPROP_TIME, TimeCurrent());
+    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, highLabelName, OBJPROP_FONTSIZE, 8);
+    ObjectSetInteger(0, highLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
+    ObjectSetString(0, highLabelName, OBJPROP_FONT, "Arial");
+    ObjectSetString(0, highLabelName, OBJPROP_TEXT, 
+        StringFormat("  HIGH %s | Range: %.0f pips | F=%.2f | Step: %.1f pips", 
+            DoubleToString(highPrice, Digits), rangePips, factor, stepPips));
+    ObjectSetInteger(0, highLabelName, OBJPROP_SELECTABLE, false);
+    
+    // ========== Draw LOW label ==========
+    string lowLabelName = objectPrefix + "Factor_Low_Label";
+    if(ObjectFind(0, lowLabelName) < 0) {
+        ObjectCreate(0, lowLabelName, OBJ_TEXT, 0, TimeCurrent(), lowPrice);
+    }
+    ObjectSetDouble(0, lowLabelName, OBJPROP_PRICE, lowPrice);
+    ObjectSetInteger(0, lowLabelName, OBJPROP_TIME, TimeCurrent());
+    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, lowLabelName, OBJPROP_FONTSIZE, 8);
+    ObjectSetInteger(0, lowLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    ObjectSetString(0, lowLabelName, OBJPROP_FONT, "Arial");
+    ObjectSetString(0, lowLabelName, OBJPROP_TEXT, 
+        StringFormat("  LOW %s | Range: %.0f pips | F=%.2f | Step: %.1f pips", 
+            DoubleToString(lowPrice, Digits), rangePips, factor, stepPips));
+    ObjectSetInteger(0, lowLabelName, OBJPROP_SELECTABLE, false);
+    
+    // Draw levels from Low to High (excluding High and Low themselves)
+    // FIX: Use multiplication instead of accumulation to avoid floating point errors
+    int levelNumber = 1;
+    double upperBound = highPrice - (stepSize * FACTOR_LEVEL_TOLERANCE);
+    
+    while(levelNumber <= totalLevels) {
+        // Calculate price using multiplication (more accurate than accumulation)
+        double currentPrice = lowPrice + (stepSize * levelNumber);
+        
+        // Check upper bound
+        if(currentPrice >= upperBound) break;
+        
+        string levelName = objectPrefix + "Factor_" + IntegerToString(levelNumber);
+        
+        // Normalize price for consistency
+        double normalizedPrice = NormalizeDouble(currentPrice, Digits);
+        
+        // Create or update level
+        bool objectExists = (ObjectFind(0, levelName) >= 0);
+        
+        if(!objectExists) {
+            if(!ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
+                Print("DrawFactorLevels: Failed to create level ", levelNumber, ", Error: ", GetLastError());
+                levelNumber++;
+                continue;
+            }
+        }
+        
+        // Always update price (in case it changed)
+        ObjectSetDouble(0, levelName, OBJPROP_PRICE, normalizedPrice);
+        
+        // Set visual properties
+        ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
+        ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
+        ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+        ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+        ObjectSetInteger(0, levelName, OBJPROP_HIDDEN, false);
+        
+        // Tooltip with level info (safe division)
+        string tooltip = StringFormat("Factor %d/%d | Price: %s | Step: %.1f pips", 
+            levelNumber, totalLevels, 
+            DoubleToString(normalizedPrice, Digits),
+            stepPips);
+        ObjectSetString(0, levelName, OBJPROP_TOOLTIP, tooltip);
+        
+        levelNumber++;
+    }
+    
+    // Update last level count for next cleanup
+    s_lastFactorLevelCount = levelNumber - 1;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("DrawFactorLevels: Drew ", s_lastFactorLevelCount, " levels");
+    #endif
+}
+
+//+------------------------------------------------------------------+
+//| Clear all Factor level objects                                    |
+//| پاکسازی همه آبجکت‌های سطوح فاکتور                                 |
+//+------------------------------------------------------------------+
+void ClearFactorLevels(const string objectPrefix)
+{
+    // Delete High/Low lines and labels first
+    string highLineName = objectPrefix + "Factor_High";
+    string lowLineName = objectPrefix + "Factor_Low";
+    string highLabelName = objectPrefix + "Factor_High_Label";
+    string lowLabelName = objectPrefix + "Factor_Low_Label";
+    
+    if(ObjectFind(0, highLineName) >= 0) ObjectDelete(0, highLineName);
+    if(ObjectFind(0, lowLineName) >= 0) ObjectDelete(0, lowLineName);
+    if(ObjectFind(0, highLabelName) >= 0) ObjectDelete(0, highLabelName);
+    if(ObjectFind(0, lowLabelName) >= 0) ObjectDelete(0, lowLabelName);
+    
+    // Use ObjectsTotal with all 3 parameters to avoid ambiguous call
+    int totalObjects = ObjectsTotal(0, -1, -1);
+    string factorPrefix = objectPrefix + "Factor_";
+    
+    // Delete from end to start to avoid index issues
+    for(int i = totalObjects - 1; i >= 0; i--) {
+        string objName = ObjectName(0, i);
+        if(StringFind(objName, factorPrefix) == 0) {
+            ObjectDelete(0, objName);
+        }
     }
 }
