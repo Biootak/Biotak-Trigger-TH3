@@ -90,6 +90,10 @@ void OnTimer()
     if(ObjectFind(0, g_basisModeLabelName) >= 0) {
         ObjectDelete(0, g_basisModeLabelName);
     }
+    // Clear the factor label after timer fires
+    if(ObjectFind(0, g_factorLabelName) >= 0) {
+        ObjectDelete(0, g_factorLabelName);
+    }
     // Also clear any comment (for backward compatibility)
     Comment("");
     // Kill the timer

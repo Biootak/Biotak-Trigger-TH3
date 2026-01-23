@@ -188,6 +188,9 @@
     if(GlobalVariableCheck(factorGvarName)) {
         g_factorValueOverride = GlobalVariableGet(factorGvarName);
         GlobalVariableTemp(factorGvarName); // Ignore failure - not critical
+    } else {
+        // No saved override - reset to 0 (use settings)
+        g_factorValueOverride = 0.0;
     }
     
     // Restore calculation basis override state (persist across timeframe changes)
@@ -292,14 +295,24 @@ void OnDeinitHandler(const int reason) {
     }
     else if(reason == REASON_PARAMETERS)
     {
-        // User opened settings and clicked OK - reset override flag
-        // This means user wants to use settings value (even if same as before)
+        // User opened settings and clicked OK - reset ALL override flags
+        // This means user wants to use settings values (even if same as before)
         string symbolName = Symbol();
+        
+        // Reset Custom Price override
         string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
         if(GlobalVariableCheck(overrideFlagName)) {
             GlobalVariableSet(overrideFlagName, 0.0);
         }
-        Print("💾 OnDeinit (REASON_PARAMETERS) - reset override, settings will take priority");
+        
+        // Reset Factor override (keyboard +/- keys)
+        string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+        if(GlobalVariableCheck(factorGvarName)) {
+            GlobalVariableDel(factorGvarName);
+        }
+        g_factorValueOverride = 0.0;  // Clear in-memory override
+        
+        Print("💾 OnDeinit (REASON_PARAMETERS) - reset overrides, settings will take priority");
     }
     else
     {
@@ -720,7 +733,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             if(g_factorValueOverride > 0) {
                 // Keyboard override (user pressed +/-)
                 factorValue = g_factorValueOverride;
-            } else if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0) {
+            } else if(inpFactorMode == FACTOR_MODE_MANUAL) {
                 // Manual mode: Use user-defined value from settings
                 factorValue = inpFactorValue;
             } else {
@@ -742,8 +755,18 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             // FIX: Show Factor label when entering Factor mode (not just on keyboard change)
             UpdateFactorLabel(factorValue);
             
-            // Draw Factor levels between Historical High and Low
-            DrawFactorLevels(objectPrefix, g_highestHigh, g_lowestLow, factorValue);
+            // Calculate step size for Factor mode
+            double factorStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
+            if(factorStepSize <= 0) {
+                Print("FACTOR_STEP: Invalid step size calculated");
+                return;
+            }
+            
+            // Draw Factor levels with perfect equal spacing (aligned to boundaries)
+            DrawFactorLevelsAligned(objectPrefix, g_highestHigh, g_lowestLow, factorValue, factorStepSize);
+            
+            // Also draw Historical High/Low reference lines
+            DrawFactorBoundaryLines(objectPrefix, g_highestHigh, g_lowestLow, factorValue, factorStepSize);
             break;
         }
         

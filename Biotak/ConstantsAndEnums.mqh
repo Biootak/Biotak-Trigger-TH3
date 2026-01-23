@@ -72,10 +72,9 @@ enum ENUM_STEP_CALCULATION_MODE {
 };
 
 // Factor calculation mode (Auto vs Manual)
-// حالت محاسبه فاکتور (خودکار یا دستی)
 enum ENUM_FACTOR_MODE {
-    FACTOR_MODE_AUTO = 0,    // Auto (based on current TF's TH) - خودکار بر اساس TH تایم فعلی
-    FACTOR_MODE_MANUAL = 1   // Manual (user-defined value) - دستی (مقدار تعیین شده توسط کاربر)
+    FACTOR_MODE_AUTO = 0,    // Auto (based on TH)
+    FACTOR_MODE_MANUAL = 1   // Manual (user-defined)
 };
 
 // SS/LS basis type

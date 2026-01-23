@@ -319,8 +319,8 @@ void UpdateFactorLabel(double factorValue) {
     ObjectSetString(0, g_factorLabelName, OBJPROP_FONT, "Arial Bold");
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_FONTSIZE, 11);
     
-    // Color: DodgerBlue for better visibility (matches Factor level color)
-    ObjectSetInteger(0, g_factorLabelName, OBJPROP_COLOR, clrDodgerBlue);
+    // Color: Use Factor level color from settings (same as Factor lines)
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_COLOR, inpFactorLevelColor);
     
     // Make sure it's visible
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_SELECTABLE, false);
