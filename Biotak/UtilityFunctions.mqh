@@ -277,8 +277,8 @@ void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
 
 //+------------------------------------------------------------------+
 //| Update Factor value label on chart (configurable duration)      |
-//| نمایش مقدار فاکتور روی چارت (با مدت زمان قابل تنظیم)            |
-//| Shows: "F: 2.50" with auto-hide after inpModeLabelDuration      |
+//| نمایش مقدار فاکتور و استپ روی چارت (با مدت زمان قابل تنظیم)      |
+//| Shows: "F: 2.50 | Step: 12.5 pips" with auto-hide               |
 //+------------------------------------------------------------------+
 void UpdateFactorLabel(double factorValue) {
     // Check if mode label display is enabled
@@ -287,11 +287,27 @@ void UpdateFactorLabel(double factorValue) {
     // Clear ALL temporary labels first (prevents overlap)
     ClearAllModeLabels();
     
+    // Calculate step size for display
+    double stepSize = 0;
+    string stepText = "";
+    
+    if(g_highestHigh > 0 && g_lowestLow > 0 && g_highestHigh > g_lowestLow) {
+        stepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
+        
+        if(stepSize > 0) {
+            // Calculate pip size based on Digits
+            double pipSize = (Digits <= 3) ? 0.01 : 0.0001;
+            double stepPips = stepSize / pipSize;
+            stepText = " | Step: " + DoubleToString(stepPips, 1) + " pips";
+        }
+    }
+    
     // Create label object for better control over font size and position
     ObjectCreate(0, g_factorLabelName, OBJ_LABEL, 0, 0, 0);
     
-    // Set text with Factor value: "F: 2.50"
-    ObjectSetString(0, g_factorLabelName, OBJPROP_TEXT, "[ F: " + DoubleToString(factorValue, 2) + " ]");
+    // Set text with Factor value and Step: "F: 2.50 | Step: 12.5 pips"
+    ObjectSetString(0, g_factorLabelName, OBJPROP_TEXT, 
+        "[ F: " + DoubleToString(factorValue, 2) + stepText + " ]");
     
     // Position: top-left corner with minimal space usage (same as step mode)
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
@@ -303,8 +319,8 @@ void UpdateFactorLabel(double factorValue) {
     ObjectSetString(0, g_factorLabelName, OBJPROP_FONT, "Arial Bold");
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_FONTSIZE, 11);
     
-    // Color: Lime for Factor (matches Factor level color)
-    ObjectSetInteger(0, g_factorLabelName, OBJPROP_COLOR, clrLime);
+    // Color: DodgerBlue for better visibility (matches Factor level color)
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_COLOR, clrDodgerBlue);
     
     // Make sure it's visible
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_SELECTABLE, false);

@@ -28,6 +28,20 @@
         // Note: Cannot modify input parameter, but validation will use default in calculations
     }
     
+    // CRITICAL: Validate Factor Step inputs
+    if(inpFactorValue < 0.01 || inpFactorValue > 10000) {
+        Print("⚠️ ERROR: Invalid Factor Value (", inpFactorValue, "). Must be between 0.01 and 10000");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpFactorAdjustStep <= 0 || inpFactorAdjustStep > 100) {
+        Print("⚠️ ERROR: Invalid Factor Adjust Step (", inpFactorAdjustStep, "). Must be between 0.01 and 100");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpFactorLevelWidth <= 0 || inpFactorLevelWidth > 10) {
+        Print("⚠️ ERROR: Invalid Factor Level Width (", inpFactorLevelWidth, "). Must be between 1 and 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
     if(inpFontSize <= 0 || inpFontSize > 100) {
         Print("OnInit: Invalid font size value (", inpFontSize, "). Must be between 1 and 100");
         return INIT_PARAMETERS_INCORRECT;
@@ -725,6 +739,9 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                   ", High=", g_highestHigh, ", Low=", g_lowestLow);
             #endif
             
+            // FIX: Show Factor label when entering Factor mode (not just on keyboard change)
+            UpdateFactorLabel(factorValue);
+            
             // Draw Factor levels between Historical High and Low
             DrawFactorLevels(objectPrefix, g_highestHigh, g_lowestLow, factorValue);
             break;
@@ -1332,11 +1349,21 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
             if(currentMode == FACTOR_STEP)
             {
-                // Get current factor value
+                // FIX: Get current factor value correctly with error handling
                 double currentFactor = g_factorValueOverride;
                 if(currentFactor <= 0) {
-                    // Use input parameter or calculate auto
-                    currentFactor = (inpFactorValue > 0) ? inpFactorValue : 1.0;
+                    // If no override, get from input or calculate auto
+                    if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0) {
+                        currentFactor = inpFactorValue;
+                    } else {
+                        // Auto mode: calculate default with fallback
+                        currentFactor = GetDefaultFactorValue(g_dailyClosePriceForTH);
+                        // Validate result (GetDefaultFactorValue returns fallback on error)
+                        if(currentFactor <= 0 || currentFactor > 10000) {
+                            Print("Factor decrease: Invalid factor from GetDefaultFactorValue, using 50.0");
+                            currentFactor = 50.0;
+                        }
+                    }
                 }
                 
                 // Use configurable step size (default 0.1)
@@ -1350,9 +1377,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // Set override
                 g_factorValueOverride = newFactor;
                 
-                // Persist state per chart
+                // Persist state per chart (with error handling)
                 string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
-                GlobalVariableSet(factorGvarName, g_factorValueOverride);
+                if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
+                    Print("WARNING: Failed to persist Factor value to GlobalVariable");
+                }
                 GlobalVariableTemp(factorGvarName);
                 
                 // Show label on chart (auto-hide)
@@ -1372,11 +1401,21 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
             if(currentMode == FACTOR_STEP)
             {
-                // Get current factor value
+                // FIX: Get current factor value correctly with error handling
                 double currentFactor = g_factorValueOverride;
                 if(currentFactor <= 0) {
-                    // Use input parameter or calculate auto
-                    currentFactor = (inpFactorValue > 0) ? inpFactorValue : 1.0;
+                    // If no override, get from input or calculate auto
+                    if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0) {
+                        currentFactor = inpFactorValue;
+                    } else {
+                        // Auto mode: calculate default with fallback
+                        currentFactor = GetDefaultFactorValue(g_dailyClosePriceForTH);
+                        // Validate result (GetDefaultFactorValue returns fallback on error)
+                        if(currentFactor <= 0 || currentFactor > 10000) {
+                            Print("Factor increase: Invalid factor from GetDefaultFactorValue, using 50.0");
+                            currentFactor = 50.0;
+                        }
+                    }
                 }
                 
                 // Use configurable step size (default 0.1)
@@ -1390,9 +1429,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // Set override
                 g_factorValueOverride = newFactor;
                 
-                // Persist state per chart
+                // Persist state per chart (with error handling)
                 string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
-                GlobalVariableSet(factorGvarName, g_factorValueOverride);
+                if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
+                    Print("WARNING: Failed to persist Factor value to GlobalVariable");
+                }
                 GlobalVariableTemp(factorGvarName);
                 
                 // Show label on chart (auto-hide)

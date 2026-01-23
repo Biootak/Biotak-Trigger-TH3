@@ -120,10 +120,9 @@ input string Info_Factor_Help = "--- Formula: Step = (High - Low) ÷ (Factor × 
 input ENUM_FACTOR_MODE inpFactorMode = FACTOR_MODE_AUTO;  // Factor Mode (Auto/Manual)
 input double inpFactorValue = 50.0;           // Manual Factor Value (used when Mode = Manual)
 input double inpFactorAdjustStep = 0.1;       // Factor Adjust Step (keys 1/2) - مقدار تغییر با کلید
-input color inpFactorLevelColor = clrLime;    // Factor Level Color
+input color inpFactorLevelColor = clrDodgerBlue;    // Factor Level Color
 input ENUM_LINE_STYLE inpFactorLevelStyle = STYLE_DOT;  // Factor Level Style
 input int inpFactorLevelWidth = 1;            // Factor Level Width
-input color inpFactorLabelColor = clrLime;    // Factor Label Color
 
 // TP Step Mode Info (uses Structure/Trigger colors like TH mode)
 // TP = E × 3 = TH × 0.75 × 3 = TH × 2.25

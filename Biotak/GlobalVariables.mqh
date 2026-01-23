@@ -51,6 +51,11 @@ static int g_stepModeOverride = -1; // -1 = use input parameter, 0-5 = override 
 // When > 0, overrides with the user-adjusted value
 static double g_factorValueOverride = 0; // 0 = use input parameter, >0 = override value
 
+// Factor color override (controlled by hotkey - allows runtime color change)
+// When -1, uses inpFactorLevelColor from settings
+// When >= 0, overrides with the selected color
+static int g_factorColorOverride = -1; // -1 = use input parameter, >=0 = override color
+
 // Calculation Basis override (controlled by hotkey B - toggles TH/ATR)
 // When -1, uses inpCalculationBasis from settings
 // When >= 0, overrides with the selected basis
@@ -107,7 +112,8 @@ void CleanupAllGlobalVariables() {
     string gvar5 = "Biotak_TriggerLevels_" + chartIdStr;
     string gvar6 = "Biotak_CustomPriceOverride_" + symbolName;
     string gvar7 = "Biotak_StepMode_" + chartIdStr;
-    string gvar8 = "Biotak_CalcBasis_" + chartIdStr;  // NEW: Calculation Basis
+    string gvar8 = "Biotak_CalcBasis_" + chartIdStr;  // Calculation Basis
+    string gvar9 = "Biotak_Factor_" + chartIdStr;     // FIX: Factor value
     
     if(GlobalVariableCheck(gvar1)) GlobalVariableDel(gvar1);
     if(GlobalVariableCheck(gvar2)) GlobalVariableDel(gvar2);
@@ -117,4 +123,5 @@ void CleanupAllGlobalVariables() {
     if(GlobalVariableCheck(gvar6)) GlobalVariableDel(gvar6);
     if(GlobalVariableCheck(gvar7)) GlobalVariableDel(gvar7);
     if(GlobalVariableCheck(gvar8)) GlobalVariableDel(gvar8);
+    if(GlobalVariableCheck(gvar9)) GlobalVariableDel(gvar9);
 }

@@ -25,8 +25,8 @@ static int s_cachedFactorPeriod = 0;  // Track timeframe for cache invalidation
 #define FACTOR_CACHE_TOLERANCE 0.0000001
 
 //+------------------------------------------------------------------+
-//| Invalidate Factor cache (call on timeframe change)               |
-//| باطل کردن کش فاکتور (هنگام تغییر تایم‌فریم صدا بزن)              |
+//| Invalidate Factor cache (call on timeframe/range change)         |
+//| باطل کردن کش فاکتور (هنگام تغییر تایم‌فریم یا رنج صدا بزن)       |
 //+------------------------------------------------------------------+
 void InvalidateFactorCache() {
     s_cachedFactorHigh = 0;
@@ -37,7 +37,7 @@ void InvalidateFactorCache() {
 }
 
 double CalculateFactorStepSize(const double highPrice, const double lowPrice, const double factor) {
-    // Invalidate cache if timeframe changed
+    // FIX: Invalidate cache if timeframe OR historical range changed
     if(s_cachedFactorPeriod != Period()) {
         InvalidateFactorCache();
         s_cachedFactorPeriod = Period();
@@ -61,9 +61,11 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     // Calculate relative tolerance based on price magnitude
     double priceTolerance = highPrice * FACTOR_CACHE_TOLERANCE;
     
-    // Check cache with relative tolerance (0.001 tolerance for 2 decimal factor)
-    if(MathAbs(highPrice - s_cachedFactorHigh) < priceTolerance && 
-       MathAbs(lowPrice - s_cachedFactorLow) < priceTolerance && 
+    // FIX: Check cache with tolerance AND validate historical range hasn't changed
+    bool rangeChanged = (MathAbs(highPrice - s_cachedFactorHigh) >= priceTolerance) || 
+                        (MathAbs(lowPrice - s_cachedFactorLow) >= priceTolerance);
+    
+    if(!rangeChanged && 
        MathAbs(factor - s_cachedFactorValue) < 0.001 &&
        s_cachedFactorStepSize > 0) {
         return s_cachedFactorStepSize;
@@ -136,18 +138,47 @@ double GetDefaultFactorValue(const double basePrice) {
     
     // Calculate range
     double range = g_highestHigh - g_lowestLow;
+    if(range <= 0) {
+        Print("GetDefaultFactorValue: Invalid range (", range, "), using fallback");
+        return 50.0;
+    }
+    
+    // CRITICAL: Check for potential division overflow BEFORE calculation
+    // If TH is extremely small relative to range, factor will overflow
+    double denominator = thPriceUnits * 2.0;
+    if(denominator <= 0) {
+        Print("GetDefaultFactorValue: Invalid denominator, using fallback");
+        return 50.0;
+    }
+    
+    // Additional safety: Check if division will produce reasonable result
+    // Maximum safe factor is 10000, so: range / denominator <= 10000
+    // Therefore: denominator >= range / 10000
+    double minDenominator = range / 10000.0;
+    if(denominator < minDenominator) {
+        Print("GetDefaultFactorValue: TH too small (", DoubleToString(thPriceUnits, 8), 
+              "), would produce factor > 10000, clamping to 1000");
+        return 1000.0;
+    }
     
     // Calculate Factor so that step size equals TH
     // Simple Formula: Step = Range / (Factor × 2)
     // We want: Step = TH
     // So: TH = Range / (Factor × 2)
     // Therefore: Factor = Range / (TH × 2)
-    double factor = range / (thPriceUnits * 2.0);
+    double factor = range / denominator;
     
-    // Validate and clamp to reasonable range
-    if(factor <= 0 || factor > 10000) {
-        Print("GetDefaultFactorValue: Calculated factor out of range (", factor, "), using fallback");
-        return 50.0;  // Fallback
+    // FIX: Better range validation with intelligent clamping
+    // If factor is too large (>10000), reduce it to reasonable value
+    // If factor is too small (<0.01), increase it to minimum
+    if(factor > 10000) {
+        Print("GetDefaultFactorValue: Factor too large (", DoubleToString(factor, 2), 
+              "), clamping to 1000 for usability");
+        factor = 1000.0;  // More reasonable than 50
+    } else if(factor < 0.01) {
+        Print("GetDefaultFactorValue: Factor too small (", DoubleToString(factor, 4), 
+              "), clamping to 1.0 for usability");
+        factor = 1.0;  // More reasonable than 50
     }
     
     // Return value with 2 decimal places, minimum 0.01, maximum 10000
@@ -1014,9 +1045,6 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
 //| Divides the range into (Factor × 2) equal parts                  |
 //+------------------------------------------------------------------+
 
-// Tolerance for floating point comparison in level drawing
-#define FACTOR_LEVEL_TOLERANCE 0.01
-
 // Track last drawn level count for cleanup
 static int s_lastFactorLevelCount = 0;
 
@@ -1055,8 +1083,20 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
     // Factor=1 → 2 divisions → 1 internal level (midpoint)
     // Factor=2 → 4 divisions → 3 internal levels
     // Factor=3 → 6 divisions → 5 internal levels
+    
+    // CRITICAL: Prevent object overflow (MT4 limit ~64K objects)
+    // Maximum safe levels per indicator: 5000 (leaves room for other objects)
     int divisions = (int)MathRound(factor * 2);
     int totalLevels = divisions - 1;
+    
+    // Safety check: Limit total levels to prevent MT4 crash
+    const int MAX_FACTOR_LEVELS = 5000;
+    if(totalLevels > MAX_FACTOR_LEVELS) {
+        Print("DrawFactorLevels: WARNING - Too many levels (", totalLevels, 
+              "), clamping to ", MAX_FACTOR_LEVELS, " for safety");
+        totalLevels = MAX_FACTOR_LEVELS;
+    }
+    
     if(totalLevels <= 0) {
         Print("DrawFactorLevels: No levels to draw (totalLevels=", totalLevels, ", factor=", DoubleToString(factor, 2), ")");
         return;
@@ -1158,13 +1198,16 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
     // Draw levels from Low to High (excluding High and Low themselves)
     // FIX: Use multiplication instead of accumulation to avoid floating point errors
     int levelNumber = 1;
-    double upperBound = highPrice - (stepSize * FACTOR_LEVEL_TOLERANCE);
+    // FIX: Better upper bound calculation - use small epsilon relative to step size
+    double epsilon = stepSize * 0.001;  // 0.1% of step size
+    double upperBound = highPrice - epsilon;
     
     while(levelNumber <= totalLevels) {
-        // Calculate price using multiplication (more accurate than accumulation)
+        // FIX: Calculate price using multiplication (more accurate than accumulation)
+        // This prevents floating point error accumulation
         double currentPrice = lowPrice + (stepSize * levelNumber);
         
-        // Check upper bound
+        // Check upper bound with proper tolerance
         if(currentPrice >= upperBound) break;
         
         string levelName = objectPrefix + "Factor_" + IntegerToString(levelNumber);
@@ -1181,21 +1224,25 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
                 levelNumber++;
                 continue;
             }
+            
+            // Set properties only for new objects
+            color levelColor = (g_factorColorOverride >= 0) ? (color)g_factorColorOverride : inpFactorLevelColor;
+            ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+            ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
+            ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+            ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+            ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+            ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+            ObjectSetInteger(0, levelName, OBJPROP_HIDDEN, false);
+        } else {
+            // OPTIMIZATION: Only update price if it changed significantly
+            double oldPrice = ObjectGetDouble(0, levelName, OBJPROP_PRICE);
+            if(MathAbs(oldPrice - normalizedPrice) > Point * 0.1) {
+                ObjectSetDouble(0, levelName, OBJPROP_PRICE, normalizedPrice);
+            }
         }
         
-        // Always update price (in case it changed)
-        ObjectSetDouble(0, levelName, OBJPROP_PRICE, normalizedPrice);
-        
-        // Set visual properties
-        ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
-        ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
-        ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
-        ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
-        ObjectSetInteger(0, levelName, OBJPROP_HIDDEN, false);
-        
-        // Tooltip with level info (safe division)
+        // Tooltip always updated (lightweight operation)
         string tooltip = StringFormat("Factor %d/%d | Price: %s | Step: %.1f pips", 
             levelNumber, totalLevels, 
             DoubleToString(normalizedPrice, Digits),
