@@ -46,6 +46,11 @@ static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowT
 // Modes: 0=TH, 1=SS/LS, 2=M, 3=TP, 4=Combo, 5=Factor
 static int g_stepModeOverride = -1; // -1 = use input parameter, 0-5 = override mode
 
+// Factor value override (controlled by hotkeys + and -)
+// When <= 0, uses inpFactorValue from settings (or Auto mode)
+// When > 0, overrides with the user-adjusted value
+static double g_factorValueOverride = 0; // 0 = use input parameter, >0 = override value
+
 // Calculation Basis override (controlled by hotkey B - toggles TH/ATR)
 // When -1, uses inpCalculationBasis from settings
 // When >= 0, overrides with the selected basis
@@ -61,6 +66,7 @@ static int g_lockedPeriod = 0;                 // ENUM_TIMEFRAMES value when loc
 static string g_lockStatusLabelName = "Biotak_LockStatus_Label"; // Name for lock status label on chart
 static string g_stepModeLabelName = "Biotak_StepMode_Label"; // Name for step mode label on chart
 static string g_basisModeLabelName = "Biotak_BasisMode_Label"; // Name for calculation basis label on chart
+static string g_factorLabelName = "Biotak_Factor_Label"; // Name for Factor value label on chart
 
 struct CacheEntry {
     double value;

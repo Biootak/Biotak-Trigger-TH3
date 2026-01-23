@@ -177,6 +177,9 @@ void ClearAllModeLabels() {
     if(ObjectFind(0, g_basisModeLabelName) >= 0) {
         ObjectDelete(0, g_basisModeLabelName);
     }
+    if(ObjectFind(0, g_factorLabelName) >= 0) {
+        ObjectDelete(0, g_factorLabelName);
+    }
     Comment("");
 }
 
@@ -272,3 +275,43 @@ void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
     }
 }
 
+//+------------------------------------------------------------------+
+//| Update Factor value label on chart (configurable duration)      |
+//| نمایش مقدار فاکتور روی چارت (با مدت زمان قابل تنظیم)            |
+//| Shows: "F: 2.50" with auto-hide after inpModeLabelDuration      |
+//+------------------------------------------------------------------+
+void UpdateFactorLabel(double factorValue) {
+    // Check if mode label display is enabled
+    if(!inpShowModeChangeLabel) return;
+    
+    // Clear ALL temporary labels first (prevents overlap)
+    ClearAllModeLabels();
+    
+    // Create label object for better control over font size and position
+    ObjectCreate(0, g_factorLabelName, OBJ_LABEL, 0, 0, 0);
+    
+    // Set text with Factor value: "F: 2.50"
+    ObjectSetString(0, g_factorLabelName, OBJPROP_TEXT, "[ F: " + DoubleToString(factorValue, 2) + " ]");
+    
+    // Position: top-left corner with minimal space usage (same as step mode)
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_XDISTANCE, 15);
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_YDISTANCE, 25);
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    
+    // Font: bold for better visibility (same as step mode)
+    ObjectSetString(0, g_factorLabelName, OBJPROP_FONT, "Arial Bold");
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_FONTSIZE, 11);
+    
+    // Color: Lime for Factor (matches Factor level color)
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_COLOR, clrLime);
+    
+    // Make sure it's visible
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_HIDDEN, true);
+    
+    // Set timer based on user setting (0=permanent, >0=auto-hide after N seconds)
+    if(inpModeLabelDuration > 0) {
+        EventSetTimer(inpModeLabelDuration);
+    }
+}

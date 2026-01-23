@@ -168,6 +168,14 @@
         GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
     }
     
+    // Restore Factor value override state (persist across timeframe changes)
+    // بازیابی مقدار فاکتور (پایدار در تغییر تایم‌فریم)
+    string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(factorGvarName)) {
+        g_factorValueOverride = GlobalVariableGet(factorGvarName);
+        GlobalVariableTemp(factorGvarName); // Ignore failure - not critical
+    }
+    
     // Restore calculation basis override state (persist across timeframe changes)
     // بازیابی وضعیت مبنای محاسبات (پایدار در تغییر تایم‌فریم)
     string basisGvarName = "Biotak_CalcBasis_" + IntegerToString(ChartID());
@@ -693,14 +701,17 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                 return;
             }
             
-            // Get Factor value based on mode selection
+            // Get Factor value - priority: keyboard override > input parameter > auto
             double factorValue;
-            if(inpFactorMode == FACTOR_MODE_AUTO) {
+            if(g_factorValueOverride > 0) {
+                // Keyboard override (user pressed +/-)
+                factorValue = g_factorValueOverride;
+            } else if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0) {
+                // Manual mode: Use user-defined value from settings
+                factorValue = inpFactorValue;
+            } else {
                 // Auto mode: Calculate factor so each level equals current TF's TH
                 factorValue = GetDefaultFactorValue(dailyClosePrice);
-            } else {
-                // Manual mode: Use user-defined value
-                factorValue = inpFactorValue;
             }
             
             // Validate and clamp Factor range (minimum 0.01, maximum 10000)
@@ -708,7 +719,8 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             factorValue = NormalizeDouble(MathMax(0.01, MathMin(10000, factorValue)), 2);
             
             #ifdef ENABLE_DEBUG_LOGS
-            string modeStr = (inpFactorMode == FACTOR_MODE_AUTO) ? "AUTO" : "MANUAL";
+            string modeStr = (g_factorValueOverride > 0) ? "KEYBOARD" : 
+                            ((inpFactorMode == FACTOR_MODE_AUTO) ? "AUTO" : "MANUAL");
             Print("FACTOR_STEP: Mode=", modeStr, ", Factor=", DoubleToString(factorValue, 2), 
                   ", High=", g_highestHigh, ", Low=", g_lowestLow);
             #endif
@@ -1313,6 +1325,86 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw();
         }
         
+        // Handle Factor decrease key (1) - only in Factor Mode
+        // کلید کاهش فاکتور (1) - فقط در حالت Factor
+        if(lparam == '1' || lparam == 49) // 49 = ASCII for '1'
+        {
+            ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
+            if(currentMode == FACTOR_STEP)
+            {
+                // Get current factor value
+                double currentFactor = g_factorValueOverride;
+                if(currentFactor <= 0) {
+                    // Use input parameter or calculate auto
+                    currentFactor = (inpFactorValue > 0) ? inpFactorValue : 1.0;
+                }
+                
+                // Use configurable step size (default 0.1)
+                // استفاده از مقدار گام قابل تنظیم (پیش‌فرض 0.1)
+                double step = (inpFactorAdjustStep > 0) ? inpFactorAdjustStep : 0.1;
+                double newFactor = NormalizeDouble(currentFactor - step, 2);
+                
+                // Clamp to min (0.01 minimum)
+                if(newFactor < 0.01) newFactor = 0.01;
+                
+                // Set override
+                g_factorValueOverride = newFactor;
+                
+                // Persist state per chart
+                string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+                GlobalVariableSet(factorGvarName, g_factorValueOverride);
+                GlobalVariableTemp(factorGvarName);
+                
+                // Show label on chart (auto-hide)
+                UpdateFactorLabel(newFactor);
+                
+                // Force redraw
+                g_redrawTHLevelsNeeded = true;
+                RedrawAllObjects(true);
+                ChartRedraw();
+            }
+        }
+        
+        // Handle Factor increase key (2) - only in Factor Mode
+        // کلید افزایش فاکتور (2) - فقط در حالت Factor
+        if(lparam == '2' || lparam == 50) // 50 = ASCII for '2'
+        {
+            ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
+            if(currentMode == FACTOR_STEP)
+            {
+                // Get current factor value
+                double currentFactor = g_factorValueOverride;
+                if(currentFactor <= 0) {
+                    // Use input parameter or calculate auto
+                    currentFactor = (inpFactorValue > 0) ? inpFactorValue : 1.0;
+                }
+                
+                // Use configurable step size (default 0.1)
+                // استفاده از مقدار گام قابل تنظیم (پیش‌فرض 0.1)
+                double step = (inpFactorAdjustStep > 0) ? inpFactorAdjustStep : 0.1;
+                double newFactor = NormalizeDouble(currentFactor + step, 2);
+                
+                // Clamp to max
+                if(newFactor > 10000) newFactor = 10000;
+                
+                // Set override
+                g_factorValueOverride = newFactor;
+                
+                // Persist state per chart
+                string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+                GlobalVariableSet(factorGvarName, g_factorValueOverride);
+                GlobalVariableTemp(factorGvarName);
+                
+                // Show label on chart (auto-hide)
+                UpdateFactorLabel(newFactor);
+                
+                // Force redraw
+                g_redrawTHLevelsNeeded = true;
+                RedrawAllObjects(true);
+                ChartRedraw();
+            }
+        }
+        
         // Handle Calculation Basis toggle key (W) - toggles between TH and ATR
         // کلید تغییر مبنای محاسبات (W) - تغییر بین TH و ATR
         if(lparam == 'W' || lparam == 'w')
@@ -1361,6 +1453,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Reset step mode to input parameter default
             g_stepModeOverride = -1;
             
+            // Reset Factor value to input parameter default
+            g_factorValueOverride = 0;
+            
             // Reset calculation basis to input parameter default
             g_calculationBasisOverride = -1;
             
@@ -1380,6 +1475,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             string chartIdStr = IntegerToString(ChartID());
             string symbolName = Symbol();
             if(GlobalVariableCheck("Biotak_StepMode_" + chartIdStr)) GlobalVariableDel("Biotak_StepMode_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_Factor_" + chartIdStr)) GlobalVariableDel("Biotak_Factor_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_CalcBasis_" + chartIdStr)) GlobalVariableDel("Biotak_CalcBasis_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_LockTF_" + chartIdStr)) GlobalVariableDel("Biotak_LockTF_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_LockTFPeriod_" + chartIdStr)) GlobalVariableDel("Biotak_LockTFPeriod_" + chartIdStr);
