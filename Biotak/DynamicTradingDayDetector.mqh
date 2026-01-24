@@ -28,7 +28,8 @@ datetime FindCurrentSessionStart(int timeframe = PERIOD_M1)
             break;
         
         // Calculate gap in minutes
-        int gapMinutes = (int)((currentBarTime - previousBarTime) / 60);
+        // i is older bar, i-1 is newer bar
+        int gapMinutes = (int)((previousBarTime - currentBarTime) / 60);
         
         // If gap is larger than threshold, this is likely market close/open
         if(gapMinutes > gapThresholdMinutes)

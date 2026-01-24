@@ -17,6 +17,7 @@
 
 #include "Biotak\PropertiesAndInputs.mqh"
 #include "Biotak\ConstantsAndEnums.mqh"
+#include "Biotak\InputValidator.mqh"
 #include "Biotak\GlobalVariables.mqh"
 #include "Biotak\PerformanceMonitor.mqh"
 #include "Biotak\UtilityFunctions.mqh"

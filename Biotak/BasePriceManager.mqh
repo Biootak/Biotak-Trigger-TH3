@@ -814,65 +814,7 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
 #endif
 }
 
-//+------------------------------------------------------------------+
-//| Find last bar in previous 30-minute block                        |
-//| Returns bar index, or -1 if not found                            |
-//+------------------------------------------------------------------+
-int FindLastBarInPreviousBlock(const datetime currentBlockStart, const datetime previousBlockStart)
-{
-    int targetBarIdx = -1;
-    datetime targetBarTime = 0;
-    
-    // Search backwards from current bar (limit search to 200 bars for performance)
-    int searchLimit = MathMin(Bars, 200);
-    
-    for(int i = 0; i < searchLimit; i++)
-    {
-        datetime barTime = Time[i];
-        
-        // Check if this bar is in the previous 30-minute block
-        if(barTime >= previousBlockStart && barTime < currentBlockStart)
-        {
-            // Keep the bar with the latest time (closest to currentBlockStart)
-            if(targetBarIdx == -1 || barTime > targetBarTime)
-            {
-                targetBarIdx = i;
-                targetBarTime = barTime;
-            }
-        }
-    }
-    
-    // If no bar found in previous block, use last bar before current block
-    if(targetBarIdx == -1)
-    {
-        for(int i = 0; i < searchLimit; i++)
-        {
-            if(Time[i] < currentBlockStart)
-            {
-                targetBarIdx = i;
-                targetBarTime = Time[i];
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ No bar found in previous 30-min block [", 
-                      TimeToString(previousBlockStart, TIME_MINUTES), "-",
-                      TimeToString(currentBlockStart, TIME_MINUTES), 
-                      "], using last bar before current block at ", 
-                      TimeToString(targetBarTime, TIME_MINUTES));
-                #endif
-                break;
-            }
-        }
-    }
-    else
-    {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("✓ Found bar #", targetBarIdx, " at ", TimeToString(targetBarTime, TIME_MINUTES),
-              " in previous block [", TimeToString(previousBlockStart, TIME_MINUTES), "-",
-              TimeToString(currentBlockStart, TIME_MINUTES), "]");
-        #endif
-    }
-    
-    return targetBarIdx;
-}
+
 
 //+------------------------------------------------------------------+
 //| Check if history entry already exists for a time block           |
@@ -1223,7 +1165,7 @@ void RebuildHistoryFromStartOfDay()
     datetime startOfDayGMT;
     
     // Try dynamic detection first (recommended)
-    bool useDynamic = true; // TODO: Read from config file
+    bool useDynamic = inpUseDynamicTradingDay;
     
     if(useDynamic)
     {

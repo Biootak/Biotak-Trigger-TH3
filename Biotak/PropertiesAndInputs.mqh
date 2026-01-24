@@ -25,6 +25,7 @@ input string Group_Separator_BasePrice = "================ Base Price Update ===
 input group "Base Price Update"
 input bool inpBasePriceThresholdEnabled = true;  // Enable Threshold Filter
 input double inpBasePriceThresholdPercent = 0.066;  // M1 Power Threshold % (0.001-10.0)
+input bool inpUseDynamicTradingDay = true; // Use Dynamic Trading Day Detection
 
 // Display - What to Show
 input string Group_Separator_Display = "================ Display ================";

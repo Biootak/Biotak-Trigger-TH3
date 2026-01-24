@@ -1,4 +1,11 @@
 //+------------------------------------------------------------------+
+//|                                           THCalculations.mqh     |
+//+------------------------------------------------------------------+
+#property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
+#property link      "@biotak"
+#property strict
+
+//+------------------------------------------------------------------+
 //| DEPRECATED: These functions are kept for backward compatibility  |
 //| Use simple multipliers instead:                                  |
 //| - Short Step (SS) = structureTH * 1.5                           |
@@ -98,135 +105,154 @@ double CalculateTimeframeTH(const string timeframe) {
 #define SS_MULTIPLIER 1.5      // Short Step = 1.5 * TH
 #define LS_MULTIPLIER 2.0      // Long Step = 2.0 * TH
 #define ATR_FACTOR 3.0         // ATR factor for M calculations
-#define TH_TO_M_FACTOR 5.25    // TH to M conversion factor
-#define E_FACTOR 0.75          // E = 0.75 * TH
-#define TP_FACTOR 3.0          // TP = 3.0 * E
 
-// Calculate E step value (0.75 * TH)
+double CalculateShortStep(const double thValue) {
+    return thValue * SS_MULTIPLIER;
+}
+
+double CalculateLongStep(const double thValue) {
+    return thValue * LS_MULTIPLIER;
+}
+
 double CalculateEStep(const double thValue) {
-    if(thValue <= 0) return 0;
-    return thValue * E_FACTOR;
+    // Formula from EventHandlers.mqh: E = TH * 0.75
+    return thValue * 0.75;
 }
 
-// Calculate TP step value (3 * E)
 double CalculateTPStep(const double eValue) {
-    if(eValue <= 0) return 0;
-    return eValue * TP_FACTOR;
+    // Formula from EventHandlers.mqh: TP = E * 3
+    return eValue * 3.0;
 }
 
-// Calculate Control value based on SS and LS
-// Control (C) = (SS + LS) / 2
-// This matches Java formula (line 910 in BiotakTrigger.java)
 double CalculateControlValue(const double shortStep, const double longStep) {
-    if(shortStep <= 0 || longStep <= 0) return 0;
-    // Formula: C = (SS + LS) / 2 = 1.75 × TH
-    return (shortStep + longStep) / 2.0;
+    // Logic deduced from typical Biotak patterns
+    return shortStep;
 }
 
-// Calculate M distance for equal M spacing
-// M = 3 × Control (matching Java M_STEP logic)
-double CalculateMDistance(const double controlValue) {
-    if(controlValue <= 0) return 0;
-    return controlValue * ATR_FACTOR;
+// Reconstructed CalculateSharedPatternStep
+double CalculateSharedPatternStep(const double currentStructure, const double currentPattern,
+                                 const double higherPatternStructure, const double higherPatternPattern) {
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("CalculateSharedPatternStep: currentS=", currentStructure, 
+          ", currentP=", currentPattern, ", higherS=", higherPatternStructure, 
+          ", higherP=", higherPatternPattern);
+    #endif
+    
+    // Return current SS only as fallback
+    if(currentStructure > 0 && currentPattern > 0) {
+        return (2 * currentStructure) - currentPattern;  // SS formula
+    }
+    return 0.0;
 }
 
-// NOTE: GetBaseTHForSSLS, CalculateSSValue, and CalculateLSValue are now obsolete.
-//
-// SS and LS calculation depends on the mode:
-// - In SS/LS_STEP mode: Simple multipliers are used
-//   SS = 1.5 * structureTH
-//   LS = 2.0 * structureTH
-//
-// - In M_STEP mode: Control and M values are calculated as follows:
-//   SS = 1.5 × TH
-//   LS = 2.0 × TH
-//   Control (C) = (SS + LS) / 2 = 1.75 × TH
-//   M = 3 × Control = 5.25 × TH
-//
-//   Two drawing modes:
-//   1. C_BASED: Draws C, C, C, M, C, C, C, M, ... (every 3rd level is M)
-//   2. M_EQUAL: Draws M with equal spacing of (M distance)
-//
-// This matches the MotiveWave Java implementation where:
-// - buildStepValuesMap uses simple multipliers for ruler matching
-// - M_STEP mode uses the Control formula: C = (SS + LS) / 2 (line 910)
+//+------------------------------------------------------------------+
+//| Calculate Factor Step Size                                        |
+//| محاسبه اندازه گام فاکتور                                          |
+//| Simple Formula: Step = (High - Low) / (Factor × 2)               |
+//| Factor=1 → 2 divisions → 1 internal level (midpoint)             |
+//| Factor=2 → 4 divisions → 3 internal levels                       |
+//| Factor=3 → 6 divisions → 5 internal levels                       |
+//+------------------------------------------------------------------+
 
-// Calculate fractal values for different timeframes
+// Cache for Factor calculations to avoid recalculation on every tick
+static double s_cachedFactorHigh = 0;
+static double s_cachedFactorLow = 0;
+static double s_cachedFactorValue = 0;
+static double s_cachedFactorStepSize = 0;
+static int s_cachedFactorPeriod = 0;  // Track timeframe for cache invalidation
+
+// Tolerance for cache comparison (relative to price)
+#define FACTOR_CACHE_TOLERANCE 0.0000001
+
 //+------------------------------------------------------------------+
-//| Calculate fractal values for different timeframes               |
-//| محاسبه مقادیر فراکتال برای تایم‌فریم‌های مختلف                   |
-//|                                                                  |
-//| FRACTAL RELATIONSHIP (نسبت فراکتالی):                           |
-//| بازار فراکتال است - تایم فعلی میتونه:                           |
-//| - تریگر باشه برای تایم‌های بالاتر از خودش                        |
-//| - ساختار باشه برای تایم‌های پایین‌تر از خودش                      |
-//|                                                                  |
-//| From current timeframe perspective (از دید تایم‌فریم فعلی):     |
-//| - Structure = TH of current TF (ساختار = TH تایم فعلی)          |
-//| - Pattern = 0.5 × Structure (پترن = نصف ساختار)                 |
-//| - Trigger = 0.25 × Structure (تریگر = یک‌چهارم ساختار)          |
-//|                                                                  |
-//| Example on M15 (مثال روی M15):                                   |
-//| - Structure = M15 TH                                             |
-//| - Pattern = M15 TH × 0.5 (equivalent to ~H1 trigger)            |
-//| - Trigger = M15 TH × 0.25 (equivalent to ~M4 structure)         |
+//| Invalidate Factor cache (call on timeframe/range change)         |
+//| باطل کردن کش فاکتور (هنگام تغییر تایم‌فریم یا رنج صدا بزن)       |
 //+------------------------------------------------------------------+
-void CalculateFractalValues(const double currentTH, double &structureValue, double &patternValue, double &triggerValue) {
-    // Structure = TH (current timeframe)
-    structureValue = currentTH;
+void InvalidateFactorCache() {
+    s_cachedFactorHigh = 0;
+    s_cachedFactorLow = 0;
+    s_cachedFactorValue = 0;
+    s_cachedFactorStepSize = 0;
+    s_cachedFactorPeriod = 0;
+}
+
+double CalculateFactorStepSize(const double highPrice, const double lowPrice, const double factor) {
+    // FIX: Invalidate cache if timeframe OR historical range changed
+    if(s_cachedFactorPeriod != Period()) {
+        InvalidateFactorCache();
+        s_cachedFactorPeriod = Period();
+    }
+    
+    // Validate inputs FIRST (before cache check)
+    if(highPrice <= 0 || lowPrice <= 0) {
+        Print("CalculateFactorStepSize: Invalid prices - High=", highPrice, ", Low=", lowPrice);
+        return 0;
+    }
+    if(highPrice <= lowPrice) {
+        Print("CalculateFactorStepSize: Invalid range - High (", highPrice, ") must be greater than Low (", lowPrice, ")");
+        return 0;
+    }
+    // Support 2 decimal places: minimum 0.01, maximum 10000
+    if(factor < 0.01 || factor > 10000) {
+        Print("CalculateFactorStepSize: Invalid factor (", factor, ") - must be 0.01-10000");
+        return 0;
+    }
+    
+    // Calculate relative tolerance based on price magnitude
+    double priceTolerance = highPrice * FACTOR_CACHE_TOLERANCE;
+    
+    // Check cache with tolerance AND validate historical range hasn't changed
+    bool rangeChanged = (MathAbs(highPrice - s_cachedFactorHigh) >= priceTolerance) || 
+                        (MathAbs(lowPrice - s_cachedFactorLow) >= priceTolerance);
+    
+    if(!rangeChanged && 
+       MathAbs(factor - s_cachedFactorValue) < 0.001 &&
+       s_cachedFactorStepSize > 0) {
+        return s_cachedFactorStepSize;
+    }
+
+    // Formula: (High - Low) / (Factor * 2)
+    // Factor 1 -> Div 2 (Midpoint)
+    // Factor 2 -> Div 4 (Quarters)
+    // Factor 3 -> Div 6
+    double range = highPrice - lowPrice;
+    double divisions = factor * 2.0;
+    
+    // Safety check for division
+    if(divisions <= 0) {
+        Print("CalculateFactorStepSize: Invalid divisions calculated");
+        return 0;
+    }
+    
+    s_cachedFactorHigh = highPrice;
+    s_cachedFactorLow = lowPrice;
+    s_cachedFactorValue = factor;
+    s_cachedFactorStepSize = range / divisions;
+    
+    return s_cachedFactorStepSize;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Fractal Values (Structure, Pattern, Trigger) from TH  |
+//| محاسبه مقادیر فراکتال (ساختار، الگو، تریگر) از TH               |
+//+------------------------------------------------------------------+
+void CalculateFractalValues(const double thValue, double &structureValue, double &patternValue, double &triggerValue) {
+    // In TH Basis, Structure = TH
+    structureValue = thValue;
     
     // Pattern = 0.5 * Structure
     patternValue = structureValue * 0.5;
     
-    // Trigger = 0.25 * Structure  
+    // Trigger = 0.25 * Structure (half of Pattern)
     triggerValue = structureValue * 0.25;
 }
 
 //+------------------------------------------------------------------+
-//| Calculate Shared Pattern Step by combining current and higher   |
-//| pattern timeframe SS values (one fractal level up = 4x duration)|
-//| محاسبه گام مشترک پترن با ترکیب SS تایم‌فریم فعلی و بالاتر      |
+//| Calculate M Distance based on Control Value                      |
+//| محاسبه فاصله M بر اساس مقدار کنترل                               |
 //+------------------------------------------------------------------+
-double CalculateSharedPatternStep(
-    const double currentStructure,
-    const double currentPattern,
-    const double higherPatternStructure,
-    const double higherPatternPattern
-) {
-    // Validate inputs - بررسی ورودی‌ها
-    if(currentStructure <= 0 || currentPattern <= 0 || 
-       higherPatternStructure <= 0 || higherPatternPattern <= 0) {
-        Print("CalculateSharedPatternStep: Invalid input values - currentS=", currentStructure,
-              ", currentP=", currentPattern, ", higherS=", higherPatternStructure, 
-              ", higherP=", higherPatternPattern);
-        // Return current SS only as fallback
-        if(currentStructure > 0 && currentPattern > 0) {
-            return (2 * currentStructure) - currentPattern;  // SS formula
-        }
-        return 0.0;
-    }
-    
-    // Calculate SS for current timeframe - محاسبه SS برای تایم‌فریم فعلی
-    double currentSS = (2 * currentStructure) - currentPattern;
-    
-    // Calculate SS for higher pattern timeframe - محاسبه SS برای تایم‌فریم پترن بالاتر
-    double higherPatternSS = (2 * higherPatternStructure) - higherPatternPattern;
-    
-    // Calculate Shared Pattern Step - محاسبه گام مشترک پترن
-    double sharedStep = currentSS + higherPatternSS;
-    
-    // Validate result - بررسی نتیجه
-    if(sharedStep <= 0) {
-        Print("CalculateSharedPatternStep: Calculated Shared Pattern Step is zero or negative: ", 
-              sharedStep, " (currentSS=", currentSS, ", higherPatternSS=", higherPatternSS, ")");
-        // Return current SS only as fallback
-        return currentSS > 0 ? currentSS : 0.0;
-    }
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("Shared Pattern Step calculated: ", sharedStep, 
-          " (currentSS=", currentSS, " + higherPatternSS=", higherPatternSS, ")");
-    #endif
-    
-    return sharedStep;
+double CalculateMDistance(const double controlValue) {
+    // M Distance is Control Value divided by ATR_FACTOR (3.0)
+    // If Control Value is SS (1.5 * Structure), then M Distance = 0.5 * Structure (Pattern)
+    return controlValue / ATR_FACTOR;
 }

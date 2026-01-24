@@ -1,4 +1,4 @@
-﻿int OnInitHandler() {
+int OnInitHandler() {
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
     string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(triggerGvarName)) {
@@ -10,62 +10,10 @@
         g_triggerLevelsEnabled = inpShowTriggerTHLevels;
     }
     
-    // Safety: Limit max levels to prevent performance issues
-    // Note: Since input parameters cannot be modified, we validate them here
-    if(inpMaxTHLevelsAbove > MAX_SAFE_LEVELS) {
-        Print("⚠️ WARNING: inpMaxTHLevelsAbove (", inpMaxTHLevelsAbove, ") exceeds MAX_SAFE_LEVELS (", MAX_SAFE_LEVELS, ")");
-        Print("⚠️ Please reduce inpMaxTHLevelsAbove to ", MAX_SAFE_LEVELS, " or less for optimal performance");
-    }
-    if(inpMaxTHLevelsBelow > MAX_SAFE_LEVELS) {
-        Print("⚠️ WARNING: inpMaxTHLevelsBelow (", inpMaxTHLevelsBelow, ") exceeds MAX_SAFE_LEVELS (", MAX_SAFE_LEVELS, ")");
-        Print("⚠️ Please reduce inpMaxTHLevelsBelow to ", MAX_SAFE_LEVELS, " or less for optimal performance");
-    }
-    
-    // Validate Structure base multiplier
-    if(inpStructureBaseMultiplier < 2 || inpStructureBaseMultiplier > 9) {
-        Print("⚠️ ERROR: Invalid Structure base multiplier (", inpStructureBaseMultiplier, "). Must be between 2 and 9");
-        Print("⚠️ Using default value of 3");
-        // Note: Cannot modify input parameter, but validation will use default in calculations
-    }
-    
-    // CRITICAL: Validate Factor Step inputs
-    if(inpFactorValue < 0.01 || inpFactorValue > 10000) {
-        Print("⚠️ ERROR: Invalid Factor Value (", inpFactorValue, "). Must be between 0.01 and 10000");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpFactorAdjustStep <= 0 || inpFactorAdjustStep > 100) {
-        Print("⚠️ ERROR: Invalid Factor Adjust Step (", inpFactorAdjustStep, "). Must be between 0.01 and 100");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpFactorLevelWidth <= 0 || inpFactorLevelWidth > 10) {
-        Print("⚠️ ERROR: Invalid Factor Level Width (", inpFactorLevelWidth, "). Must be between 1 and 10");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    
-    if(inpFontSize <= 0 || inpFontSize > 100) {
-        Print("OnInit: Invalid font size value (", inpFontSize, "). Must be between 1 and 100");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpInitialX < 0 || inpInitialY < 0) {
-        Print("OnInit: Invalid initial position values (X:", inpInitialX, ", Y:", inpInitialY, "). Must be non-negative");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpHorizontalSpacingFractal < 0 || inpVerticalSpacingStandard < 0 ||
-       inpHorizontalSpacingStandard < 0 || inpVerticalSpacingStructureLabels < 0) {
-        Print("OnInit: Invalid spacing values. All spacing parameters must be non-negative");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpHighLineWidth <= 0 || inpLowLineWidth <= 0 || inpTriggerTHLevelWidth <= 0) {
-        Print("OnInit: Invalid line width values. All line widths must be positive");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpLabelSpacing < 0 || inpMaxLabelWidth <= 0) {
-        Print("OnInit: Invalid label spacing or width values");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpMaxTHLevelsAbove <= 0 || inpMaxTHLevelsBelow <= 0) {
-        Print("OnInit: Invalid max TH levels value. Must be positive");
-        return INIT_PARAMETERS_INCORRECT;
+    // Validate all input parameters using modular validator
+    int validationResult = ValidateInputs();
+    if(validationResult != INIT_SUCCEEDED) {
+        return validationResult;
     }
     ChartSetInteger(0, CHART_SHOW_GRID, false);
     // ChartSetInteger(0, CHART_COLOR_BACKGROUND, clrLavender);
@@ -374,8 +322,7 @@ void OnDeinitHandler(const int reason) {
     g_lastCalculation = 0;
     g_lastHistoricalUpdate = 0;
     g_dailyClosePriceForTH = EMPTY_VALUE;
-    g_cachedBasePriceForTH = 0.0;
-    g_lastBasePriceHalfHour = -1;
+    // Legacy variables removed
     g_objectCountLast = 0;
     g_lastObjectCleanup = 0;
     
@@ -829,8 +776,6 @@ void RedrawAllObjects(bool force_redraw=false)
         thBasePrice = g_dailyClosePriceForTH;
     }
     
-    // Update legacy global variable for backward compatibility
-    g_cachedBasePriceForTH = thBasePrice;
     // ═══════════════════════════════════════════════════════════════════
     
     // OLD BASE PRICE LOGIC REMOVED - Now handled by BasePriceManager.mqh

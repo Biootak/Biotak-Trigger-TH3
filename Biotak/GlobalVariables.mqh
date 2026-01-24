@@ -18,12 +18,8 @@ static datetime g_lastObjectCleanup = 0;
 // Base price updates every 30 minutes using close of last completed 30-minute candle
 // Updates at: 00:00, 00:30, 01:00, 01:30, 02:00, 02:30, ...
 // NOTE: These variables are now managed by BasePriceManager.mqh
-// Kept here for backward compatibility but will be deprecated
-static double g_cachedBasePriceForTH = EMPTY_VALUE;  // DEPRECATED: Use GetBasePriceForTH() instead
-static long   g_lastBasePriceHalfHour = -1;          // DEPRECATED: Managed by BasePriceManager
-static double g_dayStartBasePrice = EMPTY_VALUE;     // DEPRECATED: Managed by BasePriceManager
-static int    g_lastCheckedDay    = -1;              // DEPRECATED: Managed by BasePriceManager
-static int    g_lastCheckedYear   = -1;              // DEPRECATED: Managed by BasePriceManager
+// Legacy variables removed
+
 
 // Custom price selection variables
 static bool g_waitingForCustomPriceClick = false; // Flag to indicate waiting for chart click
