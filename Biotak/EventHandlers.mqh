@@ -153,6 +153,21 @@ int OnInitHandler() {
     // راه‌اندازی سیستم کش ATR
     InitializeATRCache();
     
+    // FIX: Ensure Custom Price is disabled if starting in Factor Step mode
+    if(GetCurrentStepMode() == FACTOR_STEP) {
+         if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
+             ObjectDelete(0, g_customPriceHorizontalLineName);
+             g_customPriceLineCreated = false;
+         }
+         // Reset start point type if it was set to Custom Price
+         if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+             g_thStartPointType = inpTHStartPointType;
+             if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+                 g_thStartPointType = TH_START_POINT_MIDPOINT;
+             }
+         }
+    }
+    
     // Update lock status label on chart (shows 🔒 TF when locked)
     UpdateLockStatusLabel();
 
@@ -877,6 +892,20 @@ void RedrawAllObjects(bool force_redraw=false)
     string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
     string overrideFlagName = "Biotak_CustomPriceOverride_" + s_cachedSymbol;
     bool lineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
+    
+    // FIX: Force disable Custom Price in Factor Step mode
+    if(GetCurrentStepMode() == FACTOR_STEP) {
+        if(lineExists) {
+            ObjectDelete(0, g_customPriceHorizontalLineName);
+            lineExists = false;
+        }
+        g_customPriceLineDragging = false;
+        // Reset start point type if it was set to Custom Price
+        if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+             g_thStartPointType = TH_START_POINT_MIDPOINT; // Safe default
+        }
+    }
+    
     double currentLinePrice = lineExists ? ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0) : 0.0;
 
     // Check if custom price line is being dragged (live update)
@@ -941,7 +970,7 @@ void RedrawAllObjects(bool force_redraw=false)
     
     // OPTIMIZATION: Only check GlobalVariable if not currently dragging
     // During drag, we already have the latest price from the line
-    if(!g_customPriceLineDragging) {
+    if(!g_customPriceLineDragging && GetCurrentStepMode() != FACTOR_STEP) {
         // ═══════════════════════════════════════════════════════════════════
         // Custom Price Priority Logic (RedrawAllObjects):
         // 1. If keyboard override is active (user pressed C) → use GlobalVariable
@@ -1180,6 +1209,12 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         
         if(lparam == customKeyCode)
         {
+            // Disable Custom Price in Factor Step mode
+            if(GetCurrentStepMode() == FACTOR_STEP) {
+                Print("⚠️ Custom Price is disabled in Factor Step mode.");
+                return;
+            }
+
             g_waitingForCustomPriceClick = true;
             g_customPriceKeyboardOverride = true; // User pressed C - override input parameter
             
@@ -1295,6 +1330,25 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             
             // Set override
             g_stepModeOverride = (int)newMode;
+            
+            // FIX: Disable Custom Price in Factor Step mode
+            if(newMode == FACTOR_STEP) {
+                if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
+                    ObjectDelete(0, g_customPriceHorizontalLineName);
+                    g_customPriceLineCreated = false;
+                }
+                
+                // Reset start point type if it was set to Custom Price
+                if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+                    // Revert to input default
+                    g_thStartPointType = inpTHStartPointType;
+                    
+                    // If input itself is Custom Price, force a safe fallback (e.g. Midpoint) for Factor Mode
+                    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+                        g_thStartPointType = TH_START_POINT_MIDPOINT;
+                    }
+                }
+            }
             
             // Persist state per chart
             string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
@@ -1667,6 +1721,13 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // Handle object click event for the horizontal line (replaces double-click event)
     if(id == CHARTEVENT_OBJECT_CLICK && sparam == g_customPriceHorizontalLineName)
     {
+        // FIX: Disable Custom Price in Factor Step mode
+        if(GetCurrentStepMode() == FACTOR_STEP) {
+            ObjectDelete(0, g_customPriceHorizontalLineName);
+            g_customPriceLineCreated = false;
+            return;
+        }
+
         // Check if this is a double-click (two clicks within 300ms)
         uint currentTickCount = GetTickCount();
         bool isDoubleClick = (currentTickCount - g_lastClickTickCount < 300); // 300 milliseconds threshold
@@ -1715,6 +1776,14 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // Handle object drag event for custom price line
     if(id == CHARTEVENT_OBJECT_DRAG && sparam == g_customPriceHorizontalLineName)
     {
+        // FIX: Disable Custom Price in Factor Step mode
+        if(GetCurrentStepMode() == FACTOR_STEP) {
+            Print("⚠️ Custom Price is disabled in Factor Step mode.");
+            ObjectDelete(0, g_customPriceHorizontalLineName);
+            g_customPriceLineCreated = false;
+            return;
+        }
+
         // Get the current price from the horizontal line
         double draggedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
         
