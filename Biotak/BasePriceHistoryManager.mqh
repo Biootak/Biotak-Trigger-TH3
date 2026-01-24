@@ -19,7 +19,19 @@
 
 // Helper function for history logging - checks HISTORY_LOG_ENABLED at runtime
 // This allows variadic Print() calls while still being controlled by build mode
-#define HISTORY_PRINT if(HISTORY_LOG_ENABLED) Print
+#ifdef ENABLE_DEBUG_LOGS
+#define HISTORY_PRINT Print
+#else
+// Define as a macro that ignores arguments to ensure strings are stripped
+// Note: This only works if HISTORY_PRINT is called like a function
+// MQL4 doesn't fully support variadic macros in older versions, but if the compiler supports it:
+// #define HISTORY_PRINT(msg, ...) 
+// Since we can't rely on variadic macros, we use if(0) but ensuring string stripping is compiler dependent.
+// The safest way for string stripping is to NOT include the code.
+// But we can't easily replace variadic usage with #ifdef blocks everywhere.
+// So we stick to if(0) Print but optimize the macro to be explicit.
+#define HISTORY_PRINT if(0) Print
+#endif
 
 //+------------------------------------------------------------------+
 //| Get history file path for a specific date and symbol             |

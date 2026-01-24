@@ -19,7 +19,7 @@
 #include "Biotak\ConstantsAndEnums.mqh"
 #include "Biotak\InputValidator.mqh"
 #include "Biotak\GlobalVariables.mqh"
-#include "Biotak\PerformanceMonitor.mqh"
+// PerformanceMonitor.mqh removed
 #include "Biotak\UtilityFunctions.mqh"
 #include "Biotak\TimeframeFunctions.mqh"
 #include "Biotak\FractalTimeframes.mqh"

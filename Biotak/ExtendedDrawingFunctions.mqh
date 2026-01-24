@@ -19,27 +19,35 @@
 double GetDefaultFactorValue(const double basePrice) {
     // Validate input
     if(basePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Invalid base price (", basePrice, "), using fallback");
+        #endif
         return 50.0;  // Fallback
     }
     
     // Validate historical range
     if(g_highestHigh <= 0 || g_lowestLow <= 0 || g_highestHigh <= g_lowestLow) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Invalid historical range, using fallback");
+        #endif
         return 50.0;  // Fallback
     }
     
     // Get TH percentage for CURRENT timeframe
     double thPercentage = GetTimeframeTH();
     if(thPercentage <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Invalid TH percentage (", thPercentage, "), using fallback");
+        #endif
         return 50.0;  // Fallback
     }
     
     // Calculate TH in price units
     double thPriceUnits = (basePrice * thPercentage) / 100.0;
     if(thPriceUnits <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Invalid TH price units, using fallback");
+        #endif
         return 50.0;  // Fallback
     }
     
@@ -52,22 +60,28 @@ double GetDefaultFactorValue(const double basePrice) {
     // Calculate range
     double range = g_highestHigh - g_lowestLow;
     if(range <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Invalid range (", range, "), using fallback");
+        #endif
         return 50.0;
     }
     
     // CRITICAL: Check for potential division overflow BEFORE calculation
     double denominator = stepSize * 2.0;
     if(denominator <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Invalid denominator, using fallback");
+        #endif
         return 50.0;
     }
     
     // Additional safety: Check if division will produce reasonable result
     double minDenominator = range / 10000.0;
     if(denominator < minDenominator) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Step size too small (", DoubleToString(stepSize, 8), 
               "), would produce factor > 10000, clamping to 1000");
+        #endif
         return 1000.0;
     }
     
@@ -77,12 +91,16 @@ double GetDefaultFactorValue(const double basePrice) {
     
     // Range validation with intelligent clamping
     if(factor > 10000) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Factor too large (", DoubleToString(factor, 2), 
               "), clamping to 1000 for usability");
+        #endif
         factor = 1000.0;
     } else if(factor < 0.01) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Factor too small (", DoubleToString(factor, 4), 
               "), clamping to 1.0 for usability");
+        #endif
         factor = 1.0;
     }
     
@@ -268,13 +286,6 @@ bool GetPathForLevelOptimized(const int stepCount, color &outColor, ENUM_LINE_ST
     return false;
 }
 
-//+------------------------------------------------------------------+
-//| Legacy wrapper for backward compatibility                       |
-//| Use GetPathForLevelOptimized in loops for better performance    |
-//+------------------------------------------------------------------+
-bool GetPathForLevel(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth) {
-    return GetPathForLevelOptimized(stepCount, outColor, outStyle, outWidth, IsTriggerLevelsEnabled());
-}
 
 //+------------------------------------------------------------------+
 //| Draw SS/LS levels with alternating pattern                      |
@@ -284,7 +295,9 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
                     const int maxLevelsAbove = 0, const int maxLevelsBelow = 0)
 {
     if(ssValue <= 0 || lsValue <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("DrawSSLSLevels: Invalid SS/LS values");
+        #endif
         return;
     }
     
@@ -306,10 +319,10 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     bool checkCustomPrice = (g_thStartPointType != TH_START_POINT_CUSTOM_PRICE);
     
     // Draw level at midpoint (step 0)
-    color midpointColor;
-    ENUM_LINE_STYLE midpointStyle;
-    int midpointWidth;
-    if(GetPathForLevel(0, midpointColor, midpointStyle, midpointWidth)) {
+    color midpointColor = clrNONE;
+    ENUM_LINE_STYLE midpointStyle = STYLE_SOLID;
+    int midpointWidth = 1;
+    if(GetPathForLevelOptimized(0, midpointColor, midpointStyle, midpointWidth, triggerEnabled)) {
         // Use structure/trigger path if available
     } else {
         // Use LS color for midpoint as it's the starting point
@@ -500,10 +513,10 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     bool isCustomPriceMode = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     
     // Draw level at midpoint (step 0)
-    color midpointColor;
-    ENUM_LINE_STYLE midpointStyle;
-    int midpointWidth;
-    if(GetPathForLevel(0, midpointColor, midpointStyle, midpointWidth)) {
+    color midpointColor = clrNONE;
+    ENUM_LINE_STYLE midpointStyle = STYLE_SOLID;
+    int midpointWidth = 1;
+    if(GetPathForLevelOptimized(0, midpointColor, midpointStyle, midpointWidth, triggerEnabled)) {
         // Use structure/trigger path if available
     } else {
         // Use C color for midpoint
@@ -683,7 +696,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
                           const int maxLevelsAbove = 0, const int maxLevelsBelow = 0)
 {
     if(stepSizePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("DrawTHLevelsWithStep: Invalid step size");
+        #endif
         return;
     }
     
@@ -824,7 +839,7 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
     color midpointColor;
     ENUM_LINE_STYLE midpointStyle;
     int midpointWidth;
-    if(GetPathForLevel(0, midpointColor, midpointStyle, midpointWidth)) {
+    if(GetPathForLevelOptimized(0, midpointColor, midpointStyle, midpointWidth, triggerEnabled)) {
         // Use structure/trigger path if available
     } else {
         // Use M color for midpoint

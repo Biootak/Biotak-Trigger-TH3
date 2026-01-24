@@ -147,32 +147,4 @@ string GetMarketTypeName(ENUM_MARKET_TYPE marketType)
         default:             return "UNKNOWN";
     }
 }
-
-//+------------------------------------------------------------------+
-//| Test function to verify market detection                         |
-//+------------------------------------------------------------------+
-void TestMarketDetection()
-{
-    string testSymbols[] = {
-        "EURUSD", "EUR/USD", "GBPUSD", "USDJPY",
-        "XAUUSD", "XAU/USD", "GOLD", "XAGUSD",
-        "BTCUSD", "ETHUSD",
-        "US30", "NAS100", "SPX500",
-        "AAPL", "UNKNOWN"
-    };
-    
-    Print("╔═══════════════════════════════════════════════════════════════╗");
-    Print("║  MARKET TYPE DETECTION TEST                                  ║");
-    Print("╚═══════════════════════════════════════════════════════════════╝");
-    
-    for(int i = 0; i < ArraySize(testSymbols); i++)
-    {
-        ENUM_MARKET_TYPE type = DetectMarketType(testSymbols[i]);
-        int startHour = GetTradingDayStartHour(testSymbols[i]);
-        
-        Print(StringFormat("%-15s -> %-10s (Start: %02d:00 GMT)", 
-            testSymbols[i], 
-            GetMarketTypeName(type),
-            startHour));
-    }
-}
+// TestMarketDetection removed for production build optimization

@@ -8,32 +8,20 @@
 #include "MarketHoursDetector.mqh"
 #include "DynamicTradingDayDetector.mqh"
 
+// Forward declarations
+#ifdef ENABLE_DEBUG_LOGS
+void SaveBasePriceHistoryToFile();
+#else
+void SaveBasePriceHistoryToFile() {}
+#endif
+
 // Constants
 #define BLOCK_MINUTES 30                                 // 30-minute blocks
 // NOTE: M1_THRESHOLD_PERCENT is now configurable via inpBasePriceThresholdPercent input
 // Default value: 0.066% (matches Java implementation)
 #define SANITY_CHECK_THRESHOLD_PERCENT 10.0              // 10% threshold for restored price validation
 
-// Debug logging helper function - NOW USES BUILD CONFIG
-// Uses compile-time macros for zero overhead in production
-void DebugPrint(string msg)
-{
-    DEBUG_PRINT(msg);
-}
 
-// Variadic debug print (for formatted messages)
-// Uses compile-time macros for zero overhead in production
-void DebugPrintF(string msg1, string msg2 = "", string msg3 = "", string msg4 = "", string msg5 = "")
-{
-    #ifdef ENABLE_DEBUG_LOGS
-    string fullMsg = msg1;
-    if(msg2 != "") fullMsg += msg2;
-    if(msg3 != "") fullMsg += msg3;
-    if(msg4 != "") fullMsg += msg4;
-    if(msg5 != "") fullMsg += msg5;
-    Print(fullMsg);
-    #endif
-}
 
 // HISTORY FORMAT VERSION: Increment this when timezone logic changes
 // This will trigger automatic cleanup of old history files with incorrect timestamps
@@ -47,13 +35,9 @@ void DebugPrintF(string msg1, string msg2 = "", string msg3 = "", string msg4 = 
 //+------------------------------------------------------------------+
 //| Debug: Print recent M30 bars                                     |
 //+------------------------------------------------------------------+
+#ifdef ENABLE_DEBUG_LOGS
 void PrintRecentM30Bars(int count = 5)
 {
-    #ifndef ENABLE_DEBUG_LOGS
-    return;  // Compile-time removal in production
-    #endif
-    
-    #ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] ╔═══════════════════════════════════════════════════════════════╗");
     Print("[BasePriceManager] ║  RECENT M30 BARS (Last ", count, " completed bars)                    ║");
     Print("[BasePriceManager] ╠═══════════════════════════════════════════════════════════════╣");
@@ -75,8 +59,10 @@ void PrintRecentM30Bars(int count = 5)
     }
     
     Print("[BasePriceManager] ╚═══════════════════════════════════════════════════════════════╝");
-    #endif
 }
+#else
+#define PrintRecentM30Bars(count)
+#endif
 
 //+------------------------------------------------------------------+
 //| Base Price State Structure (per symbol)                          |
@@ -1497,13 +1483,9 @@ double GetBasePriceForTH()
 //+------------------------------------------------------------------+
 //| Print base price history table (matching Java format)            |
 //+------------------------------------------------------------------+
+#ifdef ENABLE_DEBUG_LOGS
 void PrintBasePriceHistory()
 {
-    #ifndef ENABLE_DEBUG_LOGS
-    return;  // Compile-time removal in production
-    #endif
-    
-    #ifdef ENABLE_DEBUG_LOGS
     if(g_historyCount == 0)
     {
         Print("📊 Base Price History: No entries yet");
@@ -1560,12 +1542,15 @@ void PrintBasePriceHistory()
     }
     
     Print("+---------------------------------------------------------------------------------------------------------------------+");
-    #endif
 }
+#else
+#define PrintBasePriceHistory()
+#endif
 
 //+------------------------------------------------------------------+
 //| Save base price history to log file (matching Java format)       |
 //+------------------------------------------------------------------+
+#ifdef ENABLE_DEBUG_LOGS
 void SaveBasePriceHistoryToFile()
 {
     if(g_historyCount == 0) return;
@@ -1691,7 +1676,7 @@ void SaveBasePriceHistoryToFile()
     Print("[BasePriceManager] SaveHistoryToFile: Saved ", g_historyCount, " entries to ", filename);
 #endif
 }
-
+#endif
 
 //+------------------------------------------------------------------+
 //| Cleanup BasePriceManager resources                               |

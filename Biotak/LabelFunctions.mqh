@@ -78,31 +78,41 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
     string structureTimeframe = GetStructureTimeframeForCurrent();
     double structureTFPercentage=CalculateTimeframeTH(structureTimeframe);
     if(structureTFPercentage <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("DrawTHLevels: Invalid structure timeframe percentage");
+        #endif
         return;
     }
     double structureMultipliers[] = {1.0, 2.0, 4.0, 8.0, 16.0};
     double structurePercentages[];
     if(ArrayResize(structurePercentages, ArraySize(structureMultipliers)) != ArraySize(structureMultipliers)) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("DrawTHLevels: Failed to resize structurePercentages array");
+        #endif
         return;
     }
     for(int i=0; i<ArraySize(structureMultipliers); i++) {
         structurePercentages[i] = structureTFPercentage * structureMultipliers[i];
         if(structurePercentages[i] <= 0) {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("DrawTHLevels: Invalid structure percentage at index ", i);
+            #endif
             return;
         }
     }
     if(timeframePercentage<=0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("DrawTHLevels: Invalid timeframe percentage");
+        #endif
         return;
     }
     
     // Use cached values instead of recalculating
     int digits = s_cachedDigits;
     if(digits < 0 || digits > 8) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("DrawTHLevels: Invalid digits value: ", digits);
+        #endif
         return;
     }
     double thStepSizePoints=CalculateTHPoints(dailyClosePrice,digits,timeframePercentage);

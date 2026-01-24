@@ -34,8 +34,10 @@ datetime FindCurrentSessionStart(int timeframe = PERIOD_M1)
         // If gap is larger than threshold, this is likely market close/open
         if(gapMinutes > gapThresholdMinutes)
         {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("[DynamicDetector] Found gap of ", gapMinutes, " minutes at ", 
                   TimeToString(currentBarTime, TIME_DATE|TIME_MINUTES));
+            #endif
             return currentBarTime;
         }
     }
@@ -48,8 +50,10 @@ datetime FindCurrentSessionStart(int timeframe = PERIOD_M1)
         datetime barTime = iTime(Symbol(), timeframe, i);
         if(barTime >= twentyFourHoursAgo)
         {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("[DynamicDetector] Using 24-hour window start: ", 
                   TimeToString(barTime, TIME_DATE|TIME_MINUTES));
+            #endif
             return barTime;
         }
     }

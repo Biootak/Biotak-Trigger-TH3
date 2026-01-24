@@ -90,7 +90,9 @@ int OnInitHandler() {
         g_customTHStartPrice = savedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         
+        #ifdef ENABLE_DEBUG_LOGS
         Print("OnInit: Restored custom price from GlobalVariable: ", DoubleToString(g_customTHStartPrice, digits));
+        #endif
         CreateCustomPriceLine(g_customTHStartPrice, digits);
         
     } else {
@@ -177,9 +179,9 @@ int OnInitHandler() {
     #ifdef ENABLE_DEBUG_LOGS
     Print("✅ AUDIT COMPLETE: All critical memory leaks fixed");
     Print("⚡ OPTIMIZED: API calls cached (Symbol, Digits, Point)");
-    Print("🧹 MEMORY: BasePriceManager & PerformanceMonitor cleanup added");
+    Print("🧹 MEMORY: BasePriceManager cleanup added");
     Print("🔧 BUILD: Debug/Production modes with compile-time optimization");
-    Print("📊 MONITORING: PerformanceMonitor.mqh added for profiling");
+    // Print("📊 MONITORING: PerformanceMonitor.mqh added for profiling"); // Removed
     Print("🔧 FEATURES: Multiple step modes (TH, SS/LS, M, TP, Combo)");
     Print("💾 PERSISTENT: GlobalVariableTemp for settings across restarts");
     Print("To enable 'Chart Shift': Right-click chart > Chart Shift (or F11)");
@@ -252,7 +254,9 @@ void OnDeinitHandler(const int reason) {
     // NOT when terminal closes, timeframe changes, or parameters change!
     if(reason == REASON_REMOVE)
     {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("🗑️ Indicator removed - cleaning all GlobalVariables");
+        #endif
         // Use comprehensive cleanup function
         CleanupAllGlobalVariables();
     }
@@ -275,12 +279,16 @@ void OnDeinitHandler(const int reason) {
         }
         g_factorValueOverride = 0.0;  // Clear in-memory override
         
+        #ifdef ENABLE_DEBUG_LOGS
         Print("💾 OnDeinit (REASON_PARAMETERS) - reset overrides, settings will take priority");
+        #endif
     }
     else
     {
         // Keep the global variables for persistence (timeframe change, terminal close)
+        #ifdef ENABLE_DEBUG_LOGS
         Print("💾 OnDeinit (reason=", reason, ") - keeping persistent data for next session");
+        #endif
     }
 
     // Clean up custom price selection objects (force delete the line)
@@ -321,11 +329,7 @@ void OnDeinitHandler(const int reason) {
     #endif
     CleanupATRCache();
     
-    // OPTIMIZATION: Clean up PerformanceMonitor arrays
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("🧹 Cleaning up PerformanceMonitor...");
-    #endif
-    ClearPerformanceStats();
+    // PerformanceMonitor cleanup removed
     
     // Reset all global state variables
     g_initialized = false;

@@ -27,7 +27,7 @@
 //+------------------------------------------------------------------+
 #ifdef DEBUG_BUILD
     #define ENABLE_DEBUG_LOGS
-    #define ENABLE_PERFORMANCE_LOGS
+    // Performance logs disabled permanently
     #define ENABLE_VERBOSE_ERRORS
     #define ENABLE_ASSERTIONS
     #define BUILD_MODE_STR "DEBUG"
@@ -61,13 +61,9 @@
     #define HISTORY_LOG_ENABLED 0
 #endif
 
-#ifdef ENABLE_PERFORMANCE_LOGS
-    #define PERF_START() ulong _perfStart = GetTickCount()
-    #define PERF_END(name) LogPerformanceMetrics(name, GetTickCount() - _perfStart)
-#else
-    #define PERF_START()
-    #define PERF_END(name)
-#endif
+// Performance macros - Removed for size optimization
+#define PERF_START()
+#define PERF_END(name)
 
 #ifdef ENABLE_VERBOSE_ERRORS
     #define ERROR_PRINT(msg) Print("[ERROR] ", __FUNCTION__, " - ", msg)
@@ -101,7 +97,7 @@ void PrintBuildInfo()
     Print("║  Compiled: ", __DATE__);
     #ifdef DEBUG_BUILD
     Print("║  ⚠️ DEBUG BUILD - Not for production use!");
-    Print("║  Features: Logs, Performance, Assertions ENABLED");
+    Print("║  Features: Logs, Assertions ENABLED");
     #else
     Print("║  ✅ PRODUCTION BUILD - Optimized for performance");
     #endif

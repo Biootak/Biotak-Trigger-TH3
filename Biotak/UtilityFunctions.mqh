@@ -8,7 +8,9 @@ double GetSymbolPoint() {
         // For most forex pairs, MODE_POINT and MODE_TICKSIZE are the same
         // But to be absolutely sure, we use MODE_POINT which matches Java's tickSize
         if(point == 0) {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("GetSymbolPoint: Failed to get point value for symbol ", Symbol());
+            #endif
             return 0;
         }
     }
