@@ -148,7 +148,7 @@ void InitializeTH3Object(string name, datetime time, double price)
     ObjectSetInteger(0, name, OBJPROP_SELECTED, true);
     ObjectSetInteger(0, name, OBJPROP_HIDDEN, false);
     
-    // Configure Levels - Basic (0 and 100 only)
+    // Configure Levels - Basic (0 and 100 only) - Targets are drawn separately
     double ratio[] = {0.0, 1.0};
     string levelNames[] = {"0.0%", "100.0%"};
     
@@ -161,13 +161,108 @@ void InitializeTH3Object(string name, datetime time, double price)
     {
         ObjectSetDouble(0, name, OBJPROP_LEVELVALUE, i, ratio[i]);
         if(inpShowTH3Labels)
-            ObjectSetString(0, name, OBJPROP_LEVELTEXT, i, levelNames[i] + "  %$"); 
+            ObjectSetString(0, name, OBJPROP_LEVELTEXT, i, levelNames[i]); 
         else
             ObjectSetString(0, name, OBJPROP_LEVELTEXT, i, "");
     }
     
     ChartRedraw();
     UpdateTH3PipRange(name, time, price, time, price);
+    UpdateTH3Targets(name, time, price, time, price);
+}
+
+//+------------------------------------------------------------------+
+//| Update TH3 Targets (Short Lines)                                 |
+//+------------------------------------------------------------------+
+void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, double p2)
+{
+    // Logic:
+    // If P2 > P1 (Up Trend/Bullish Draw) -> Show Descending Targets (Correction from P2)
+    // If P2 < P1 (Down Trend/Bearish Draw) -> Show Ascending Targets (Correction from P2)
+    
+    double range = MathAbs(p2 - p1);
+    double baseUnit = range * (inpTH3BaseStepPercent / 100.0);
+    
+    double targetLevels[4];
+    bool isUpTrend = (p2 > p1);
+    
+    if(isUpTrend)
+    {
+        // User drew Up (Low to High) -> Show Descending Targets
+        // Anchor from P2 (High) downwards
+        targetLevels[0] = p2 - (1.0 * baseUnit); // 1x Down
+        targetLevels[1] = p2 - (3.0 * baseUnit); // 3x Down
+        targetLevels[2] = p2 - (5.0 * baseUnit); // 5x Down
+        targetLevels[3] = p2 - (7.0 * baseUnit); // 7x Down
+    }
+    else
+    {
+        // User drew Down (High to Low) -> Show Ascending Targets
+        // Anchor from P2 (Low) upwards
+        targetLevels[0] = p2 + (1.0 * baseUnit); // 1x Up
+        targetLevels[1] = p2 + (3.0 * baseUnit); // 3x Up
+        targetLevels[2] = p2 + (5.0 * baseUnit); // 5x Up
+        targetLevels[3] = p2 + (7.0 * baseUnit); // 7x Up
+    }
+    
+    string targetNames[4] = {"1x", "3x", "5x", "7x"};
+    color targetColors[4] = {clrGold, clrOrange, clrRed, clrMaroon}; // Distinguishable colors
+    
+    // Visibility Check - REMOVED to keep targets always visible
+    // bool isSelected = ObjectGetInteger(0, mainObjName, OBJPROP_SELECTED);
+    // bool isCreatingThis = (g_isDrawingTH3 && mainObjName == g_currentDrawingObject);
+    
+    for(int i = 0; i < 4; i++)
+    {
+        string lineName = mainObjName + "_Target_" + IntegerToString(i+1);
+        string labelName = mainObjName + "_TargetLabel_" + IntegerToString(i+1);
+        
+        // Calculate Line Coordinates
+        // Start: t2 (Right side of the tool)
+        // End: t2 + some bars (Longer lines: 30 bars)
+        
+        datetime lineT1 = t2;
+        datetime lineT2 = t2 + (PeriodSeconds() * 30); // 30 Bars length
+        
+        // Adjust if drawn backwards
+        if(t2 < t1) {
+            lineT1 = t2;
+            lineT2 = t2 - (PeriodSeconds() * 30);
+        }
+        
+        // 1. Draw Line
+        if(ObjectFind(0, lineName) < 0)
+        {
+            ObjectCreate(0, lineName, OBJ_TREND, 0, lineT1, targetLevels[i], lineT2, targetLevels[i]);
+            ObjectSetInteger(0, lineName, OBJPROP_COLOR, targetColors[i]);
+            ObjectSetInteger(0, lineName, OBJPROP_WIDTH, 2);
+            ObjectSetInteger(0, lineName, OBJPROP_STYLE, STYLE_SOLID);
+            ObjectSetInteger(0, lineName, OBJPROP_RAY_RIGHT, false);
+            ObjectSetInteger(0, lineName, OBJPROP_SELECTABLE, false);
+            ObjectSetString(0, lineName, OBJPROP_TEXT, targetNames[i]);
+        }
+        else
+        {
+            ObjectMove(0, lineName, 0, lineT1, targetLevels[i]);
+            ObjectMove(0, lineName, 1, lineT2, targetLevels[i]);
+        }
+
+        // 2. Draw Label (Text Object)
+        if(ObjectFind(0, labelName) < 0)
+        {
+            ObjectCreate(0, labelName, OBJ_TEXT, 0, lineT2, targetLevels[i]);
+            ObjectSetInteger(0, labelName, OBJPROP_COLOR, targetColors[i]);
+            ObjectSetInteger(0, labelName, OBJPROP_FONTSIZE, 8); // Small font to avoid clutter
+            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, (t2 < t1) ? ANCHOR_RIGHT_UPPER : ANCHOR_LEFT_UPPER);
+            ObjectSetInteger(0, labelName, OBJPROP_SELECTABLE, false);
+            ObjectSetString(0, labelName, OBJPROP_TEXT, targetNames[i]);
+        }
+        else
+        {
+            ObjectMove(0, labelName, 0, lineT2, targetLevels[i]);
+            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, (t2 < t1) ? ANCHOR_RIGHT_UPPER : ANCHOR_LEFT_UPPER);
+        }
+    }
 }
 
 //+------------------------------------------------------------------+
@@ -175,24 +270,29 @@ void InitializeTH3Object(string name, datetime time, double price)
 //+------------------------------------------------------------------+
 void CleanupOrphanedTH3Labels()
 {
-    // Scan all objects to find orphaned labels
+    // Scan all objects to find orphaned labels/targets
     int total = ObjectsTotal(0, -1, -1);
     for(int i = total - 1; i >= 0; i--)
     {
         string name = ObjectName(0, i, -1, -1);
         
-        // Identify potential TH3 text labels
-        if(StringFind(name, "TH3_Structure_") == 0 && StringFind(name, "_Text") > 0)
+        // Identify potential TH3 child objects
+        if(StringFind(name, "TH3_Structure_") == 0)
         {
-            // Extract parent name (remove "_Text")
-            string parentName = StringSubstr(name, 0, StringLen(name) - 5);
-            
-            // Check if parent object exists
-            if(ObjectFind(0, parentName) < 0)
-            {
-                // Parent is gone, delete the orphan label
-                ObjectDelete(0, name);
-            }
+             string parentName = "";
+             int idx = -1;
+             
+             if((idx = StringFind(name, "_Text")) > 0)
+                 parentName = StringSubstr(name, 0, idx);
+             else if((idx = StringFind(name, "_Target_")) > 0)
+                 parentName = StringSubstr(name, 0, idx);
+             else if((idx = StringFind(name, "_TargetLabel_")) > 0)
+                 parentName = StringSubstr(name, 0, idx);
+                 
+             if(parentName != "" && ObjectFind(0, parentName) < 0)
+             {
+                 ObjectDelete(0, name);
+             }
         }
     }
 }
@@ -212,8 +312,13 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
             string textName = sparam + "_Text";
             
             // Blindly try to delete it (O(1) operation)
-            // No need to check ObjectFind first, which can be slow or flaky
             ObjectDelete(0, textName);
+            
+            // Delete Targets as well
+            for(int i = 1; i <= 4; i++) {
+                ObjectDelete(0, sparam + "_Target_" + IntegerToString(i));
+                ObjectDelete(0, sparam + "_TargetLabel_" + IntegerToString(i));
+            }
             
             // Force redraw to update UI immediately
             ChartRedraw();
@@ -253,6 +358,7 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
              datetime t2 = (datetime)ObjectGetInteger(0, sparam, OBJPROP_TIME, 1);
              double p2 = ObjectGetDouble(0, sparam, OBJPROP_PRICE, 1);
              UpdateTH3PipRange(sparam, t1, p1, t2, p2);
+             UpdateTH3Targets(sparam, t1, p1, t2, p2);
              ChartRedraw();
         }
     }
@@ -265,6 +371,7 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
         datetime t2 = (datetime)ObjectGetInteger(0, sparam, OBJPROP_TIME, 1);
         double p2 = ObjectGetDouble(0, sparam, OBJPROP_PRICE, 1);
         UpdateTH3PipRange(sparam, t1, p1, t2, p2);
+        UpdateTH3Targets(sparam, t1, p1, t2, p2);
         ChartRedraw();
         return;
     }
@@ -392,6 +499,7 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
                 datetime tStart = (datetime)ObjectGetInteger(0, g_currentDrawingObject, OBJPROP_TIME, 0);
                 double pStart = ObjectGetDouble(0, g_currentDrawingObject, OBJPROP_PRICE, 0);
                 UpdateTH3PipRange(g_currentDrawingObject, tStart, pStart, snapT, snapP);
+                UpdateTH3Targets(g_currentDrawingObject, tStart, pStart, snapT, snapP);
                 ChartRedraw();
             }
             // 3. Finish Drawing (Release)

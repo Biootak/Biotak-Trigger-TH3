@@ -111,6 +111,8 @@ input color inpTH3PipTextColor = clrYellow; // TH3 Pip Text Color
 input ENUM_LINE_STYLE inpTH3LevelStyle = STYLE_SOLID;  // TH3 Level Style
 input int inpTH3LevelWidth = 1;  // TH3 Level Width
 input bool inpShowTH3Labels = true;  // Show TH3 Value Labels
+input double inpTH3BaseStepPercent = 28.125; // TH3 Base Step Percentage (Default: 28.125%)
+
 
 input color inpMLevelColor = clrGold;  // M Level Color (Gold)
 input ENUM_LINE_STYLE inpCLevelStyle = STYLE_DOT;  // C Level Style
