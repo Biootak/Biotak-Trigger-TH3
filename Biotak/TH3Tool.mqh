@@ -172,10 +172,27 @@ void InitializeTH3Object(string name, datetime time, double price)
 }
 
 //+------------------------------------------------------------------+
-//| Update TH3 Targets (Short Lines)                                 |
+//| Update TH3 Targets (Ray Lines - Forward Only, Conditional Display)|
 //+------------------------------------------------------------------+
 void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, double p2)
 {
+    // Visibility Logic: Show only if Selected OR Creating (same as Pip Range)
+    bool isSelected = ObjectGetInteger(0, mainObjName, OBJPROP_SELECTED);
+    bool isCreatingThis = (g_isDrawingTH3 && mainObjName == g_currentDrawingObject);
+    
+    // If not visible, delete all target objects and return
+    if(!isSelected && !isCreatingThis)
+    {
+        for(int i = 1; i <= 4; i++)
+        {
+            string lineName = mainObjName + "_Target_" + IntegerToString(i);
+            string labelName = mainObjName + "_TargetLabel_" + IntegerToString(i);
+            if(ObjectFind(0, lineName) >= 0) ObjectDelete(0, lineName);
+            if(ObjectFind(0, labelName) >= 0) ObjectDelete(0, labelName);
+        }
+        return;
+    }
+    
     // Logic:
     // If P2 > P1 (Up Trend/Bullish Draw) -> Show Descending Targets (Correction from P2)
     // If P2 < P1 (Down Trend/Bearish Draw) -> Show Ascending Targets (Correction from P2)
@@ -208,62 +225,59 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
         targetLevels[3] = p2 + (7.0 * baseUnit); // 7x Up
     }
     
-    string targetNames[4] = {"1x", "3x", "5x", "7x"};
+    string targetNames[4] = {"TP", "TP3", "TP5", "TP7"};
     color targetColors[4] = {clrGold, clrOrange, clrRed, clrMaroon}; // Distinguishable colors
     
-    // Visibility Check - REMOVED to keep targets always visible
-    // bool isSelected = ObjectGetInteger(0, mainObjName, OBJPROP_SELECTED);
-    // bool isCreatingThis = (g_isDrawingTH3 && mainObjName == g_currentDrawingObject);
+    // Use the rightmost time point as starting point for ray lines
+    datetime startTime = (t2 > t1) ? t2 : t1;
+    
+    // Calculate end time (50 bars forward for visual reference)
+    int barShift = iBarShift(NULL, 0, startTime);
+    datetime endTime = iTime(NULL, 0, MathMax(0, barShift - 50));
     
     for(int i = 0; i < 4; i++)
     {
         string lineName = mainObjName + "_Target_" + IntegerToString(i+1);
         string labelName = mainObjName + "_TargetLabel_" + IntegerToString(i+1);
         
-        // Calculate Line Coordinates
-        // Start: t2 (Right side of the tool)
-        // End: t2 + some bars (Longer lines: 50 bars for better visibility)
-        
-        datetime lineT1 = t2;
-        datetime lineT2 = t2 + (PeriodSeconds() * 50); // 50 Bars length (increased from 30)
-        
-        // Adjust if drawn backwards
-        if(t2 < t1) {
-            lineT1 = t2;
-            lineT2 = t2 - (PeriodSeconds() * 50); // 50 Bars length
-        }
-        
-        // 1. Draw Line
+        // 1. Draw Trend Line with RAY_RIGHT (extends forward only)
         if(ObjectFind(0, lineName) < 0)
         {
-            ObjectCreate(0, lineName, OBJ_TREND, 0, lineT1, targetLevels[i], lineT2, targetLevels[i]);
+            // Create trend line from start point, extending to the right (future)
+            ObjectCreate(0, lineName, OBJ_TREND, 0, startTime, targetLevels[i], endTime, targetLevels[i]);
             ObjectSetInteger(0, lineName, OBJPROP_COLOR, targetColors[i]);
-            ObjectSetInteger(0, lineName, OBJPROP_WIDTH, 2);
-            ObjectSetInteger(0, lineName, OBJPROP_STYLE, STYLE_SOLID);
-            ObjectSetInteger(0, lineName, OBJPROP_RAY_RIGHT, false);
+            ObjectSetInteger(0, lineName, OBJPROP_WIDTH, 1);  // Thin line (1 pixel)
+            ObjectSetInteger(0, lineName, OBJPROP_STYLE, STYLE_DOT);  // Dotted style for minimal visual noise
+            ObjectSetInteger(0, lineName, OBJPROP_RAY_RIGHT, true);  // Extend to right (future)
+            ObjectSetInteger(0, lineName, OBJPROP_RAY_LEFT, false);  // Don't extend to left (past)
             ObjectSetInteger(0, lineName, OBJPROP_SELECTABLE, false);
-            ObjectSetString(0, lineName, OBJPROP_TEXT, targetNames[i]);
+            ObjectSetInteger(0, lineName, OBJPROP_BACK, true);  // Draw in background
         }
         else
         {
-            ObjectMove(0, lineName, 0, lineT1, targetLevels[i]);
-            ObjectMove(0, lineName, 1, lineT2, targetLevels[i]);
+            // Update both points to maintain horizontal line at new price level
+            ObjectMove(0, lineName, 0, startTime, targetLevels[i]);
+            ObjectMove(0, lineName, 1, endTime, targetLevels[i]);
         }
 
-        // 2. Draw Label (Text Object)
+        // 2. Draw Label (OBJ_TEXT) - positioned ABOVE the line for better visibility
+        // Determine anchor based on trend direction
+        ENUM_ANCHOR_POINT anchor = isUpTrend ? ANCHOR_LEFT_LOWER : ANCHOR_LEFT_UPPER;
+        
         if(ObjectFind(0, labelName) < 0)
         {
-            ObjectCreate(0, labelName, OBJ_TEXT, 0, lineT2, targetLevels[i]);
+            ObjectCreate(0, labelName, OBJ_TEXT, 0, startTime, targetLevels[i]);
             ObjectSetInteger(0, labelName, OBJPROP_COLOR, targetColors[i]);
-            ObjectSetInteger(0, labelName, OBJPROP_FONTSIZE, 8); // Small font to avoid clutter
-            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, (t2 < t1) ? ANCHOR_RIGHT_UPPER : ANCHOR_LEFT_UPPER);
+            ObjectSetInteger(0, labelName, OBJPROP_FONTSIZE, 9);
+            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, anchor);
             ObjectSetInteger(0, labelName, OBJPROP_SELECTABLE, false);
-            ObjectSetString(0, labelName, OBJPROP_TEXT, targetNames[i]);
+            ObjectSetString(0, labelName, OBJPROP_TEXT, " " + targetNames[i]);
         }
         else
         {
-            ObjectMove(0, labelName, 0, lineT2, targetLevels[i]);
-            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, (t2 < t1) ? ANCHOR_RIGHT_UPPER : ANCHOR_LEFT_UPPER);
+            // Update label position and anchor
+            ObjectMove(0, labelName, 0, startTime, targetLevels[i]);
+            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, anchor);
         }
     }
 }
@@ -590,14 +604,14 @@ void ToggleTH3Tool()
 //| بروزرسانی همه ابجکت‌های TH3 با فرکانس جدید (بهینه و ایمن)        |
 //+------------------------------------------------------------------+
 void UpdateAllTH3Objects() {
-    // Performance optimization: Only iterate TH3 objects (not all chart objects)
-    int total = ObjectsTotal(0, -1, OBJ_FIBO); // Only FIBO objects (TH3 uses OBJ_FIBO)
+    // Performance optimization: Only iterate TH3 FIBO objects (main structure, not target lines)
+    int total = ObjectsTotal(0, -1, OBJ_FIBO); // Only FIBO objects (TH3 main structure)
     int updatedCount = 0;
     
     for(int i = 0; i < total; i++) {
         string name = ObjectName(0, i, -1, OBJ_FIBO);
         
-        // Check if this is a TH3 structure object (not a child)
+        // Check if this is a TH3 structure object (main FIBO, not child objects)
         if(StringFind(name, "TH3_Structure_") == 0 && 
            StringFind(name, "_Text") < 0 && 
            StringFind(name, "_Target") < 0 &&
@@ -623,7 +637,7 @@ void UpdateAllTH3Objects() {
             
             // Validate coordinates before update (defensive programming)
             if(t1 > 0 && t2 > 0 && p1 > 0 && p2 > 0) {
-                // Update targets with new frequency
+                // Update targets with new frequency (this will update the TREND lines)
                 UpdateTH3Targets(name, t1, p1, t2, p2);
                 updatedCount++;
             }
