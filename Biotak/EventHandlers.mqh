@@ -155,6 +155,36 @@ int OnInitHandler() {
         GlobalVariableTemp(basisGvarName); // Ignore failure - not critical
     }
     
+    // Restore TH3 frequency override state (persist across timeframe changes)
+    // بازیابی وضعیت فرکانس TH3 (پایدار در تغییر تایم‌فریم)
+    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(freqGvarName)) {
+        double restoredFreq = GlobalVariableGet(freqGvarName);
+        // Validate restored frequency (must be positive and reasonable)
+        if(restoredFreq > 0 && restoredFreq <= 100.0) {
+            g_th3FrequencyOverride = restoredFreq;
+        } else {
+            // Invalid frequency - reset to default
+            g_th3FrequencyOverride = 0;
+            GlobalVariableDel(freqGvarName);
+        }
+        GlobalVariableTemp(freqGvarName);
+    }
+    
+    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(indexGvarName)) {
+        int restoredIndex = (int)GlobalVariableGet(indexGvarName);
+        // Validate restored index (must be within array bounds)
+        if(restoredIndex >= 0 && restoredIndex < TH3_FREQUENCY_COUNT) {
+            g_th3FrequencyIndex = restoredIndex;
+        } else {
+            // Invalid index - reset to default frequency (28.125% = 9/32)
+            g_th3FrequencyIndex = 8;
+            GlobalVariableDel(indexGvarName);
+        }
+        GlobalVariableTemp(indexGvarName);
+    }
+    
     // Initialize ATR cache system
     // راه‌اندازی سیستم کش ATR
     InitializeATRCache();
@@ -1573,6 +1603,51 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw();
         }
         
+        // Handle TH3 Frequency Cycle key (Q) - cycles through test frequencies
+        // کلید چرخش فرکانس TH3 (Q) - چرخش بین فرکانس‌های تست
+        if(lparam == 'Q' || lparam == 'q')
+        {
+            // Only works if TH3 Tool is enabled
+            if(!inpEnableTH3Tool) {
+                // Clean up any existing frequency label first (prevent memory leak)
+                if(ObjectFind(0, g_frequencyLabelName) >= 0) {
+                    ObjectDelete(0, g_frequencyLabelName);
+                }
+                
+                // Show user-friendly message on chart (not just Print)
+                ClearAllModeLabels();
+                ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
+                ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, "[ TH3 Tool is Disabled ]");
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 25);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+                ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrRed);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
+                
+                if(inpModeLabelDuration > 0) {
+                    EventSetTimer(inpModeLabelDuration);
+                }
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ TH3 Tool is disabled. Enable it in settings to use frequency cycling.");
+                #endif
+                return;
+            }
+            
+            // Cycle to next frequency
+            CycleTH3Frequency();
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("🔄 TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
+            #endif
+            
+            ChartRedraw();
+        }
+        
         // Handle Reset key (R) - reset all settings to defaults
         string mutableResetKey = inpResetKey;
         StringToUpper(mutableResetKey);
@@ -1595,6 +1670,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Reset trigger levels to input parameter
             g_triggerLevelsEnabled = inpShowTriggerTHLevels;
             
+            // Reset TH3 frequency to input parameter default
+            g_th3FrequencyOverride = 0;
+            g_th3FrequencyIndex = 8; // Reset to default (28.125% = 9/32)
+            
+            // Update all TH3 objects with default frequency
+            if(inpEnableTH3Tool) {
+                UpdateAllTH3Objects();
+            }
+            
             // Reset custom price to INPUT PARAMETER value (not delete it)
             g_customPriceKeyboardOverride = false;
             g_thStartPointType = inpTHStartPointType;
@@ -1610,6 +1694,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             if(GlobalVariableCheck("Biotak_LockTFPeriod_" + chartIdStr)) GlobalVariableDel("Biotak_LockTFPeriod_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_TriggerLevels_" + chartIdStr)) GlobalVariableDel("Biotak_TriggerLevels_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_CustomPriceOverride_" + symbolName)) GlobalVariableDel("Biotak_CustomPriceOverride_" + symbolName);
+            if(GlobalVariableCheck("Biotak_TH3Freq_" + chartIdStr)) GlobalVariableDel("Biotak_TH3Freq_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_TH3FreqIdx_" + chartIdStr)) GlobalVariableDel("Biotak_TH3FreqIdx_" + chartIdStr);
             
             // If input parameter has custom price, restore it; otherwise clear
             if(inpCustomTHStartPrice > 0.0) {

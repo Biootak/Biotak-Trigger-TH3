@@ -181,7 +181,10 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
     // If P2 < P1 (Down Trend/Bearish Draw) -> Show Ascending Targets (Correction from P2)
     
     double range = MathAbs(p2 - p1);
-    double baseUnit = range * (inpTH3BaseStepPercent / 100.0);
+    
+    // Use current frequency (respects override from Q key)
+    double currentFrequency = GetCurrentTH3Frequency();
+    double baseUnit = range * (currentFrequency / 100.0);
     
     double targetLevels[4];
     bool isUpTrend = (p2 > p1);
@@ -219,15 +222,15 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
         
         // Calculate Line Coordinates
         // Start: t2 (Right side of the tool)
-        // End: t2 + some bars (Longer lines: 30 bars)
+        // End: t2 + some bars (Longer lines: 50 bars for better visibility)
         
         datetime lineT1 = t2;
-        datetime lineT2 = t2 + (PeriodSeconds() * 30); // 30 Bars length
+        datetime lineT2 = t2 + (PeriodSeconds() * 50); // 50 Bars length (increased from 30)
         
         // Adjust if drawn backwards
         if(t2 < t1) {
             lineT1 = t2;
-            lineT2 = t2 - (PeriodSeconds() * 30);
+            lineT2 = t2 - (PeriodSeconds() * 50); // 50 Bars length
         }
         
         // 1. Draw Line
@@ -581,3 +584,113 @@ void ToggleTH3Tool()
     ObjectSetInteger(0, labelName, OBJPROP_FONTSIZE, 12);
 }
 
+
+//+------------------------------------------------------------------+
+//| Update All TH3 Objects with New Frequency (Optimized & Safe)    |
+//| بروزرسانی همه ابجکت‌های TH3 با فرکانس جدید (بهینه و ایمن)        |
+//+------------------------------------------------------------------+
+void UpdateAllTH3Objects() {
+    // Performance optimization: Only iterate TH3 objects (not all chart objects)
+    int total = ObjectsTotal(0, -1, OBJ_FIBO); // Only FIBO objects (TH3 uses OBJ_FIBO)
+    int updatedCount = 0;
+    
+    for(int i = 0; i < total; i++) {
+        string name = ObjectName(0, i, -1, OBJ_FIBO);
+        
+        // Check if this is a TH3 structure object (not a child)
+        if(StringFind(name, "TH3_Structure_") == 0 && 
+           StringFind(name, "_Text") < 0 && 
+           StringFind(name, "_Target") < 0 &&
+           StringFind(name, "_TargetLabel") < 0) {
+            
+            // Verify object still exists (race condition protection)
+            if(ObjectFind(0, name) < 0) continue;
+            
+            // Get object coordinates with error handling
+            datetime t1 = (datetime)ObjectGetInteger(0, name, OBJPROP_TIME, 0);
+            double p1 = ObjectGetDouble(0, name, OBJPROP_PRICE, 0);
+            datetime t2 = (datetime)ObjectGetInteger(0, name, OBJPROP_TIME, 1);
+            double p2 = ObjectGetDouble(0, name, OBJPROP_PRICE, 1);
+            
+            // Check for errors after getting properties
+            int error = GetLastError();
+            if(error != 0) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ Error getting TH3 object properties: ", error, " for ", name);
+                #endif
+                continue;
+            }
+            
+            // Validate coordinates before update (defensive programming)
+            if(t1 > 0 && t2 > 0 && p1 > 0 && p2 > 0) {
+                // Update targets with new frequency
+                UpdateTH3Targets(name, t1, p1, t2, p2);
+                updatedCount++;
+            }
+        }
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(updatedCount > 0) {
+        Print("🔄 Updated ", updatedCount, " TH3 objects with new frequency: ", 
+              DoubleToString(GetCurrentTH3Frequency(), 3), "%");
+    } else {
+        Print("ℹ️ No TH3 objects found to update");
+    }
+    #endif
+    
+    ChartRedraw();
+}
+
+//+------------------------------------------------------------------+
+//| Cycle to Next TH3 Frequency (with full validation & error handling) |
+//| چرخش به فرکانس بعدی TH3 (با اعتبارسنجی کامل و مدیریت خطا)       |
+//+------------------------------------------------------------------+
+void CycleTH3Frequency() {
+    // Validate current index (safety check for corrupted state)
+    if(g_th3FrequencyIndex < 0 || g_th3FrequencyIndex >= TH3_FREQUENCY_COUNT) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Invalid frequency index detected: ", g_th3FrequencyIndex, " - resetting to 8 (28.125% = 9/32)");
+        #endif
+        g_th3FrequencyIndex = 8; // Reset to default frequency (28.125% = 9/32)
+    }
+    
+    // Move to next frequency in the array (with bounds check)
+    g_th3FrequencyIndex = (g_th3FrequencyIndex + 1) % TH3_FREQUENCY_COUNT;
+    
+    // Validate array access (defensive programming)
+    if(g_th3FrequencyIndex >= 0 && g_th3FrequencyIndex < TH3_FREQUENCY_COUNT) {
+        // Set override to new frequency
+        g_th3FrequencyOverride = TH3_TEST_FREQUENCIES[g_th3FrequencyIndex];
+    } else {
+        // Fallback: use default frequency (should never happen due to modulo)
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("🔴 CRITICAL: Array bounds check failed! Index: ", g_th3FrequencyIndex);
+        #endif
+        g_th3FrequencyOverride = 28.125;
+        g_th3FrequencyIndex = 8; // Reset to default (28.125%)
+    }
+    
+    // Persist state per chart with error handling
+    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
+    if(!GlobalVariableSet(freqGvarName, g_th3FrequencyOverride)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Failed to save frequency to GlobalVariable. Error: ", GetLastError());
+        #endif
+    }
+    GlobalVariableTemp(freqGvarName); // Ignore failure - not critical
+    
+    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+    if(!GlobalVariableSet(indexGvarName, g_th3FrequencyIndex)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Failed to save frequency index to GlobalVariable. Error: ", GetLastError());
+        #endif
+    }
+    GlobalVariableTemp(indexGvarName); // Ignore failure - not critical
+    
+    // Update label on chart
+    UpdateTH3FrequencyLabel(g_th3FrequencyOverride);
+    
+    // Force redraw of all TH3 objects with new frequency
+    UpdateAllTH3Objects();
+}

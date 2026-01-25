@@ -68,6 +68,12 @@ static string g_lockStatusLabelName = "Biotak_LockStatus_Label"; // Name for loc
 static string g_stepModeLabelName = "Biotak_StepMode_Label"; // Name for step mode label on chart
 static string g_basisModeLabelName = "Biotak_BasisMode_Label"; // Name for calculation basis label on chart
 static string g_factorLabelName = "Biotak_Factor_Label"; // Name for Factor value label on chart
+static string g_frequencyLabelName = "Biotak_Frequency_Label"; // Name for TH3 frequency label on chart
+
+// TH3 Frequency Cycling System
+// سیستم چرخش فرکانس TH3
+static double g_th3FrequencyOverride = 0.0; // Override for TH3 frequency (0 = use input parameter)
+static int g_th3FrequencyIndex = 8; // Current frequency index (default: 28.125% = 9/32 at index 8)
 
 struct CacheEntry {
     double value;
@@ -109,7 +115,9 @@ void CleanupAllGlobalVariables() {
     string gvar6 = "Biotak_CustomPriceOverride_" + symbolName;
     string gvar7 = "Biotak_StepMode_" + chartIdStr;
     string gvar8 = "Biotak_CalcBasis_" + chartIdStr;  // Calculation Basis
-    string gvar9 = "Biotak_Factor_" + chartIdStr;     // FIX: Factor value
+    string gvar9 = "Biotak_Factor_" + chartIdStr;     // Factor value
+    string gvar10 = "Biotak_TH3Freq_" + chartIdStr;   // TH3 Frequency
+    string gvar11 = "Biotak_TH3FreqIdx_" + chartIdStr; // TH3 Frequency Index
     
     if(GlobalVariableCheck(gvar1)) GlobalVariableDel(gvar1);
     if(GlobalVariableCheck(gvar2)) GlobalVariableDel(gvar2);
@@ -120,4 +128,6 @@ void CleanupAllGlobalVariables() {
     if(GlobalVariableCheck(gvar7)) GlobalVariableDel(gvar7);
     if(GlobalVariableCheck(gvar8)) GlobalVariableDel(gvar8);
     if(GlobalVariableCheck(gvar9)) GlobalVariableDel(gvar9);
+    if(GlobalVariableCheck(gvar10)) GlobalVariableDel(gvar10);
+    if(GlobalVariableCheck(gvar11)) GlobalVariableDel(gvar11);
 }

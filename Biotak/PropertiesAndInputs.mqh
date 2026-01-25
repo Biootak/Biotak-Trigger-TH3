@@ -72,6 +72,7 @@ input double inpCustomTHStartPrice = 0.0;  // Custom Start Price (if applicable)
 input string inpCustomPriceKey = "C";  // Hotkey: Set Custom Price
 input string inpTriggerLevelsKey = "T";  // Hotkey: Toggle Trigger Levels
 input string inpStepModeKey = "E";  // Hotkey: Cycle Step Mode (all modes)
+input string inpTH3FrequencyKey = "Q";  // Hotkey: Cycle TH3 Frequency (32 frequencies: 3.125%-100%)
 input string inpResetKey = "R";  // Hotkey: Reset to Default Settings
 
 // Custom Price Line Styling

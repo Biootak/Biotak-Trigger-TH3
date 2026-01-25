@@ -182,6 +182,9 @@ void ClearAllModeLabels() {
     if(ObjectFind(0, g_factorLabelName) >= 0) {
         ObjectDelete(0, g_factorLabelName);
     }
+    if(ObjectFind(0, g_frequencyLabelName) >= 0) {
+        ObjectDelete(0, g_frequencyLabelName);
+    }
     Comment("");
 }
 
@@ -329,6 +332,66 @@ void UpdateFactorLabel(double factorValue) {
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_HIDDEN, true);
     
     // Set timer based on user setting (0=permanent, >0=auto-hide after N seconds)
+    if(inpModeLabelDuration > 0) {
+        EventSetTimer(inpModeLabelDuration);
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Get Current TH3 Frequency (respects override with validation)   |
+//| دریافت فرکانس فعلی TH3 (با احترام به override و اعتبارسنجی)      |
+//+------------------------------------------------------------------+
+double GetCurrentTH3Frequency() {
+    // Validate override value (must be positive and reasonable)
+    if(g_th3FrequencyOverride > 0 && g_th3FrequencyOverride <= 100.0) {
+        return g_th3FrequencyOverride;
+    }
+    
+    // Fallback to input parameter (also validate)
+    if(inpTH3BaseStepPercent > 0 && inpTH3BaseStepPercent <= 100.0) {
+        return inpTH3BaseStepPercent;
+    }
+    
+    // Ultimate fallback: default value
+    return 28.125;
+}
+
+//+------------------------------------------------------------------+
+//| Update TH3 Frequency Label (auto-hide)                          |
+//| نمایش فرکانس TH3 روی چارت (با حذف خودکار)                        |
+//+------------------------------------------------------------------+
+void UpdateTH3FrequencyLabel(double frequency) {
+    // Check if mode label display is enabled
+    if(!inpShowModeChangeLabel) return;
+    
+    // Clear ALL temporary labels first (prevents overlap)
+    ClearAllModeLabels();
+    
+    // Create label object
+    ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
+    
+    // Set text with frequency value
+    ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, 
+        "[ TH3 Frequency: " + DoubleToString(frequency, 3) + "% ]");
+    
+    // Position: top-left corner
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 25);
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    
+    // Font: bold for visibility
+    ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
+    
+    // Color: use TH3 level color
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, inpTH3LevelColor);
+    
+    // Make visible
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
+    
+    // Set timer for auto-hide
     if(inpModeLabelDuration > 0) {
         EventSetTimer(inpModeLabelDuration);
     }
