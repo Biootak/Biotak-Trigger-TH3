@@ -322,8 +322,8 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
              // If we are dragging a handle
              if(g_th3DraggingObject != "" && g_th3DraggingHandle != -1)
              {
-                 datetime snapT;
-                 double snapP;
+                 datetime snapT = 0;
+                 double snapP = 0.0;
                  bool snapped = false;
                  if(!ctrlPressed) snapped = GetMagnetPrice(mx, my, snapT, snapP);
                  
@@ -358,8 +358,8 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
             // 1. Start Drawing (First Click)
             if(leftButtonDown && !g_isDraggingTH3)
             {
-                datetime snapT;
-                double snapP;
+                datetime snapT = 0;
+                double snapP = 0.0;
                 bool snapped = false;
                 if(!ctrlPressed) snapped = GetMagnetPrice(mx, my, snapT, snapP);
 
@@ -377,8 +377,8 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
             // 2. Dragging (While holding button)
             else if(leftButtonDown && g_isDraggingTH3)
             {
-                datetime snapT;
-                double snapP;
+                datetime snapT = 0;
+                double snapP = 0.0;
                 bool snapped = false;
                 if(!ctrlPressed) snapped = GetMagnetPrice(mx, my, snapT, snapP);
 
