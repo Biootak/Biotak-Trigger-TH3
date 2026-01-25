@@ -27,6 +27,7 @@
 #include "Biotak\THCalculations.mqh"
 #include "Biotak\ATRCalculations.mqh"
 #include "Biotak\BasePriceManager.mqh"
+#include "Biotak\TH3Tool.mqh"
 #include "Biotak\ObjectFunctions.mqh"
 #include "Biotak\ExtendedDrawingFunctions.mqh"
 #include "Biotak\LabelFunctions.mqh"
@@ -94,6 +95,10 @@ void OnTimer()
     // Clear the factor label after timer fires
     if(ObjectFind(0, g_factorLabelName) >= 0) {
         ObjectDelete(0, g_factorLabelName);
+    }
+    // Clear TH3 Status label
+    if(ObjectFind(0, "TH3_Status_Label") >= 0) {
+        ObjectDelete(0, "TH3_Status_Label");
     }
     // Also clear any comment (for backward compatibility)
     Comment("");

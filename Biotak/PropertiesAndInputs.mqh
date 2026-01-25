@@ -98,6 +98,20 @@ input group "M Step Mode"
 input string Info_MStep_Help = "--- Formula: C = Control | M = Every 3rd C Level ---";  // Help
 input ENUM_MSTEP_BASIS_TYPE inpMStepBasisType = MSTEP_BASIS_C_BASED;  // Basis: C-Based (C ladder) or M-Equal (equal M spacing)
 input color inpCLevelColor = clrDodgerBlue;  // C Level Color (Dodger Blue)
+
+//============================================================================
+//  SECTION 3: TH3 STRUCTURE TOOL (PROPRIETARY)
+//============================================================================
+input string Group_Separator_TH3 = "================ TH3 Structure Tool ================";
+input group "TH3 Structure Tool"
+input bool inpEnableTH3Tool = true;  // Enable TH3 Tool
+input string inpTH3ToolKey = "V";  // Hotkey: Draw/Clear TH3 Tool
+input color inpTH3LevelColor = clrLime;  // TH3 Level Color
+input color inpTH3PipTextColor = clrYellow; // TH3 Pip Text Color
+input ENUM_LINE_STYLE inpTH3LevelStyle = STYLE_SOLID;  // TH3 Level Style
+input int inpTH3LevelWidth = 1;  // TH3 Level Width
+input bool inpShowTH3Labels = true;  // Show TH3 Value Labels
+
 input color inpMLevelColor = clrGold;  // M Level Color (Gold)
 input ENUM_LINE_STYLE inpCLevelStyle = STYLE_DOT;  // C Level Style
 input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style

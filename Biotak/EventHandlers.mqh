@@ -15,6 +15,10 @@ int OnInitHandler() {
     if(validationResult != INIT_SUCCEEDED) {
         return validationResult;
     }
+    
+    // Enable Object Delete Events (Critical for TH3 cleanup)
+    ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, true);
+    
     ChartSetInteger(0, CHART_SHOW_GRID, false);
     // ChartSetInteger(0, CHART_COLOR_BACKGROUND, clrLavender);
     CheckArraySizes();
@@ -307,6 +311,7 @@ void OnDeinitHandler(const int reason) {
     Print("🧹 Deleting chart objects...");
     #endif
     ObjectsDeleteAll(0, inpObjectPrefix);
+    ObjectsDeleteAll(0, "TH3_Structure_");
     
     // Free all dynamic arrays to prevent memory leaks
     #ifdef ENABLE_DEBUG_LOGS
@@ -435,11 +440,15 @@ void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
         
         // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
         if(maxAbove > MAX_SAFE_LEVELS) {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("⚠️ WARNING: Level count (", maxAbove, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
+            #endif
             maxAbove = MAX_SAFE_LEVELS;
         }
         if(maxBelow > MAX_SAFE_LEVELS) {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("⚠️ WARNING: Level count (", maxBelow, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
+            #endif
             maxBelow = MAX_SAFE_LEVELS;
         }
         
@@ -487,7 +496,9 @@ struct StepCalculationData {
 bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &data)
 {
     if(dailyClosePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("CalculateCommonStepData: Invalid daily close price");
+        #endif
         return false;
     }
     
@@ -570,7 +581,9 @@ bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &
     
     // Validate midpoint price
     if(data.midpointPrice <= 0 || data.midpointPrice == EMPTY_VALUE) {
+        #ifdef ENABLE_DEBUG_LOGS
         Print("⚠️ ERROR: Invalid midpoint price! g_highestHigh=", g_highestHigh, ", g_lowestLow=", g_lowestLow);
+        #endif
         return false;
     }
     
@@ -660,7 +673,9 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             double comboStep = component1 + component2;
             
             if(comboStep <= 0) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("ERROR: Invalid Combo Step value: ", comboStep);
+                #endif
                 return;
             }
             
@@ -668,6 +683,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             // همیشه محاسبات کامبو رو لاگ کن (برای اطمینان از صحت محاسبات)
             static double s_lastLoggedComboStep = 0;
             if(MathAbs(comboStep - s_lastLoggedComboStep) > 0.0000001) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("========== COMBO STEP ==========");
                 Print("TF: ", GetCurrentTimeframe(), " | TH: ", DoubleToString(data.thValue, Digits));
                 Print("Structure: ", DoubleToString(data.structureValue, Digits), 
@@ -677,6 +693,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                 Print("Component2 [", GetSharedComponentName(inpSharedComponent2), "]: ", DoubleToString(component2, Digits));
                 Print("Combo Step = ", DoubleToString(component1, Digits), " + ", DoubleToString(component2, Digits), " = ", DoubleToString(comboStep, Digits));
                 Print("=================================");
+                #endif
                 s_lastLoggedComboStep = comboStep;
             }
             
@@ -690,7 +707,9 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
         {
             // Validate Historical High/Low before proceeding
             if(g_highestHigh <= 0 || g_lowestLow <= 0 || g_highestHigh <= g_lowestLow) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("FACTOR_STEP: Invalid historical range - High=", g_highestHigh, ", Low=", g_lowestLow);
+                #endif
                 return;
             }
             
@@ -724,7 +743,9 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             // Calculate step size for Factor mode
             double factorStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
             if(factorStepSize <= 0) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("FACTOR_STEP: Invalid step size calculated");
+                #endif
                 return;
             }
             
@@ -864,7 +885,12 @@ void RedrawAllObjects(bool force_redraw=false)
 
     if(currentTime - g_lastHistoricalUpdate >= 3600 || !g_initialized)
     {
-        if(!UpdateHistoricalValues()) { Print("RedrawAllObjects: UpdateHistoricalValues failed."); return; }
+        if(!UpdateHistoricalValues()) { 
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("RedrawAllObjects: UpdateHistoricalValues failed."); 
+            #endif
+            return; 
+        }
         g_initialized = true;
         g_calculatedOnce = false;
         g_redrawTHLevelsNeeded = true;
@@ -1215,7 +1241,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         {
             // Disable Custom Price in Factor Step mode
             if(GetCurrentStepMode() == FACTOR_STEP) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("⚠️ Custom Price is disabled in Factor Step mode.");
+                #endif
                 return;
             }
 
@@ -1227,7 +1255,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             GlobalVariableSet(overrideFlagName, 1.0);
             GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
             
+            #ifdef ENABLE_DEBUG_LOGS
             Print("Press anywhere on the chart to set custom TH start price");
+            #endif
             
             // Delete existing horizontal line if any (force delete even if not in selection mode)
             ObjectDelete(0, g_customPriceHorizontalLineName);
@@ -1246,7 +1276,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             GlobalVariableTemp(gvarName); // Ignore failure - not critical
             
             if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, currentPrice)) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("Failed to create custom price horizontal line. Error: ", GetLastError());
+                #endif
                 return;
             }
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
@@ -1262,7 +1294,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Force redraw TH levels with new custom price
             g_redrawTHLevelsNeeded = true;
             
+            #ifdef ENABLE_DEBUG_LOGS
             Print("📍 Custom price set to: ", DoubleToString(currentPrice, Digits), " - Drag to adjust.");
+            #endif
             
             ChartRedraw();
         }
@@ -1287,7 +1321,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 
                 g_redrawTHLevelsNeeded = true;
                 RedrawAllObjects(true); // Force redraw with input parameter setting
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("Custom price mode cancelled - returned to Input Parameter setting");
+                #endif
                 ChartRedraw();
             }
         }
@@ -1308,9 +1344,13 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             GlobalVariableTemp(triggerGvarName); // Ignore failure - not critical
             
             if(g_triggerLevelsEnabled) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("🔵 Trigger Levels: ON");
+                #endif
             } else {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("⚪ Trigger Levels: OFF");
+                #endif
             }
             
             // Force redraw to apply the change
@@ -1319,7 +1359,17 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw();
         }
         
-        // Handle Step Mode cycle key (E) - cycles through all modes
+        // Handle TH3 Tool toggle key
+        string mutableTH3Key = inpTH3ToolKey;
+        StringToUpper(mutableTH3Key);
+        int th3KeyCode = StringGetCharacter(mutableTH3Key, 0);
+        if(lparam == th3KeyCode)
+        {
+            ToggleTH3Tool();
+            ChartRedraw(); // Force redraw to show/hide tool immediately
+        }
+        
+        // Handle Step Mode Cycle key (E) - cycles through all modes
         string mutableStepModeKey = inpStepModeKey;
         StringToUpper(mutableStepModeKey);
         int stepModeKeyCode = StringGetCharacter(mutableStepModeKey, 0);
@@ -1386,7 +1436,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                         currentFactor = GetDefaultFactorValue(g_dailyClosePriceForTH);
                         // Validate result (GetDefaultFactorValue returns fallback on error)
                         if(currentFactor <= 0 || currentFactor > 10000) {
+                            #ifdef ENABLE_DEBUG_LOGS
                             Print("Factor decrease: Invalid factor from GetDefaultFactorValue, using 50.0");
+                            #endif
                             currentFactor = 50.0;
                         }
                     }
@@ -1406,7 +1458,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // Persist state per chart (with error handling)
                 string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
                 if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
+                    #ifdef ENABLE_DEBUG_LOGS
                     Print("WARNING: Failed to persist Factor value to GlobalVariable");
+                    #endif
                 }
                 GlobalVariableTemp(factorGvarName);
                 
@@ -1438,7 +1492,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                         currentFactor = GetDefaultFactorValue(g_dailyClosePriceForTH);
                         // Validate result (GetDefaultFactorValue returns fallback on error)
                         if(currentFactor <= 0 || currentFactor > 10000) {
+                            #ifdef ENABLE_DEBUG_LOGS
                             Print("Factor increase: Invalid factor from GetDefaultFactorValue, using 50.0");
+                            #endif
                             currentFactor = 50.0;
                         }
                     }
@@ -1458,7 +1514,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // Persist state per chart (with error handling)
                 string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
                 if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
+                    #ifdef ENABLE_DEBUG_LOGS
                     Print("WARNING: Failed to persist Factor value to GlobalVariable");
+                    #endif
                 }
                 GlobalVariableTemp(factorGvarName);
                 
@@ -1500,9 +1558,13 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             
             // Also print to log
             if(newBasis == CALC_BASIS_TH) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("📐 Calculation Basis: TH (Theoretical)");
+                #endif
             } else {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("📊 Calculation Basis: ATR (Actual)");
+                #endif
             }
             
             // Force redraw to apply the change
@@ -1592,11 +1654,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             if(g_timeframeLocked)
             {
                 g_lockedPeriod = Period(); // Capture current chart timeframe
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("🔒 Timeframe locked to: ", GetCurrentTimeframe());
+                #endif
             }
             else
             {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("🔓 Timeframe unlocked - now following chart timeframe: ", GetCurrentTimeframe());
+                #endif
             }
             
             // Update lock status label on chart
@@ -1646,7 +1712,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         {
             // Cancel custom price setting on right-click
             CleanupCustomPriceObjects(true, true); // Reset global variables too and force delete the line
+            #ifdef ENABLE_DEBUG_LOGS
             Print("Custom price setting cancelled (right-click)");
+            #endif
             ChartRedraw();
             return;
         }
@@ -1658,7 +1726,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         {
             // Create a horizontal line at clicked price that can be dragged
             if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, clickedPrice)) {
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("Failed to create custom price horizontal line. Error: ", GetLastError());
+                #endif
                 return;
             }
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
@@ -1670,7 +1740,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price Line - Drag to adjust, Double-click to confirm");
             
             g_customPriceLineCreated = true;
+            #ifdef ENABLE_DEBUG_LOGS
             Print("📍 Drag the orange dotted line to adjust price. Double-click to confirm.");
+            #endif
         }
         else
         {
@@ -1715,7 +1787,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 g_redrawTHLevelsNeeded = true;
                 RedrawAllObjects(true);
                 
+                #ifdef ENABLE_DEBUG_LOGS
                 Print("✅ Custom Price Mode activated! Using ", inpCustomPriceMaxLevels, " levels above/below price: ", DoubleToString(selectedPrice, Digits));
+                #endif
             }
         }
         
@@ -1782,7 +1856,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     {
         // FIX: Disable Custom Price in Factor Step mode
         if(GetCurrentStepMode() == FACTOR_STEP) {
+            #ifdef ENABLE_DEBUG_LOGS
             Print("⚠️ Custom Price is disabled in Factor Step mode.");
+            #endif
             ObjectDelete(0, g_customPriceHorizontalLineName);
             g_customPriceLineCreated = false;
             return;
@@ -1817,11 +1893,16 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             string tooltip = "Custom TH start price: " + DoubleToString(draggedPrice, Digits) + " - Drag to adjust";
             ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
             
+            #ifdef ENABLE_DEBUG_LOGS
             Print("Custom TH start price updated to: ", DoubleToString(draggedPrice, Digits));
+            #endif
         }
         
         // Force redraw of TH levels (works for both preview and adjustment mode)
         g_redrawTHLevelsNeeded = true;
         RedrawAllObjects(true);
     }
+    
+    // Pass events to TH3 Tool for Drawing Logic
+    OnTH3MouseEvent(id, lparam, dparam, sparam);
 }
