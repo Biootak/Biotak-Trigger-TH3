@@ -193,9 +193,9 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
         return;
     }
     
-    // Logic:
-    // If P2 > P1 (Up Trend/Bullish Draw) -> Show Descending Targets (Correction from P2)
-    // If P2 < P1 (Down Trend/Bearish Draw) -> Show Ascending Targets (Correction from P2)
+    // CORRECTIVE Logic (Targets opposite to trend direction):
+    // If P2 > P1 (Up Trend/Bullish Draw) -> Show DESCENDING Targets (correction/pullback)
+    // If P2 < P1 (Down Trend/Bearish Draw) -> Show ASCENDING Targets (correction/bounce)
     
     double range = MathAbs(p2 - p1);
     
@@ -205,25 +205,32 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
     
     double targetLevels[4];
     bool isUpTrend = (p2 > p1);
+    color fiboColor;
     
     if(isUpTrend)
     {
-        // User drew Up (Low to High) -> Show Descending Targets
+        // User drew Up (Low to High) -> Show DESCENDING Targets (correction downward)
         // Anchor from P2 (High) downwards
         targetLevels[0] = p2 - (1.0 * baseUnit); // 1x Down
         targetLevels[1] = p2 - (3.0 * baseUnit); // 3x Down
         targetLevels[2] = p2 - (5.0 * baseUnit); // 5x Down
         targetLevels[3] = p2 - (7.0 * baseUnit); // 7x Down
+        fiboColor = clrLime; // Green for bullish structure
     }
     else
     {
-        // User drew Down (High to Low) -> Show Ascending Targets
+        // User drew Down (High to Low) -> Show ASCENDING Targets (correction upward)
         // Anchor from P2 (Low) upwards
         targetLevels[0] = p2 + (1.0 * baseUnit); // 1x Up
         targetLevels[1] = p2 + (3.0 * baseUnit); // 3x Up
         targetLevels[2] = p2 + (5.0 * baseUnit); // 5x Up
         targetLevels[3] = p2 + (7.0 * baseUnit); // 7x Up
+        fiboColor = clrRed; // Red for bearish structure
     }
+    
+    // Update main Fibo color based on trend direction
+    ObjectSetInteger(0, mainObjName, OBJPROP_COLOR, fiboColor);
+    ObjectSetInteger(0, mainObjName, OBJPROP_LEVELCOLOR, fiboColor);
     
     string targetNames[4] = {"TP", "TP3", "TP5", "TP7"};
     color targetColors[4] = {clrGold, clrOrange, clrRed, clrMaroon}; // Distinguishable colors
