@@ -134,43 +134,108 @@ enum ENUM_MODE_LABEL_DURATION {
 //| TH3 Frequency Test System - Available Frequencies (0-100%)      |
 //| سیستم تست فرکانس TH3 - فرکانس‌های موجود (0 تا 100 درصد)         |
 //+------------------------------------------------------------------+
-// All frequencies are multiples of 3.125% (1/32) for consistency
-// 50% is the arithmetic mean of many pairs (e.g., 25%+75%, 0%+100%)
-// همه فرکانس‌ها مضرب 3.125% (1/32) هستند
-// 50% میانگین حسابی بسیاری از جفت‌هاست (مثلاً 25%+75%، 0%+100%)
+// Base frequencies: multiples of 3.125% (1/32) - 32 frequencies
+// Plus: Geometric and Harmonic means between adjacent frequencies
+// Total: ~94 frequencies covering full 0-100% range
+// 
+// فرکانس‌های پایه: مضرب 3.125% (1/32) - 32 فرکانس
+// به علاوه: میانگین هندسی و هارمونیک بین فرکانس‌های مجاور
+// جمع: حدود 94 فرکانس که کل بازه 0-100% را پوشش می‌دهند
 const double TH3_TEST_FREQUENCIES[] = {
-    3.125,   // 1/32
-    6.25,    // 2/32 (1/16)
-    9.375,   // 3/32
-    12.5,    // 4/32 (1/8)
-    15.625,  // 5/32
-    18.75,   // 6/32 (3/16)
-    21.875,  // 7/32
-    25.0,    // 8/32 (1/4) - Quarter 1 end
-    28.125,  // 9/32 (current default - arithmetic mean of 25% & 31.25%)
-    31.25,   // 10/32 (5/16)
-    34.375,  // 11/32
-    37.5,    // 12/32 (3/8)
-    40.625,  // 13/32
-    43.75,   // 14/32 (7/16)
-    46.875,  // 15/32
-    50.0,    // 16/32 (1/2) - MIDPOINT (arithmetic mean of 0% & 100%, 25% & 75%, etc.)
-    53.125,  // 17/32
-    56.25,   // 18/32 (9/16)
-    59.375,  // 19/32
-    62.5,    // 20/32 (5/8)
-    65.625,  // 21/32
-    68.75,   // 22/32 (11/16)
-    71.875,  // 23/32 (arithmetic mean complement of 28.125%)
-    75.0,    // 24/32 (3/4) - Quarter 3 end
-    78.125,  // 25/32
-    81.25,   // 26/32 (13/16)
-    84.375,  // 27/32
-    87.5,    // 28/32 (7/8)
-    90.625,  // 29/32
-    93.75,   // 30/32 (15/16)
-    96.875,  // 31/32
-    100.0    // 32/32 (full range)
+    3.125,   // 1/32 (Base)
+    4.419,   // Geometric mean: √(3.125 × 6.25)
+    4.167,   // Harmonic mean: 2/(1/3.125 + 1/6.25)
+    6.25,    // 2/32 (Base)
+    7.629,   // Geometric mean: √(6.25 × 9.375)
+    7.5,     // Harmonic mean
+    9.375,   // 3/32 (Base)
+    10.825,  // Geometric mean: √(9.375 × 12.5)
+    10.714,  // Harmonic mean
+    12.5,    // 4/32 (Base)
+    13.975,  // Geometric mean: √(12.5 × 15.625)
+    13.889,  // Harmonic mean
+    15.625,  // 5/32 (Base)
+    17.089,  // Geometric mean: √(15.625 × 18.75)
+    17.045,  // Harmonic mean
+    18.75,   // 6/32 (Base)
+    20.176,  // Geometric mean: √(18.75 × 21.875)
+    20.161,  // Harmonic mean
+    21.875,  // 7/32 (Base)
+    23.242,  // Geometric mean: √(21.875 × 25)
+    23.333,  // Harmonic mean
+    25.0,    // 8/32 (Base) - Quarter 1 end
+    26.491,  // Geometric mean: √(25 × 28.125)
+    26.471,  // Harmonic mean
+    28.125,  // 9/32 (Base) - DEFAULT
+    29.619,  // Geometric mean: √(28.125 × 31.25)
+    29.630,  // Harmonic mean
+    31.25,   // 10/32 (Base)
+    32.795,  // Geometric mean: √(31.25 × 34.375)
+    32.813,  // Harmonic mean
+    34.375,  // 11/32 (Base)
+    35.951,  // Geometric mean: √(34.375 × 37.5)
+    35.938,  // Harmonic mean
+    37.5,    // 12/32 (Base)
+    39.063,  // Geometric mean: √(37.5 × 40.625)
+    39.063,  // Harmonic mean
+    40.625,  // 13/32 (Base)
+    42.157,  // Geometric mean: √(40.625 × 43.75)
+    42.188,  // Harmonic mean
+    43.75,   // 14/32 (Base)
+    45.234,  // Geometric mean: √(43.75 × 46.875)
+    45.313,  // Harmonic mean
+    46.875,  // 15/32 (Base)
+    48.295,  // Geometric mean: √(46.875 × 50)
+    48.438,  // Harmonic mean
+    50.0,    // 16/32 (Base) - MIDPOINT
+    51.705,  // Geometric mean: √(50 × 53.125)
+    51.563,  // Harmonic mean
+    53.125,  // 17/32 (Base)
+    54.766,  // Geometric mean: √(53.125 × 56.25)
+    54.688,  // Harmonic mean
+    56.25,   // 18/32 (Base)
+    57.843,  // Geometric mean: √(56.25 × 59.375)
+    57.813,  // Harmonic mean
+    59.375,  // 19/32 (Base)
+    60.937,  // Geometric mean: √(59.375 × 62.5)
+    60.938,  // Harmonic mean
+    62.5,    // 20/32 (Base)
+    64.049,  // Geometric mean: √(62.5 × 65.625)
+    64.063,  // Harmonic mean
+    65.625,  // 21/32 (Base)
+    67.187,  // Geometric mean: √(65.625 × 68.75)
+    67.188,  // Harmonic mean
+    68.75,   // 22/32 (Base)
+    70.205,  // Geometric mean: √(68.75 × 71.875)
+    70.313,  // Harmonic mean
+    71.875,  // 23/32 (Base)
+    73.381,  // Geometric mean: √(71.875 × 75)
+    73.438,  // Harmonic mean
+    75.0,    // 24/32 (Base) - Quarter 3 end
+    76.509,  // Geometric mean: √(75 × 78.125)
+    76.563,  // Harmonic mean
+    78.125,  // 25/32 (Base)
+    79.658,  // Geometric mean: √(78.125 × 81.25)
+    79.688,  // Harmonic mean
+    81.25,   // 26/32 (Base)
+    82.795,  // Geometric mean: √(81.25 × 84.375)
+    82.813,  // Harmonic mean
+    84.375,  // 27/32 (Base)
+    85.911,  // Geometric mean: √(84.375 × 87.5)
+    85.938,  // Harmonic mean
+    87.5,    // 28/32 (Base)
+    89.024,  // Geometric mean: √(87.5 × 90.625)
+    89.063,  // Harmonic mean
+    90.625,  // 29/32 (Base)
+    92.157,  // Geometric mean: √(90.625 × 93.75)
+    92.188,  // Harmonic mean
+    93.75,   // 30/32 (Base)
+    95.299,  // Geometric mean: √(93.75 × 96.875)
+    95.313,  // Harmonic mean
+    96.875,  // 31/32 (Base)
+    98.425,  // Geometric mean: √(96.875 × 100)
+    98.438,  // Harmonic mean
+    100.0    // 32/32 (Base) - Full range
 };
 
-const int TH3_FREQUENCY_COUNT = 32; // Total number of test frequencies
+const int TH3_FREQUENCY_COUNT = 94; // Total number of frequencies (32 base + 62 means)

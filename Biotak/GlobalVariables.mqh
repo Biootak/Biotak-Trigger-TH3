@@ -73,7 +73,7 @@ static string g_frequencyLabelName = "Biotak_Frequency_Label"; // Name for TH3 f
 // TH3 Frequency Cycling System
 // سیستم چرخش فرکانس TH3
 static double g_th3FrequencyOverride = 0.0; // Override for TH3 frequency (0 = use input parameter)
-static int g_th3FrequencyIndex = 8; // Current frequency index (default: 28.125% = 9/32 at index 8)
+static int g_th3FrequencyIndex = 24; // Current frequency index (default: 28.125% at index 24)
 
 struct CacheEntry {
     double value;

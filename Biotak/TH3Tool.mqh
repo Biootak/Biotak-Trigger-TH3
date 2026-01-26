@@ -671,9 +671,9 @@ void CycleTH3Frequency() {
     // Validate current index (safety check for corrupted state)
     if(g_th3FrequencyIndex < 0 || g_th3FrequencyIndex >= TH3_FREQUENCY_COUNT) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ Invalid frequency index detected: ", g_th3FrequencyIndex, " - resetting to 8 (28.125% = 9/32)");
+        Print("⚠️ Invalid frequency index detected: ", g_th3FrequencyIndex, " - resetting to 24 (28.125%)");
         #endif
-        g_th3FrequencyIndex = 8; // Reset to default frequency (28.125% = 9/32)
+        g_th3FrequencyIndex = 24; // Reset to default frequency (28.125%)
     }
     
     // Move to next frequency in the array (with bounds check)
@@ -689,7 +689,7 @@ void CycleTH3Frequency() {
         Print("🔴 CRITICAL: Array bounds check failed! Index: ", g_th3FrequencyIndex);
         #endif
         g_th3FrequencyOverride = 28.125;
-        g_th3FrequencyIndex = 8; // Reset to default (28.125%)
+        g_th3FrequencyIndex = 24; // Reset to default (28.125%)
     }
     
     // Persist state per chart with error handling
@@ -733,9 +733,9 @@ void DecreaseTH3Frequency() {
     // Validate current index (safety check for corrupted state)
     if(g_th3FrequencyIndex < 0 || g_th3FrequencyIndex >= TH3_FREQUENCY_COUNT) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ Invalid frequency index detected: ", g_th3FrequencyIndex, " - resetting to 8 (28.125% = 9/32)");
+        Print("⚠️ Invalid frequency index detected: ", g_th3FrequencyIndex, " - resetting to 24 (28.125%)");
         #endif
-        g_th3FrequencyIndex = 8; // Reset to default frequency (28.125% = 9/32)
+        g_th3FrequencyIndex = 24; // Reset to default frequency (28.125%)
     }
     
     // Move to previous frequency in the array (with wrap-around)
@@ -751,7 +751,7 @@ void DecreaseTH3Frequency() {
         Print("🔴 CRITICAL: Array bounds check failed! Index: ", g_th3FrequencyIndex);
         #endif
         g_th3FrequencyOverride = 28.125;
-        g_th3FrequencyIndex = 8; // Reset to default (28.125%)
+        g_th3FrequencyIndex = 24; // Reset to default (28.125%)
     }
     
     // Persist state per chart with error handling

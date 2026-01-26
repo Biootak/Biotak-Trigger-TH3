@@ -178,8 +178,8 @@ int OnInitHandler() {
         if(restoredIndex >= 0 && restoredIndex < TH3_FREQUENCY_COUNT) {
             g_th3FrequencyIndex = restoredIndex;
         } else {
-            // Invalid index - reset to default frequency (28.125% = 9/32)
-            g_th3FrequencyIndex = 8;
+            // Invalid index - reset to default frequency (28.125%)
+            g_th3FrequencyIndex = 24;
             GlobalVariableDel(indexGvarName);
         }
         GlobalVariableTemp(indexGvarName);
@@ -1695,7 +1695,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             
             // Reset TH3 frequency to input parameter default
             g_th3FrequencyOverride = 0;
-            g_th3FrequencyIndex = 8; // Reset to default (28.125% = 9/32)
+            g_th3FrequencyIndex = 24; // Reset to default (28.125%)
             
             // Update all TH3 objects with default frequency
             if(inpEnableTH3Tool) {
