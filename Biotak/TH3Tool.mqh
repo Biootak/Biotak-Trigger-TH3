@@ -583,8 +583,11 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
             if(ObjectFind(0, zoneUpperName) >= 0) ObjectDelete(0, zoneUpperName);
             if(ObjectFind(0, zoneLowerName) >= 0) ObjectDelete(0, zoneLowerName);
             
-            // Calculate rectangle end time (50 bars forward)
-            datetime rectEndTime = endTime;
+            // Calculate rectangle end time - extend to far right of chart
+            int firstVisibleBar = (int)ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR);
+            int visibleBars = (int)ChartGetInteger(0, CHART_VISIBLE_BARS);
+            int rightEdgeBar = MathMax(0, firstVisibleBar - visibleBars - 100); // Extend 100 bars beyond visible
+            datetime rectEndTime = iTime(NULL, 0, rightEdgeBar);
             
             // Draw Rectangle
             if(ObjectFind(0, zoneRectName) < 0)
@@ -593,17 +596,38 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
                 ObjectSetInteger(0, zoneRectName, OBJPROP_COLOR, zoneColor);
                 ObjectSetInteger(0, zoneRectName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
                 ObjectSetInteger(0, zoneRectName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
-                ObjectSetInteger(0, zoneRectName, OBJPROP_BACK, true);
                 ObjectSetInteger(0, zoneRectName, OBJPROP_SELECTABLE, false);
-                ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, (inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED));
                 
-                // Apply transparency for filled boxes
+                // For filled boxes: Create lighter version of color + background
+                // For empty boxes: No fill + foreground (so border is visible)
                 if(inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED)
                 {
-                    int transparency = MathMax(0, MathMin(100, inpTH3ZoneTransparency));
-                    int alpha = (int)((100 - transparency) * 255 / 100);
-                    color transparentColor = (color)((alpha << 24) | (zoneColor & 0xFFFFFF));
-                    ObjectSetInteger(0, zoneRectName, OBJPROP_BGCOLOR, transparentColor);
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BACK, true); // Background
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, true);
+                    
+                    // Use very light pastel colors for filled boxes (much lighter than border)
+                    // Instead of mixing with white, use predefined light colors
+                    color lightColor;
+                    if(zoneColor == clrDarkBlue) lightColor = C'230,240,255';      // Very light blue
+                    else if(zoneColor == clrDarkRed) lightColor = C'255,230,235';  // Very light pink
+                    else if(zoneColor == clrDarkGreen) lightColor = C'235,255,235'; // Very light green
+                    else if(zoneColor == clrMaroon) lightColor = C'245,230,245';   // Very light purple
+                    else {
+                        // Fallback: mix with white heavily (95% white)
+                        int r = (zoneColor >> 16) & 0xFF;
+                        int g = (zoneColor >> 8) & 0xFF;
+                        int b = zoneColor & 0xFF;
+                        r = (int)(r * 0.05 + 255 * 0.95);
+                        g = (int)(g * 0.05 + 255 * 0.95);
+                        b = (int)(b * 0.05 + 255 * 0.95);
+                        lightColor = (color)((r << 16) | (g << 8) | b);
+                    }
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BGCOLOR, lightColor);
+                }
+                else // Empty box - just border
+                {
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BACK, false); // Foreground so border is visible
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, false); // No fill
                 }
             }
             else
@@ -613,14 +637,33 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
                 ObjectSetInteger(0, zoneRectName, OBJPROP_COLOR, zoneColor);
                 ObjectSetInteger(0, zoneRectName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
                 ObjectSetInteger(0, zoneRectName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
-                ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, (inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED));
                 
                 if(inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED)
                 {
-                    int transparency = MathMax(0, MathMin(100, inpTH3ZoneTransparency));
-                    int alpha = (int)((100 - transparency) * 255 / 100);
-                    color transparentColor = (color)((alpha << 24) | (zoneColor & 0xFFFFFF));
-                    ObjectSetInteger(0, zoneRectName, OBJPROP_BGCOLOR, transparentColor);
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BACK, true);
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, true);
+                    
+                    // Use very light pastel colors for filled boxes
+                    color lightColor;
+                    if(zoneColor == clrDarkBlue) lightColor = C'230,240,255';
+                    else if(zoneColor == clrDarkRed) lightColor = C'255,230,235';
+                    else if(zoneColor == clrDarkGreen) lightColor = C'235,255,235';
+                    else if(zoneColor == clrMaroon) lightColor = C'245,230,245';
+                    else {
+                        int r = (zoneColor >> 16) & 0xFF;
+                        int g = (zoneColor >> 8) & 0xFF;
+                        int b = zoneColor & 0xFF;
+                        r = (int)(r * 0.05 + 255 * 0.95);
+                        g = (int)(g * 0.05 + 255 * 0.95);
+                        b = (int)(b * 0.05 + 255 * 0.95);
+                        lightColor = (color)((r << 16) | (g << 8) | b);
+                    }
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BGCOLOR, lightColor);
+                }
+                else
+                {
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BACK, false);
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, false);
                 }
             }
         }

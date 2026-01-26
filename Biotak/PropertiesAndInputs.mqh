@@ -112,7 +112,7 @@ input ENUM_LINE_STYLE inpTH3LevelStyle = STYLE_SOLID;  // TH3 Level Style
 input int inpTH3LevelWidth = 1;  // TH3 Level Width
 input bool inpShowTH3Labels = true;  // Show TH3 Value Labels
 input ENUM_TH3_LABEL_POSITION inpTH3LabelPosition = TH3_LABEL_END;  // TH3 Label Position
-input ENUM_TH3_ZONE_STYLE inpTH3ZoneStyle = TH3_ZONE_LINES;  // TH3 Zone Display Style
+input ENUM_TH3_ZONE_STYLE inpTH3ZoneStyle = TH3_ZONE_LINES;  // TH3 Zone Display Style (Lines recommended - MT4 doesn't support transparency)
 input color inpTH3ZoneColor = clrNONE;  // TH3 Zone Color (NONE = Use Target Color)
 input int inpTH3ZoneTransparency = 90;  // TH3 Zone Transparency (0-100, for filled boxes)
 input ENUM_LINE_STYLE inpTH3ZoneBorderStyle = STYLE_DOT;  // TH3 Zone Border Style

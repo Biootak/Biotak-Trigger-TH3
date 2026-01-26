@@ -1254,17 +1254,41 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 
             if(isBecomingHidden)
             {
-                // Immediately delete all objects
-                ObjectsDeleteAll(0, inpObjectPrefix);
-                
-                // Also delete TH3 objects (they have different prefix)
-                ObjectsDeleteAll(0, "TH3_Structure_");
+                // Hide only TH level objects (NOT TH3 tool objects)
+                int total = ObjectsTotal(0, -1, -1);
+                for(int i = total - 1; i >= 0; i--)
+                {
+                    string objName = ObjectName(0, i, -1, -1);
+                    
+                    // Hide only TH level objects (with prefix)
+                    if(StringFind(objName, inpObjectPrefix) == 0)
+                    {
+                        ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                    }
+                    
+                    // TH3 objects are NOT hidden - they remain visible
+                }
                 
                 // Clean up custom price selection objects (force delete the line)
                 CleanupCustomPriceObjects(false, true);
             }
             else
             {
+                // Show all hidden TH level objects
+                int total = ObjectsTotal(0, -1, -1);
+                for(int i = total - 1; i >= 0; i--)
+                {
+                    string objName = ObjectName(0, i, -1, -1);
+                    
+                    // Show TH level objects
+                    if(StringFind(objName, inpObjectPrefix) == 0)
+                    {
+                        ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                    }
+                    
+                    // TH3 objects remain as they were (already visible)
+                }
+                
                 // Reset state flags to ensure a full redraw is triggered
                 g_calculatedOnce = false;
                 g_redrawTHLevelsNeeded = true;
