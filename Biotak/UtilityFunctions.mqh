@@ -367,12 +367,49 @@ void UpdateTH3FrequencyLabel(double frequency) {
     // Clear ALL temporary labels first (prevents overlap)
     ClearAllModeLabels();
     
+    // Calculate step information based on current TH3 structure range
+    string stepInfo = "";
+    
+    // Try to find an active TH3 structure to calculate step info
+    int total = ObjectsTotal(0, -1, OBJ_FIBO);
+    for(int i = 0; i < total; i++) {
+        string name = ObjectName(0, i, -1, OBJ_FIBO);
+        
+        if(StringFind(name, "TH3_Structure_") == 0 && 
+           StringFind(name, "_Text") < 0 && 
+           StringFind(name, "_Target") < 0) {
+            
+            // Get structure range
+            datetime t1 = (datetime)ObjectGetInteger(0, name, OBJPROP_TIME, 0);
+            double p1 = ObjectGetDouble(0, name, OBJPROP_PRICE, 0);
+            datetime t2 = (datetime)ObjectGetInteger(0, name, OBJPROP_TIME, 1);
+            double p2 = ObjectGetDouble(0, name, OBJPROP_PRICE, 1);
+            
+            if(t1 > 0 && t2 > 0 && p1 > 0 && p2 > 0) {
+                double range = MathAbs(p2 - p1);
+                
+                // Use existing CalculatePipsDistance function for accurate pip calculation
+                double rangePips = CalculatePipsDistance(p1, p2);
+                
+                // Calculate step size and count
+                double stepPips = rangePips * (frequency / 100.0);
+                double stepCount = rangePips / stepPips;
+                int fullSteps = (int)MathFloor(stepCount);
+                double remainder = stepCount - fullSteps;
+                
+                stepInfo = StringFormat(" | TP: %.1f pips | Steps: %d + %.2f", 
+                    stepPips, fullSteps, remainder);
+                break; // Use first found structure
+            }
+        }
+    }
+    
     // Create label object
     ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
     
-    // Set text with frequency value
+    // Set text with frequency value and step info
     ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, 
-        "[ TH3 Frequency: " + DoubleToString(frequency, 3) + "% ]");
+        "[ TH3 Freq: " + DoubleToString(frequency, 3) + "%" + stepInfo + " ]");
     
     // Position: top-left corner
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
