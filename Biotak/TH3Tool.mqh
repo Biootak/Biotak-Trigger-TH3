@@ -375,36 +375,39 @@ void InitializeTH3Object(string name, datetime time, double price)
 }
 
 //+------------------------------------------------------------------+
-//| Update TH3 Targets (Ray Lines - Forward Only, Conditional Display)|
+//| Update TH3 Targets (Ray Lines + Zones - Forward Only)           |
 //+------------------------------------------------------------------+
 void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, double p2)
 {
-    // Visibility Logic: Show only if Selected OR Creating (same as Pip Range)
+    // Visibility Logic: Show only if Selected OR Creating
     bool isSelected = ObjectGetInteger(0, mainObjName, OBJPROP_SELECTED);
     bool isCreatingThis = (g_isDrawingTH3 && mainObjName == g_currentDrawingObject);
     
-    // If not visible, delete all target objects and return
+    // If not visible, delete all target objects and zones
     if(!isSelected && !isCreatingThis)
     {
         for(int i = 1; i <= 4; i++)
         {
             string lineName = mainObjName + "_Target_" + IntegerToString(i);
             string labelName = mainObjName + "_TargetLabel_" + IntegerToString(i);
+            string zoneUpperName = mainObjName + "_ZoneUpper_" + IntegerToString(i);
+            string zoneLowerName = mainObjName + "_ZoneLower_" + IntegerToString(i);
+            
             if(ObjectFind(0, lineName) >= 0) ObjectDelete(0, lineName);
             if(ObjectFind(0, labelName) >= 0) ObjectDelete(0, labelName);
+            if(ObjectFind(0, zoneUpperName) >= 0) ObjectDelete(0, zoneUpperName);
+            if(ObjectFind(0, zoneLowerName) >= 0) ObjectDelete(0, zoneLowerName);
         }
         return;
     }
     
-    // CORRECTIVE Logic (Targets opposite to trend direction):
-    // If P2 > P1 (Up Trend/Bullish Draw) -> Show DESCENDING Targets (correction/pullback)
-    // If P2 < P1 (Down Trend/Bearish Draw) -> Show ASCENDING Targets (correction/bounce)
-    
+    // Calculate base parameters
     double range = MathAbs(p2 - p1);
-    
-    // Use current frequency (respects override from Q key)
     double currentFrequency = GetCurrentTH3Frequency();
     double baseUnit = range * (currentFrequency / 100.0);
+    
+    // Zone calculation: 25% of step size (12.5% each side)
+    double zoneHalfWidth = baseUnit * 0.125;
     
     double targetLevels[4];
     bool isUpTrend = (p2 > p1);
@@ -412,45 +415,41 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
     
     if(isUpTrend)
     {
-        // User drew Up (Low to High) -> Show DESCENDING Targets (correction downward)
-        // Anchor from P2 (High) downwards
-        targetLevels[0] = p2 - (1.0 * baseUnit); // 1x Down
-        targetLevels[1] = p2 - (3.0 * baseUnit); // 3x Down
-        targetLevels[2] = p2 - (5.0 * baseUnit); // 5x Down
-        targetLevels[3] = p2 - (7.0 * baseUnit); // 7x Down
-        fiboColor = clrDarkBlue; // Dark Blue for bullish structure
+        // Bullish: DESCENDING Targets (correction downward)
+        targetLevels[0] = p2 - (1.0 * baseUnit);
+        targetLevels[1] = p2 - (3.0 * baseUnit);
+        targetLevels[2] = p2 - (5.0 * baseUnit);
+        targetLevels[3] = p2 - (7.0 * baseUnit);
+        fiboColor = clrDarkBlue;
     }
     else
     {
-        // User drew Down (High to Low) -> Show ASCENDING Targets (correction upward)
-        // Anchor from P2 (Low) upwards
-        targetLevels[0] = p2 + (1.0 * baseUnit); // 1x Up
-        targetLevels[1] = p2 + (3.0 * baseUnit); // 3x Up
-        targetLevels[2] = p2 + (5.0 * baseUnit); // 5x Up
-        targetLevels[3] = p2 + (7.0 * baseUnit); // 7x Up
-        fiboColor = clrRed; // Red for bearish structure
+        // Bearish: ASCENDING Targets (correction upward)
+        targetLevels[0] = p2 + (1.0 * baseUnit);
+        targetLevels[1] = p2 + (3.0 * baseUnit);
+        targetLevels[2] = p2 + (5.0 * baseUnit);
+        targetLevels[3] = p2 + (7.0 * baseUnit);
+        fiboColor = clrRed;
     }
     
-    // Update main Fibo color and width based on trend direction
+    // Update main Fibo appearance
     ObjectSetInteger(0, mainObjName, OBJPROP_COLOR, fiboColor);
     ObjectSetInteger(0, mainObjName, OBJPROP_LEVELCOLOR, fiboColor);
-    ObjectSetInteger(0, mainObjName, OBJPROP_LEVELWIDTH, 2); // Thicker lines for 0 and 100;
+    ObjectSetInteger(0, mainObjName, OBJPROP_LEVELWIDTH, 2);
     
     string targetNames[4] = {"Step", "Step3", "Step5", "Step7"};
-    color targetColors[4] = {clrDarkBlue, clrDarkRed, clrDarkGreen, clrMaroon}; // Dark colors for light background
+    color targetColors[4] = {clrDarkBlue, clrDarkRed, clrDarkGreen, clrMaroon};
     
-    // Calculate pip values for each target
+    // Calculate pip values
     double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
     double targetPips[4];
-    targetPips[0] = MathAbs(baseUnit) / pipSize;       // 1x
-    targetPips[1] = MathAbs(baseUnit * 3.0) / pipSize; // 3x
-    targetPips[2] = MathAbs(baseUnit * 5.0) / pipSize; // 5x
-    targetPips[3] = MathAbs(baseUnit * 7.0) / pipSize; // 7x
+    targetPips[0] = MathAbs(baseUnit) / pipSize;
+    targetPips[1] = MathAbs(baseUnit * 3.0) / pipSize;
+    targetPips[2] = MathAbs(baseUnit * 5.0) / pipSize;
+    targetPips[3] = MathAbs(baseUnit * 7.0) / pipSize;
     
-    // Use the rightmost time point as starting point for ray lines
+    // Time parameters for drawing
     datetime startTime = (t2 > t1) ? t2 : t1;
-    
-    // Calculate end time (50 bars forward for visual reference)
     int barShift = iBarShift(NULL, 0, startTime);
     datetime endTime = iTime(NULL, 0, MathMax(0, barShift - 50));
     
@@ -458,59 +457,182 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
     {
         string lineName = mainObjName + "_Target_" + IntegerToString(i+1);
         string labelName = mainObjName + "_TargetLabel_" + IntegerToString(i+1);
+        string zoneUpperName = mainObjName + "_ZoneUpper_" + IntegerToString(i+1);
+        string zoneLowerName = mainObjName + "_ZoneLower_" + IntegerToString(i+1);
+        string zoneRectName = mainObjName + "_ZoneRect_" + IntegerToString(i+1);
         
-        // 1. Draw Trend Line with RAY_RIGHT (extends forward only)
+        double centerPrice = targetLevels[i];
+        double upperZone = centerPrice + zoneHalfWidth;
+        double lowerZone = centerPrice - zoneHalfWidth;
+        
+        // Determine zone color (use custom or target color)
+        color zoneColor = (inpTH3ZoneColor == clrNONE) ? targetColors[i] : inpTH3ZoneColor;
+        
+        // 1. Draw Center Line as FIBO (so labels appear automatically like Fibonacci)
         if(ObjectFind(0, lineName) < 0)
         {
-            // Create trend line from start point, extending to the right (future)
-            ObjectCreate(0, lineName, OBJ_TREND, 0, startTime, targetLevels[i], endTime, targetLevels[i]);
+            // Create as OBJ_FIBO with single level at 0.0 (horizontal line)
+            ObjectCreate(0, lineName, OBJ_FIBO, 0, startTime, centerPrice, endTime, centerPrice);
             ObjectSetInteger(0, lineName, OBJPROP_COLOR, targetColors[i]);
-            ObjectSetInteger(0, lineName, OBJPROP_WIDTH, 1);  // Thin line (1 pixel)
-            ObjectSetInteger(0, lineName, OBJPROP_STYLE, STYLE_DOT);  // Dotted style for minimal visual noise
-            ObjectSetInteger(0, lineName, OBJPROP_RAY_RIGHT, true);  // Extend to right (future)
-            ObjectSetInteger(0, lineName, OBJPROP_RAY_LEFT, false);  // Don't extend to left (past)
+            ObjectSetInteger(0, lineName, OBJPROP_LEVELCOLOR, targetColors[i]);
+            ObjectSetInteger(0, lineName, OBJPROP_WIDTH, 2);
+            ObjectSetInteger(0, lineName, OBJPROP_LEVELWIDTH, 2);
+            ObjectSetInteger(0, lineName, OBJPROP_STYLE, STYLE_SOLID);
+            ObjectSetInteger(0, lineName, OBJPROP_LEVELSTYLE, STYLE_SOLID);
+            ObjectSetInteger(0, lineName, OBJPROP_RAY_RIGHT, true);
+            ObjectSetInteger(0, lineName, OBJPROP_RAY_LEFT, false);
             ObjectSetInteger(0, lineName, OBJPROP_SELECTABLE, false);
-            ObjectSetInteger(0, lineName, OBJPROP_BACK, true);  // Draw in background
+            ObjectSetInteger(0, lineName, OBJPROP_BACK, false);
+            
+            // Set single level at 0.0 (makes it horizontal)
+            ObjectSetInteger(0, lineName, OBJPROP_LEVELS, 1);
+            ObjectSetDouble(0, lineName, OBJPROP_LEVELVALUE, 0, 0.0);
+            
+            // Set label text (like Fibonacci) - only if labels are not hidden
+            if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+            {
+                double zonePips = (zoneHalfWidth * 2.0) / pipSize;
+                string labelText = StringFormat("%s (%.1f) ±%.1f", targetNames[i], targetPips[i], zonePips/2.0);
+                ObjectSetString(0, lineName, OBJPROP_LEVELTEXT, 0, labelText);
+            }
+            else
+            {
+                ObjectSetString(0, lineName, OBJPROP_LEVELTEXT, 0, "");
+            }
         }
         else
         {
-            // Update both points to maintain horizontal line at new price level
-            ObjectMove(0, lineName, 0, startTime, targetLevels[i]);
-            ObjectMove(0, lineName, 1, endTime, targetLevels[i]);
+            ObjectMove(0, lineName, 0, startTime, centerPrice);
+            ObjectMove(0, lineName, 1, endTime, centerPrice);
+            
+            // Update label text
+            if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+            {
+                double zonePips = (zoneHalfWidth * 2.0) / pipSize;
+                string labelText = StringFormat("%s (%.1f) ±%.1f", targetNames[i], targetPips[i], zonePips/2.0);
+                ObjectSetString(0, lineName, OBJPROP_LEVELTEXT, 0, labelText);
+            }
+            else
+            {
+                ObjectSetString(0, lineName, OBJPROP_LEVELTEXT, 0, "");
+            }
         }
+        
+        // Delete old OBJ_TEXT labels (no longer needed with FIBO)
+        if(ObjectFind(0, labelName) >= 0) ObjectDelete(0, labelName);
 
-        // 2. Draw Label (OBJ_TEXT) - positioned ABOVE the line for better visibility
-        // Determine anchor based on trend direction
-        ENUM_ANCHOR_POINT anchor = isUpTrend ? ANCHOR_LEFT_LOWER : ANCHOR_LEFT_UPPER;
-        
-        // Create label text with pip value
-        string labelText = StringFormat(" %s (%.1f)", targetNames[i], targetPips[i]);
-        
-        if(ObjectFind(0, labelName) < 0)
+
+        // 2. Draw Zones based on style
+        if(inpTH3ZoneStyle == TH3_ZONE_HIDDEN)
         {
-            ObjectCreate(0, labelName, OBJ_TEXT, 0, startTime, targetLevels[i]);
-            ObjectSetInteger(0, labelName, OBJPROP_COLOR, targetColors[i]);
-            ObjectSetInteger(0, labelName, OBJPROP_FONTSIZE, 9);
-            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, anchor);
-            ObjectSetInteger(0, labelName, OBJPROP_SELECTABLE, false);
-            ObjectSetString(0, labelName, OBJPROP_TEXT, labelText);
+            // Delete all zone objects
+            if(ObjectFind(0, zoneUpperName) >= 0) ObjectDelete(0, zoneUpperName);
+            if(ObjectFind(0, zoneLowerName) >= 0) ObjectDelete(0, zoneLowerName);
+            if(ObjectFind(0, zoneRectName) >= 0) ObjectDelete(0, zoneRectName);
         }
-        else
+        else if(inpTH3ZoneStyle == TH3_ZONE_LINES)
         {
-            // Update label position, anchor, and text
-            ObjectMove(0, labelName, 0, startTime, targetLevels[i]);
-            ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, anchor);
-            ObjectSetString(0, labelName, OBJPROP_TEXT, labelText);
+            // Delete rectangle if exists
+            if(ObjectFind(0, zoneRectName) >= 0) ObjectDelete(0, zoneRectName);
+            
+            // Draw Upper Boundary Line
+            if(ObjectFind(0, zoneUpperName) < 0)
+            {
+                ObjectCreate(0, zoneUpperName, OBJ_TREND, 0, startTime, upperZone, endTime, upperZone);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_COLOR, zoneColor);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_RAY_RIGHT, true);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_RAY_LEFT, false);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_BACK, true);
+            }
+            else
+            {
+                ObjectMove(0, zoneUpperName, 0, startTime, upperZone);
+                ObjectMove(0, zoneUpperName, 1, endTime, upperZone);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_COLOR, zoneColor);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
+                ObjectSetInteger(0, zoneUpperName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
+            }
+
+            // Draw Lower Boundary Line
+            if(ObjectFind(0, zoneLowerName) < 0)
+            {
+                ObjectCreate(0, zoneLowerName, OBJ_TREND, 0, startTime, lowerZone, endTime, lowerZone);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_COLOR, zoneColor);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_RAY_RIGHT, true);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_RAY_LEFT, false);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_BACK, true);
+            }
+            else
+            {
+                ObjectMove(0, zoneLowerName, 0, startTime, lowerZone);
+                ObjectMove(0, zoneLowerName, 1, endTime, lowerZone);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_COLOR, zoneColor);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
+                ObjectSetInteger(0, zoneLowerName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
+            }
+        }
+        else // TH3_ZONE_BOX_FILLED or TH3_ZONE_BOX_EMPTY
+        {
+            // Delete line objects if they exist
+            if(ObjectFind(0, zoneUpperName) >= 0) ObjectDelete(0, zoneUpperName);
+            if(ObjectFind(0, zoneLowerName) >= 0) ObjectDelete(0, zoneLowerName);
+            
+            // Calculate rectangle end time (50 bars forward)
+            datetime rectEndTime = endTime;
+            
+            // Draw Rectangle
+            if(ObjectFind(0, zoneRectName) < 0)
+            {
+                ObjectCreate(0, zoneRectName, OBJ_RECTANGLE, 0, startTime, upperZone, rectEndTime, lowerZone);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_COLOR, zoneColor);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_BACK, true);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, (inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED));
+                
+                // Apply transparency for filled boxes
+                if(inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED)
+                {
+                    int transparency = MathMax(0, MathMin(100, inpTH3ZoneTransparency));
+                    int alpha = (int)((100 - transparency) * 255 / 100);
+                    color transparentColor = (color)((alpha << 24) | (zoneColor & 0xFFFFFF));
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BGCOLOR, transparentColor);
+                }
+            }
+            else
+            {
+                ObjectMove(0, zoneRectName, 0, startTime, upperZone);
+                ObjectMove(0, zoneRectName, 1, rectEndTime, lowerZone);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_COLOR, zoneColor);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_STYLE, inpTH3ZoneBorderStyle);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_WIDTH, inpTH3ZoneBorderWidth);
+                ObjectSetInteger(0, zoneRectName, OBJPROP_FILL, (inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED));
+                
+                if(inpTH3ZoneStyle == TH3_ZONE_BOX_FILLED)
+                {
+                    int transparency = MathMax(0, MathMin(100, inpTH3ZoneTransparency));
+                    int alpha = (int)((100 - transparency) * 255 / 100);
+                    color transparentColor = (color)((alpha << 24) | (zoneColor & 0xFFFFFF));
+                    ObjectSetInteger(0, zoneRectName, OBJPROP_BGCOLOR, transparentColor);
+                }
+            }
         }
     }
 }
 
 //+------------------------------------------------------------------+
-//| Cleanup Orphaned TH3 Labels                                      |
+//| Cleanup Orphaned TH3 Labels and Zones                            |
 //+------------------------------------------------------------------+
 void CleanupOrphanedTH3Labels()
 {
-    // Scan all objects to find orphaned labels/targets
+    // Scan all objects to find orphaned labels/targets/zones
     int total = ObjectsTotal(0, -1, -1);
     for(int i = total - 1; i >= 0; i--)
     {
@@ -527,6 +649,10 @@ void CleanupOrphanedTH3Labels()
              else if((idx = StringFind(name, "_Target_")) > 0)
                  parentName = StringSubstr(name, 0, idx);
              else if((idx = StringFind(name, "_TargetLabel_")) > 0)
+                 parentName = StringSubstr(name, 0, idx);
+             else if((idx = StringFind(name, "_ZoneUpper_")) > 0)
+                 parentName = StringSubstr(name, 0, idx);
+             else if((idx = StringFind(name, "_ZoneLower_")) > 0)
                  parentName = StringSubstr(name, 0, idx);
                  
              if(parentName != "" && ObjectFind(0, parentName) < 0)
@@ -548,16 +674,16 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
         // Check if the deleted object is a TH3 Structure
         if(StringFind(sparam, "TH3_Structure_") == 0)
         {
-            // Construct the corresponding text label name
-            string textName = sparam + "_Text";
+            // Delete text label
+            ObjectDelete(0, sparam + "_Text");
             
-            // Blindly try to delete it (O(1) operation)
-            ObjectDelete(0, textName);
-            
-            // Delete Targets as well
+            // Delete Targets, Labels, and Zones
             for(int i = 1; i <= 4; i++) {
                 ObjectDelete(0, sparam + "_Target_" + IntegerToString(i));
                 ObjectDelete(0, sparam + "_TargetLabel_" + IntegerToString(i));
+                ObjectDelete(0, sparam + "_ZoneUpper_" + IntegerToString(i));
+                ObjectDelete(0, sparam + "_ZoneLower_" + IntegerToString(i));
+                ObjectDelete(0, sparam + "_ZoneRect_" + IntegerToString(i));
             }
             
             // Force redraw to update UI immediately

@@ -130,6 +130,24 @@ enum ENUM_MODE_LABEL_DURATION {
     MODE_LABEL_PERMANENT = 0    // Permanent (Always Show)
 };
 
+// TH3 Label Position
+// موقعیت نمایش label های TH3
+enum ENUM_TH3_LABEL_POSITION {
+    TH3_LABEL_START = 0,        // Start (Beginning of line)
+    TH3_LABEL_MIDDLE = 1,       // Middle (Center of visible range)
+    TH3_LABEL_END = 2,          // End (Right side - Default)
+    TH3_LABEL_HIDDEN = 3        // Hidden (No labels)
+};
+
+// TH3 Zone Display Style
+// نحوه نمایش Zone های TH3
+enum ENUM_TH3_ZONE_STYLE {
+    TH3_ZONE_LINES = 0,         // Lines Only (Two boundary lines)
+    TH3_ZONE_BOX_FILLED = 1,    // Filled Box (Rectangle with fill)
+    TH3_ZONE_BOX_EMPTY = 2,     // Empty Box (Rectangle outline only)
+    TH3_ZONE_HIDDEN = 3         // Hidden (No zones)
+};
+
 //+------------------------------------------------------------------+
 //| TH3 Frequency Test System - Available Frequencies (0-100%)      |
 //| سیستم تست فرکانس TH3 - فرکانس‌های موجود (0 تا 100 درصد)         |
