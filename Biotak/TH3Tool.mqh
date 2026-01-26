@@ -317,6 +317,45 @@ void UpdateTH3PipRange(string mainObjName, datetime t1, double p1, datetime t2, 
 }
 
 //+------------------------------------------------------------------+
+//| Update All Existing TH3 Objects with New Settings               |
+//| Called when indicator settings change (REASON_PARAMETERS)       |
+//+------------------------------------------------------------------+
+void UpdateAllTH3ObjectsSettings()
+{
+    int total = ObjectsTotal(0, -1, OBJ_FIBO);
+    
+    for(int i = 0; i < total; i++)
+    {
+        string objName = ObjectName(0, i, -1, OBJ_FIBO);
+        
+        // Check if this is a TH3 main object
+        if(StringFind(objName, "TH3_Structure_") == 0 && 
+           StringFind(objName, "_Target_") < 0) // Not a target line
+        {
+            // Get the two points of the Fibo object
+            datetime t1 = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME, 0);
+            double p1 = ObjectGetDouble(0, objName, OBJPROP_PRICE, 0);
+            datetime t2 = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME, 1);
+            double p2 = ObjectGetDouble(0, objName, OBJPROP_PRICE, 1);
+            
+            // Update main Fibo appearance
+            ObjectSetInteger(0, objName, OBJPROP_LEVELCOLOR, inpTH3LevelColor);
+            ObjectSetInteger(0, objName, OBJPROP_LEVELSTYLE, inpTH3LevelStyle);
+            ObjectSetInteger(0, objName, OBJPROP_LEVELWIDTH, inpTH3LevelWidth);
+            ObjectSetInteger(0, objName, OBJPROP_RAY_RIGHT, false); // Don't extend to right
+            
+            // Update targets and zones with new settings
+            UpdateTH3Targets(objName, t1, p1, t2, p2);
+            
+            // Update pip range text
+            UpdateTH3PipRange(objName, t1, p1, t2, p2);
+        }
+    }
+    
+    ChartRedraw(0);
+}
+
+//+------------------------------------------------------------------+
 //| Clear all TH3 Tool objects                                       |
 //+------------------------------------------------------------------+
 void ClearTH3Tool()
@@ -339,13 +378,18 @@ void InitializeTH3Object(string name, datetime time, double price)
 {
     if(!inpEnableTH3Tool) return;
     
-    ObjectCreate(0, name, OBJ_FIBO, 0, time, price, time, price);
+    // MT4 Bug Workaround: OBJPROP_RAY_RIGHT doesn't work for OBJ_FIBO
+    // Solution: Set second point in the future (50 bars ahead)
+    int barShift = iBarShift(NULL, 0, time);
+    datetime futureTime = iTime(NULL, 0, MathMax(0, barShift - 50));
+    
+    ObjectCreate(0, name, OBJ_FIBO, 0, time, price, futureTime, price);
     
     // Configure Appearance
     ObjectSetInteger(0, name, OBJPROP_COLOR, inpTH3LevelColor);
     ObjectSetInteger(0, name, OBJPROP_STYLE, STYLE_DOT);
     ObjectSetInteger(0, name, OBJPROP_WIDTH, 1);
-    ObjectSetInteger(0, name, OBJPROP_RAY_RIGHT, false);
+    ObjectSetInteger(0, name, OBJPROP_RAY_RIGHT, false); // Doesn't work in MT4, but set anyway
     
     ObjectSetInteger(0, name, OBJPROP_SELECTABLE, true);
     ObjectSetInteger(0, name, OBJPROP_SELECTED, true);
@@ -370,8 +414,8 @@ void InitializeTH3Object(string name, datetime time, double price)
     }
     
     ChartRedraw();
-    UpdateTH3PipRange(name, time, price, time, price);
-    UpdateTH3Targets(name, time, price, time, price);
+    UpdateTH3PipRange(name, time, price, futureTime, price);
+    UpdateTH3Targets(name, time, price, futureTime, price);
 }
 
 //+------------------------------------------------------------------+
@@ -696,6 +740,8 @@ void CleanupOrphanedTH3Labels()
              else if((idx = StringFind(name, "_ZoneUpper_")) > 0)
                  parentName = StringSubstr(name, 0, idx);
              else if((idx = StringFind(name, "_ZoneLower_")) > 0)
+                 parentName = StringSubstr(name, 0, idx);
+             else if((idx = StringFind(name, "_ZoneRect_")) > 0)
                  parentName = StringSubstr(name, 0, idx);
                  
              if(parentName != "" && ObjectFind(0, parentName) < 0)

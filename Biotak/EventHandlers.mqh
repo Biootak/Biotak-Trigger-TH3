@@ -1,10 +1,20 @@
 int OnInitHandler() {
-    // Check if indicator is hidden - if so, delete all objects and return early
+    // Check if indicator is hidden - if so, hide TH levels but keep TH3 structures
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name)) {
-        // Indicator is hidden - delete all objects including TH3 structures
-        ObjectsDeleteAll(0, inpObjectPrefix);
-        ObjectsDeleteAll(0, "TH3_Structure_");
+        // Indicator is hidden - hide TH levels but preserve TH3 tool objects
+        int total = ObjectsTotal(0, -1, -1);
+        for(int i = total - 1; i >= 0; i--)
+        {
+            string objName = ObjectName(0, i, -1, -1);
+            
+            // Hide only TH level objects (with prefix)
+            if(StringFind(objName, inpObjectPrefix) == 0)
+            {
+                ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+            }
+            // TH3 objects remain visible (user drawings should persist)
+        }
         CleanupCustomPriceObjects(false, true);
         return INIT_SUCCEEDED;
     }
@@ -220,6 +230,21 @@ int OnInitHandler() {
     // Print build info (uses compile-time constants)
     PrintBuildInfo();
     
+    // Check if TH3 objects need update (after settings change)
+    string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(th3UpdateFlag) && GlobalVariableGet(th3UpdateFlag) > 0)
+    {
+        // Update all existing TH3 objects with new settings
+        UpdateAllTH3ObjectsSettings();
+        
+        // Clear the flag
+        GlobalVariableDel(th3UpdateFlag);
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("🔄 Updated all TH3 objects with new settings");
+        #endif
+    }
+    
     #ifdef ENABLE_DEBUG_LOGS
     Print("✅ AUDIT COMPLETE: All critical memory leaks fixed");
     Print("⚡ OPTIMIZED: API calls cached (Symbol, Digits, Point)");
@@ -322,6 +347,11 @@ void OnDeinitHandler(const int reason) {
             GlobalVariableDel(factorGvarName);
         }
         g_factorValueOverride = 0.0;  // Clear in-memory override
+        
+        // Set flag to update TH3 objects in OnInit
+        string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + IntegerToString(ChartID());
+        GlobalVariableSet(th3UpdateFlag, 1.0);
+        GlobalVariableTemp(th3UpdateFlag);
         
         #ifdef ENABLE_DEBUG_LOGS
         Print("💾 OnDeinit (REASON_PARAMETERS) - reset overrides, settings will take priority");
