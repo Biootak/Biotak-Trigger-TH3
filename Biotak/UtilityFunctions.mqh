@@ -397,7 +397,7 @@ void UpdateTH3FrequencyLabel(double frequency) {
                 int fullSteps = (int)MathFloor(stepCount);
                 double remainder = stepCount - fullSteps;
                 
-                stepInfo = StringFormat(" | TP: %.1f pips | Steps: %d + %.2f", 
+                stepInfo = StringFormat(" | Step: %.1f pips | Steps: %d + %.2f", 
                     stepPips, fullSteps, remainder);
                 break; // Use first found structure
             }

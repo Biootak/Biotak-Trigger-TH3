@@ -13,7 +13,10 @@ int g_th3DraggingHandle = -1; // -1: None, 0: Start Point, 1: End Point
 string g_th3DraggingObject = ""; // Name of the object being modified
 
 //+------------------------------------------------------------------+
-//| Get Magnet Price (Snap to High/Low)                              |
+//| Get Magnet Price (Snap to nearest High/Low in visible range)     |
+//| Returns: Always true (coordinates always valid)                  |
+//| Ctrl key disables magnet snap                                    |
+//| Algorithm: Search multiple bars around mouse position            |
 //+------------------------------------------------------------------+
 bool GetMagnetPrice(double x, double y, datetime &snapTime, double &snapPrice)
 {
@@ -21,43 +24,110 @@ bool GetMagnetPrice(double x, double y, datetime &snapTime, double &snapPrice)
     datetime time = 0;
     double price = 0;
     
-    if(!ChartXYToTimePrice(0, (int)x, (int)y, subWindow, time, price)) return false;
-    
-    // Find nearest bar
-    int bar = iBarShift(NULL, 0, time);
-    if(bar < 0) return false;
-    
-    // Get High/Low of that bar
-    double high = iHigh(NULL, 0, bar);
-    double low = iLow(NULL, 0, bar);
-    datetime barTime = iTime(NULL, 0, bar);
-    
-    // Convert bar points to XY
-    int xH, yH, xL, yL;
-    if(!ChartTimePriceToXY(0, 0, barTime, high, xH, yH)) return false;
-    if(!ChartTimePriceToXY(0, 0, barTime, low, xL, yL)) return false;
-    
-    // Calculate distances
-    double distH = MathSqrt(MathPow(x - xH, 2) + MathPow(y - yH, 2));
-    double distL = MathSqrt(MathPow(x - xL, 2) + MathPow(y - yL, 2));
-    
-    double threshold = 20.0; // Snap radius in pixels
-    
-    if(distH < threshold && distH <= distL) {
-        snapTime = barTime;
-        snapPrice = high;
-        return true;
+    // Convert mouse XY to time/price
+    if(!ChartXYToTimePrice(0, (int)x, (int)y, subWindow, time, price)) {
+        snapTime = 0;
+        snapPrice = 0;
+        return false; // Conversion failed
     }
-    else if(distL < threshold && distL < distH) {
-        snapTime = barTime;
-        snapPrice = low;
+    
+    // Find nearest bar to mouse
+    int centerBar = iBarShift(NULL, 0, time);
+    if(centerBar < 0) {
+        // No bar found - use raw mouse position
+        snapTime = time;
+        snapPrice = price;
         return true;
     }
     
-    // Default to mouse position if no snap
-    snapTime = time;
-    snapPrice = price;
-    return false;
+    // Search range: check 5 bars on each side (total 11 bars)
+    int searchRange = 5;
+    int barsTotal = iBars(NULL, 0);
+    
+    // Snap threshold: 60 pixels for better UX
+    double threshold = 60.0;
+    
+    double minDistance = 999999.0;
+    double bestPrice = price;
+    datetime bestTime = time;
+    bool foundSnap = false;
+    
+    // Search through nearby bars
+    for(int offset = -searchRange; offset <= searchRange; offset++) {
+        int bar = centerBar + offset;
+        
+        // Validate bar index
+        if(bar < 0 || bar >= barsTotal) continue;
+        
+        // Get OHLC for this bar
+        double high = iHigh(NULL, 0, bar);
+        double low = iLow(NULL, 0, bar);
+        double open = iOpen(NULL, 0, bar);
+        double close = iClose(NULL, 0, bar);
+        datetime barTime = iTime(NULL, 0, bar);
+        
+        // Validate bar data
+        if(high <= 0 || low <= 0 || high < low) continue;
+        
+        // Check High
+        int xH, yH;
+        if(ChartTimePriceToXY(0, 0, barTime, high, xH, yH)) {
+            double dist = MathSqrt(MathPow(x - xH, 2) + MathPow(y - yH, 2));
+            if(dist < minDistance && dist < threshold) {
+                minDistance = dist;
+                bestPrice = high;
+                bestTime = barTime;
+                foundSnap = true;
+            }
+        }
+        
+        // Check Low
+        int xL, yL;
+        if(ChartTimePriceToXY(0, 0, barTime, low, xL, yL)) {
+            double dist = MathSqrt(MathPow(x - xL, 2) + MathPow(y - yL, 2));
+            if(dist < minDistance && dist < threshold) {
+                minDistance = dist;
+                bestPrice = low;
+                bestTime = barTime;
+                foundSnap = true;
+            }
+        }
+        
+        // Check Open
+        int xO, yO;
+        if(ChartTimePriceToXY(0, 0, barTime, open, xO, yO)) {
+            double dist = MathSqrt(MathPow(x - xO, 2) + MathPow(y - yO, 2));
+            if(dist < minDistance && dist < threshold) {
+                minDistance = dist;
+                bestPrice = open;
+                bestTime = barTime;
+                foundSnap = true;
+            }
+        }
+        
+        // Check Close
+        int xC, yC;
+        if(ChartTimePriceToXY(0, 0, barTime, close, xC, yC)) {
+            double dist = MathSqrt(MathPow(x - xC, 2) + MathPow(y - yC, 2));
+            if(dist < minDistance && dist < threshold) {
+                minDistance = dist;
+                bestPrice = close;
+                bestTime = barTime;
+                foundSnap = true;
+            }
+        }
+    }
+    
+    // Return best snap point or raw mouse position
+    if(foundSnap) {
+        snapTime = bestTime;
+        snapPrice = bestPrice;
+    } else {
+        snapTime = time;
+        snapPrice = price;
+    }
+    
+    return true;
 }
 
 //+------------------------------------------------------------------+
@@ -215,7 +285,7 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
         targetLevels[1] = p2 - (3.0 * baseUnit); // 3x Down
         targetLevels[2] = p2 - (5.0 * baseUnit); // 5x Down
         targetLevels[3] = p2 - (7.0 * baseUnit); // 7x Down
-        fiboColor = clrLime; // Green for bullish structure
+        fiboColor = clrDarkBlue; // Dark Blue for bullish structure
     }
     else
     {
@@ -228,12 +298,21 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
         fiboColor = clrRed; // Red for bearish structure
     }
     
-    // Update main Fibo color based on trend direction
+    // Update main Fibo color and width based on trend direction
     ObjectSetInteger(0, mainObjName, OBJPROP_COLOR, fiboColor);
     ObjectSetInteger(0, mainObjName, OBJPROP_LEVELCOLOR, fiboColor);
+    ObjectSetInteger(0, mainObjName, OBJPROP_LEVELWIDTH, 2); // Thicker lines for 0 and 100;
     
-    string targetNames[4] = {"TP", "TP3", "TP5", "TP7"};
-    color targetColors[4] = {clrGold, clrOrange, clrRed, clrMaroon}; // Distinguishable colors
+    string targetNames[4] = {"Step", "Step3", "Step5", "Step7"};
+    color targetColors[4] = {clrDarkBlue, clrDarkRed, clrDarkGreen, clrMaroon}; // Dark colors for light background
+    
+    // Calculate pip values for each target
+    double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
+    double targetPips[4];
+    targetPips[0] = MathAbs(baseUnit) / pipSize;       // 1x
+    targetPips[1] = MathAbs(baseUnit * 3.0) / pipSize; // 3x
+    targetPips[2] = MathAbs(baseUnit * 5.0) / pipSize; // 5x
+    targetPips[3] = MathAbs(baseUnit * 7.0) / pipSize; // 7x
     
     // Use the rightmost time point as starting point for ray lines
     datetime startTime = (t2 > t1) ? t2 : t1;
@@ -271,6 +350,9 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
         // Determine anchor based on trend direction
         ENUM_ANCHOR_POINT anchor = isUpTrend ? ANCHOR_LEFT_LOWER : ANCHOR_LEFT_UPPER;
         
+        // Create label text with pip value
+        string labelText = StringFormat(" %s (%.1f)", targetNames[i], targetPips[i]);
+        
         if(ObjectFind(0, labelName) < 0)
         {
             ObjectCreate(0, labelName, OBJ_TEXT, 0, startTime, targetLevels[i]);
@@ -278,13 +360,14 @@ void UpdateTH3Targets(string mainObjName, datetime t1, double p1, datetime t2, d
             ObjectSetInteger(0, labelName, OBJPROP_FONTSIZE, 9);
             ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, anchor);
             ObjectSetInteger(0, labelName, OBJPROP_SELECTABLE, false);
-            ObjectSetString(0, labelName, OBJPROP_TEXT, " " + targetNames[i]);
+            ObjectSetString(0, labelName, OBJPROP_TEXT, labelText);
         }
         else
         {
-            // Update label position and anchor
+            // Update label position, anchor, and text
             ObjectMove(0, labelName, 0, startTime, targetLevels[i]);
             ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, anchor);
+            ObjectSetString(0, labelName, OBJPROP_TEXT, labelText);
         }
     }
 }
@@ -373,8 +456,10 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
         {
              bool isSelected = ObjectGetInteger(0, sparam, OBJPROP_SELECTED);
              
-             if(isSelected || g_isDrawingTH3)
+             // Enable mouse move tracking when object is selected
+             if(isSelected) {
                  ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
+             }
              
              // Update Pip Range visibility
              datetime t1 = (datetime)ObjectGetInteger(0, sparam, OBJPROP_TIME, 0);
@@ -384,6 +469,24 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
              UpdateTH3PipRange(sparam, t1, p1, t2, p2);
              UpdateTH3Targets(sparam, t1, p1, t2, p2);
              ChartRedraw();
+        }
+        else {
+            // Clicked on something else - check if we should disable mouse move
+            // Only disable if not drawing and no TH3 objects are selected
+            if(!g_isDrawingTH3) {
+                bool anySelected = false;
+                int total = ObjectsTotal(0, -1, OBJ_FIBO);
+                for(int i = 0; i < total; i++) {
+                    string name = ObjectName(0, i, -1, OBJ_FIBO);
+                    if(StringFind(name, "TH3_Structure_") == 0 && ObjectGetInteger(0, name, OBJPROP_SELECTED)) {
+                        anySelected = true;
+                        break;
+                    }
+                }
+                if(!anySelected) {
+                    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
+                }
+            }
         }
     }
 
@@ -437,12 +540,15 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
                      ChartTimePriceToXY(0, 0, t1, p1, x1, y1);
                      ChartTimePriceToXY(0, 0, t2, p2, x2, y2);
                      
-                     if(MathSqrt(MathPow(mx - x1, 2) + MathPow(my - y1, 2)) < 30) {
+                     // Increased threshold from 30 to 50 pixels for easier handle detection
+                     double handleThreshold = 50.0;
+                     
+                     if(MathSqrt(MathPow(mx - x1, 2) + MathPow(my - y1, 2)) < handleThreshold) {
                          g_th3DraggingObject = name;
                          g_th3DraggingHandle = 0;
                          break;
                      }
-                     if(MathSqrt(MathPow(mx - x2, 2) + MathPow(my - y2, 2)) < 30) {
+                     if(MathSqrt(MathPow(mx - x2, 2) + MathPow(my - y2, 2)) < handleThreshold) {
                          g_th3DraggingObject = name;
                          g_th3DraggingHandle = 1;
                          break;
@@ -455,24 +561,27 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
              {
                  datetime snapT = 0;
                  double snapP = 0.0;
-                 bool snapped = false;
-                 if(!ctrlPressed) snapped = GetMagnetPrice(mx, my, snapT, snapP);
                  
-                 // If not snapped, use raw mouse conversion
-                 if(!snapped) {
+                 // Get magnet price (Ctrl disables snap)
+                 if(ctrlPressed) {
+                     // Ctrl pressed - use raw mouse position (no snap)
                      int sub;
                      ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP);
+                 } else {
+                     // Magnet enabled - snap to High/Low/Open/Close
+                     GetMagnetPrice(mx, my, snapT, snapP);
                  }
                  
                  if(g_th3DraggingHandle == 0) ObjectMove(0, g_th3DraggingObject, 0, snapT, snapP);
                  else ObjectMove(0, g_th3DraggingObject, 1, snapT, snapP);
                  
-                 // Update Pip Range
+                 // Update Pip Range AND Targets (CRITICAL FIX)
                  datetime t1 = (datetime)ObjectGetInteger(0, g_th3DraggingObject, OBJPROP_TIME, 0);
                  double p1 = ObjectGetDouble(0, g_th3DraggingObject, OBJPROP_PRICE, 0);
                  datetime t2 = (datetime)ObjectGetInteger(0, g_th3DraggingObject, OBJPROP_TIME, 1);
                  double p2 = ObjectGetDouble(0, g_th3DraggingObject, OBJPROP_PRICE, 1);
                  UpdateTH3PipRange(g_th3DraggingObject, t1, p1, t2, p2);
+                 UpdateTH3Targets(g_th3DraggingObject, t1, p1, t2, p2); // Added this line
                  
                  ChartRedraw();
              }
@@ -491,12 +600,15 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
             {
                 datetime snapT = 0;
                 double snapP = 0.0;
-                bool snapped = false;
-                if(!ctrlPressed) snapped = GetMagnetPrice(mx, my, snapT, snapP);
-
-                if(!snapped) {
+                
+                // Get magnet price (Ctrl disables snap)
+                if(ctrlPressed) {
+                    // Ctrl pressed - use raw mouse position (no snap)
                     int sub;
                     ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP);
+                } else {
+                    // Magnet enabled - snap to High/Low/Open/Close
+                    GetMagnetPrice(mx, my, snapT, snapP);
                 }
                 
                 // Create unique name
@@ -510,12 +622,15 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
             {
                 datetime snapT = 0;
                 double snapP = 0.0;
-                bool snapped = false;
-                if(!ctrlPressed) snapped = GetMagnetPrice(mx, my, snapT, snapP);
-
-                if(!snapped) {
+                
+                // Get magnet price (Ctrl disables snap)
+                if(ctrlPressed) {
+                    // Ctrl pressed - use raw mouse position (no snap)
                     int sub;
                     ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP);
+                } else {
+                    // Magnet enabled - snap to High/Low/Open/Close
+                    GetMagnetPrice(mx, my, snapT, snapP);
                 }
                 
                 ObjectMove(0, g_currentDrawingObject, 1, snapT, snapP);
