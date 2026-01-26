@@ -1,4 +1,14 @@
 int OnInitHandler() {
+    // Check if indicator is hidden - if so, delete all objects and return early
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name)) {
+        // Indicator is hidden - delete all objects including TH3 structures
+        ObjectsDeleteAll(0, inpObjectPrefix);
+        ObjectsDeleteAll(0, "TH3_Structure_");
+        CleanupCustomPriceObjects(false, true);
+        return INIT_SUCCEEDED;
+    }
+    
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
     string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(triggerGvarName)) {
@@ -280,10 +290,6 @@ void OnDeinitHandler(const int reason) {
     Print("🧹 Starting cleanup - Reason: ", reason);
     #endif
     
-    // Clean up the terminal global variable on exit (always)
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-    GlobalVariableDel(gvar_name);
-    
     // IMPORTANT: Only delete global variable if indicator is being REMOVED
     // NOT when terminal closes, timeframe changes, or parameters change!
     if(reason == REASON_REMOVE)
@@ -293,6 +299,10 @@ void OnDeinitHandler(const int reason) {
         #endif
         // Use comprehensive cleanup function
         CleanupAllGlobalVariables();
+        
+        // Delete all chart objects with prefix (only on removal)
+        ObjectsDeleteAll(0, inpObjectPrefix);
+        ObjectsDeleteAll(0, "TH3_Structure_");
     }
     else if(reason == REASON_PARAMETERS)
     {
@@ -316,6 +326,9 @@ void OnDeinitHandler(const int reason) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("💾 OnDeinit (REASON_PARAMETERS) - reset overrides, settings will take priority");
         #endif
+        
+        // Delete TH levels but keep TH3 structures (user drawings should persist)
+        ObjectsDeleteAll(0, inpObjectPrefix);
     }
     else
     {
@@ -323,6 +336,9 @@ void OnDeinitHandler(const int reason) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("💾 OnDeinit (reason=", reason, ") - keeping persistent data for next session");
         #endif
+        
+        // Delete TH levels but keep TH3 structures (user drawings should persist)
+        ObjectsDeleteAll(0, inpObjectPrefix);
     }
 
     // Clean up custom price selection objects (force delete the line)
@@ -335,13 +351,6 @@ void OnDeinitHandler(const int reason) {
     
     // Clear any comment
     Comment("");
-    
-    // Delete all chart objects with prefix
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("🧹 Deleting chart objects...");
-    #endif
-    ObjectsDeleteAll(0, inpObjectPrefix);
-    ObjectsDeleteAll(0, "TH3_Structure_");
     
     // Free all dynamic arrays to prevent memory leaks
     #ifdef ENABLE_DEBUG_LOGS
@@ -1248,6 +1257,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 // Immediately delete all objects
                 ObjectsDeleteAll(0, inpObjectPrefix);
                 
+                // Also delete TH3 objects (they have different prefix)
+                ObjectsDeleteAll(0, "TH3_Structure_");
+                
                 // Clean up custom price selection objects (force delete the line)
                 CleanupCustomPriceObjects(false, true);
             }
@@ -1671,7 +1683,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw();
         }
         
-        // Handle Reset key (R) - reset all settings to defaults
+        // Handle Reset key (Q) - reset all settings to defaults
         string mutableResetKey = inpResetKey;
         StringToUpper(mutableResetKey);
         int resetKeyCode = StringGetCharacter(mutableResetKey, 0);

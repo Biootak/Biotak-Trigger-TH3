@@ -72,7 +72,7 @@ input double inpCustomTHStartPrice = 0.0;  // Custom Start Price (if applicable)
 input string inpCustomPriceKey = "C";  // Hotkey: Set Custom Price
 input string inpTriggerLevelsKey = "T";  // Hotkey: Toggle Trigger Levels
 input string inpStepModeKey = "E";  // Hotkey: Cycle Step Mode (all modes)
-input string inpResetKey = "R";  // Hotkey: Reset to Default Settings
+input string inpResetKey = "Q";  // Hotkey: Reset to Default Settings
 
 // Custom Price Line Styling
 input string Group_Separator_CustomPriceLevel = "-------- Custom Price Line --------";
@@ -107,7 +107,7 @@ input group "TH3 Structure Tool"
 input bool inpEnableTH3Tool = true;  // Enable TH3 Tool
 input string inpTH3ToolKey = "V";  // Hotkey: Draw/Clear TH3 Tool
 input color inpTH3LevelColor = clrLime;  // TH3 Level Color
-input color inpTH3PipTextColor = clrYellow; // TH3 Pip Text Color
+input color inpTH3PipTextColor = clrNavy; // TH3 Pip Text Color (Dark Blue for contrast)
 input ENUM_LINE_STYLE inpTH3LevelStyle = STYLE_SOLID;  // TH3 Level Style
 input int inpTH3LevelWidth = 1;  // TH3 Level Width
 input bool inpShowTH3Labels = true;  // Show TH3 Value Labels

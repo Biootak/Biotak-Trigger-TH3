@@ -13,10 +13,10 @@ int g_th3DraggingHandle = -1; // -1: None, 0: Start Point, 1: End Point
 string g_th3DraggingObject = ""; // Name of the object being modified
 
 //+------------------------------------------------------------------+
-//| Get Magnet Price (Snap to nearest High/Low in visible range)     |
+//| Get Magnet Price (Best UX - Multi-Level Priority System)        |
 //| Returns: Always true (coordinates always valid)                  |
 //| Ctrl key disables magnet snap                                    |
-//| Algorithm: Search multiple bars around mouse position            |
+//| Algorithm: Swing Points > Bar Extremes > Close > Open            |
 //+------------------------------------------------------------------+
 bool GetMagnetPrice(double x, double y, datetime &snapTime, double &snapPrice)
 {
@@ -28,92 +28,174 @@ bool GetMagnetPrice(double x, double y, datetime &snapTime, double &snapPrice)
     if(!ChartXYToTimePrice(0, (int)x, (int)y, subWindow, time, price)) {
         snapTime = 0;
         snapPrice = 0;
-        return false; // Conversion failed
+        return false;
     }
     
     // Find nearest bar to mouse
     int centerBar = iBarShift(NULL, 0, time);
     if(centerBar < 0) {
-        // No bar found - use raw mouse position
         snapTime = time;
         snapPrice = price;
         return true;
     }
     
-    // Search range: check 5 bars on each side (total 11 bars)
-    int searchRange = 5;
+    // Adaptive parameters based on chart zoom
+    int searchRange = 10;  // Search 10 bars each side (21 total)
     int barsTotal = iBars(NULL, 0);
+    double baseThreshold = 120.0;  // Base threshold in pixels
     
-    // Snap threshold: 60 pixels for better UX
-    double threshold = 60.0;
+    // Calculate adaptive threshold based on visible bars
+    int visibleBars = (int)ChartGetInteger(0, CHART_VISIBLE_BARS);
+    double adaptiveThreshold = baseThreshold;
+    if(visibleBars < 50) adaptiveThreshold = 150.0;  // Zoomed in
+    else if(visibleBars > 200) adaptiveThreshold = 80.0;  // Zoomed out
     
     double minDistance = 999999.0;
     double bestPrice = price;
     datetime bestTime = time;
     bool foundSnap = false;
+    int bestPriority = 999;
     
-    // Search through nearby bars
+    // Priority levels:
+    // 0 = Swing High/Low (local extremes in 5-bar window)
+    // 1 = Bar High/Low
+    // 2 = Close
+    // 3 = Open
+    
+    // First pass: Find swing highs/lows (highest priority)
     for(int offset = -searchRange; offset <= searchRange; offset++) {
         int bar = centerBar + offset;
+        if(bar < 2 || bar >= barsTotal - 2) continue;
         
-        // Validate bar index
-        if(bar < 0 || bar >= barsTotal) continue;
-        
-        // Get OHLC for this bar
         double high = iHigh(NULL, 0, bar);
         double low = iLow(NULL, 0, bar);
-        double open = iOpen(NULL, 0, bar);
-        double close = iClose(NULL, 0, bar);
         datetime barTime = iTime(NULL, 0, bar);
         
-        // Validate bar data
-        if(high <= 0 || low <= 0 || high < low) continue;
+        if(high <= 0 || low <= 0) continue;
         
-        // Check High
-        int xH, yH;
-        if(ChartTimePriceToXY(0, 0, barTime, high, xH, yH)) {
-            double dist = MathSqrt(MathPow(x - xH, 2) + MathPow(y - yH, 2));
-            if(dist < minDistance && dist < threshold) {
-                minDistance = dist;
-                bestPrice = high;
-                bestTime = barTime;
-                foundSnap = true;
+        // Check if this is a swing high (higher than 2 bars on each side)
+        bool isSwingHigh = (high > iHigh(NULL, 0, bar-1) && high > iHigh(NULL, 0, bar-2) &&
+                           high > iHigh(NULL, 0, bar+1) && high > iHigh(NULL, 0, bar+2));
+        
+        // Check if this is a swing low (lower than 2 bars on each side)
+        bool isSwingLow = (low < iLow(NULL, 0, bar-1) && low < iLow(NULL, 0, bar-2) &&
+                          low < iLow(NULL, 0, bar+1) && low < iLow(NULL, 0, bar+2));
+        
+        if(isSwingHigh) {
+            int xH, yH;
+            if(ChartTimePriceToXY(0, 0, barTime, high, xH, yH)) {
+                double dist = MathSqrt(MathPow(x - xH, 2) + MathPow(y - yH, 2));
+                if(dist < adaptiveThreshold && (dist < minDistance || bestPriority > 0)) {
+                    minDistance = dist;
+                    bestPrice = high;
+                    bestTime = barTime;
+                    bestPriority = 0;
+                    foundSnap = true;
+                }
             }
         }
         
-        // Check Low
-        int xL, yL;
-        if(ChartTimePriceToXY(0, 0, barTime, low, xL, yL)) {
-            double dist = MathSqrt(MathPow(x - xL, 2) + MathPow(y - yL, 2));
-            if(dist < minDistance && dist < threshold) {
-                minDistance = dist;
-                bestPrice = low;
-                bestTime = barTime;
-                foundSnap = true;
+        if(isSwingLow) {
+            int xL, yL;
+            if(ChartTimePriceToXY(0, 0, barTime, low, xL, yL)) {
+                double dist = MathSqrt(MathPow(x - xL, 2) + MathPow(y - yL, 2));
+                if(dist < adaptiveThreshold && (dist < minDistance || bestPriority > 0)) {
+                    minDistance = dist;
+                    bestPrice = low;
+                    bestTime = barTime;
+                    bestPriority = 0;
+                    foundSnap = true;
+                }
             }
         }
-        
-        // Check Open
-        int xO, yO;
-        if(ChartTimePriceToXY(0, 0, barTime, open, xO, yO)) {
-            double dist = MathSqrt(MathPow(x - xO, 2) + MathPow(y - yO, 2));
-            if(dist < minDistance && dist < threshold) {
-                minDistance = dist;
-                bestPrice = open;
-                bestTime = barTime;
-                foundSnap = true;
+    }
+    
+    // Second pass: Regular High/Low (if no swing point found nearby)
+    if(bestPriority > 0) {
+        for(int offset = -searchRange; offset <= searchRange; offset++) {
+            int bar = centerBar + offset;
+            if(bar < 0 || bar >= barsTotal) continue;
+            
+            double high = iHigh(NULL, 0, bar);
+            double low = iLow(NULL, 0, bar);
+            datetime barTime = iTime(NULL, 0, bar);
+            
+            if(high <= 0 || low <= 0) continue;
+            
+            // Check High
+            int xH, yH;
+            if(ChartTimePriceToXY(0, 0, barTime, high, xH, yH)) {
+                double dist = MathSqrt(MathPow(x - xH, 2) + MathPow(y - yH, 2));
+                if(dist < adaptiveThreshold && (dist < minDistance || bestPriority > 1)) {
+                    minDistance = dist;
+                    bestPrice = high;
+                    bestTime = barTime;
+                    bestPriority = 1;
+                    foundSnap = true;
+                }
+            }
+            
+            // Check Low
+            int xL, yL;
+            if(ChartTimePriceToXY(0, 0, barTime, low, xL, yL)) {
+                double dist = MathSqrt(MathPow(x - xL, 2) + MathPow(y - yL, 2));
+                if(dist < adaptiveThreshold && (dist < minDistance || bestPriority > 1)) {
+                    minDistance = dist;
+                    bestPrice = low;
+                    bestTime = barTime;
+                    bestPriority = 1;
+                    foundSnap = true;
+                }
             }
         }
-        
-        // Check Close
-        int xC, yC;
-        if(ChartTimePriceToXY(0, 0, barTime, close, xC, yC)) {
-            double dist = MathSqrt(MathPow(x - xC, 2) + MathPow(y - yC, 2));
-            if(dist < minDistance && dist < threshold) {
-                minDistance = dist;
-                bestPrice = close;
-                bestTime = barTime;
-                foundSnap = true;
+    }
+    
+    // Third pass: Close prices (if still no good snap)
+    if(bestPriority > 1) {
+        for(int offset = -searchRange; offset <= searchRange; offset++) {
+            int bar = centerBar + offset;
+            if(bar < 0 || bar >= barsTotal) continue;
+            
+            double close = iClose(NULL, 0, bar);
+            datetime barTime = iTime(NULL, 0, bar);
+            
+            if(close <= 0) continue;
+            
+            int xC, yC;
+            if(ChartTimePriceToXY(0, 0, barTime, close, xC, yC)) {
+                double dist = MathSqrt(MathPow(x - xC, 2) + MathPow(y - yC, 2));
+                if(dist < adaptiveThreshold && (dist < minDistance || bestPriority > 2)) {
+                    minDistance = dist;
+                    bestPrice = close;
+                    bestTime = barTime;
+                    bestPriority = 2;
+                    foundSnap = true;
+                }
+            }
+        }
+    }
+    
+    // Fourth pass: Open prices (lowest priority)
+    if(bestPriority > 2) {
+        for(int offset = -searchRange; offset <= searchRange; offset++) {
+            int bar = centerBar + offset;
+            if(bar < 0 || bar >= barsTotal) continue;
+            
+            double open = iOpen(NULL, 0, bar);
+            datetime barTime = iTime(NULL, 0, bar);
+            
+            if(open <= 0) continue;
+            
+            int xO, yO;
+            if(ChartTimePriceToXY(0, 0, barTime, open, xO, yO)) {
+                double dist = MathSqrt(MathPow(x - xO, 2) + MathPow(y - yO, 2));
+                if(dist < adaptiveThreshold && dist < minDistance) {
+                    minDistance = dist;
+                    bestPrice = open;
+                    bestTime = barTime;
+                    bestPriority = 3;
+                    foundSnap = true;
+                }
             }
         }
     }
@@ -131,7 +213,42 @@ bool GetMagnetPrice(double x, double y, datetime &snapTime, double &snapPrice)
 }
 
 //+------------------------------------------------------------------+
-//| Update TH3 Pip Range Text                                        |
+//| Find Best Matching TH Timeframe                                  |
+//| پیدا کردن بهترین تایم‌فریم TH مطابق با بازه                       |
+//+------------------------------------------------------------------+
+string FindBestTHTimeframe(double thValue, double basePrice)
+{
+    if(thValue <= 0 || basePrice <= 0) return "";
+    
+    // Calculate percentage: TH = (basePrice × percentage) / 100
+    // So: percentage = (TH × 100) / basePrice
+    double targetPercentage = (thValue * 100.0) / basePrice;
+    
+    // Find closest match in MODIFIED_FRACTAL_PERCENTAGES
+    int bestIndex = -1;
+    double minDiff = 999999.0;
+    
+    for(int i = 0; i < ArraySize(MODIFIED_FRACTAL_PERCENTAGES); i++)
+    {
+        double diff = MathAbs(MODIFIED_FRACTAL_PERCENTAGES[i] - targetPercentage);
+        if(diff < minDiff)
+        {
+            minDiff = diff;
+            bestIndex = i;
+        }
+    }
+    
+    if(bestIndex >= 0 && bestIndex < ArraySize(FRACTAL_TIMEFRAMES))
+    {
+        return GetShortTimeframeName(FRACTAL_TIMEFRAMES[bestIndex]);
+    }
+    
+    return "";
+}
+
+//+------------------------------------------------------------------+
+//| Update TH3 Pip Range Text (Enhanced with TH Analysis)           |
+//| نمایش پیپ و تحلیل TH (بازه = 3 برابر کدوم TH؟)                   |
 //+------------------------------------------------------------------+
 void UpdateTH3PipRange(string mainObjName, datetime t1, double p1, datetime t2, double p2)
 {
@@ -153,6 +270,16 @@ void UpdateTH3PipRange(string mainObjName, datetime t1, double p1, datetime t2, 
     double diff = MathAbs(p1 - p2);
     double pips = diff / Point;
     if(Digits == 3 || Digits == 5) pips /= 10.0;
+    
+    // Calculate TH Analysis: Range = 3 × TH (because Step3 target)
+    // So: TH = Range / 3
+    double unitTH = diff / 3.0;
+    
+    // Get current base price for percentage calculation
+    double currentPrice = (p1 + p2) / 2.0; // Use midpoint as reference
+    
+    // Find best matching timeframe
+    string bestTF = FindBestTHTimeframe(unitTH, currentPrice);
     
     // Position: At Point 2 (End Point)
     ENUM_ANCHOR_POINT anchor;
@@ -179,7 +306,13 @@ void UpdateTH3PipRange(string mainObjName, datetime t1, double p1, datetime t2, 
         ObjectSetInteger(0, objName, OBJPROP_ANCHOR, anchor);
     }
     
+    // Build text with TH analysis
     string text = StringFormat("%.1f Pips", pips);
+    if(bestTF != "")
+    {
+        text += " | TH: " + bestTF;
+    }
+    
     ObjectSetString(0, objName, OBJPROP_TEXT, text);
 }
 
@@ -490,7 +623,8 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
         }
     }
 
-    // 1. Handle Object Drag (Native)
+    // 1. Handle Native Object Drag (MT4 handles the dragging automatically)
+    // This is the CORRECT way - let MT4 do the heavy lifting
     if(id == CHARTEVENT_OBJECT_DRAG && StringFind(sparam, "TH3_Structure_") == 0)
     {
         datetime t1 = (datetime)ObjectGetInteger(0, sparam, OBJPROP_TIME, 0);
@@ -503,134 +637,71 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
         return;
     }
 
-    // 2. Continuous Tracking (Modification & Creation)
+    // 2. Mouse Move Handler (ONLY for Creation Mode)
+    // ========================================================================
+    // IMPORTANT: We do NOT use MOUSE_MOVE for modification/dragging
+    // MT4's native OBJECT_DRAG handles that automatically (like Fibonacci tool)
+    // ========================================================================
     if(id == CHARTEVENT_MOUSE_MOVE)
     {
         int mouseState = (int)StringToInteger(sparam);
         bool leftButtonDown = (mouseState & 1) == 1;
-        bool ctrlPressed = (mouseState & 8) == 8; // Check if Ctrl is pressed
+        bool rightButtonDown = (mouseState & 2) == 2;
+        bool ctrlPressed = (mouseState & 8) == 8;
         double mx = (double)lparam;
         double my = (double)dparam;
 
-        // A. Modification Logic (Dragging existing object handles)
-        if(!g_isDrawingTH3 && leftButtonDown)
-        {
-             // If we haven't identified what we are dragging yet
-             if(g_th3DraggingObject == "")
-             {
-                 // Find selected TH3 objects and check handles
-                 // Iterate backwards is safer but slow. 
-                 // Optimization: Only check if we are close to a handle?
-                 // For now, let's just check the last created/modified one if possible?
-                 // Or better: Iterate all objects starting with prefix.
-                 
-                 int total = ObjectsTotal(0, -1, -1);
-                 for(int i = total-1; i >= 0; i--)
-                 {
-                     string name = ObjectName(0, i, -1, -1);
-                     if(StringFind(name, "TH3_Structure_") != 0) continue;
-                     if(!ObjectGetInteger(0, name, OBJPROP_SELECTED)) continue;
-                     
-                     datetime t1 = (datetime)ObjectGetInteger(0, name, OBJPROP_TIME, 0);
-                     double p1 = ObjectGetDouble(0, name, OBJPROP_PRICE, 0);
-                     datetime t2 = (datetime)ObjectGetInteger(0, name, OBJPROP_TIME, 1);
-                     double p2 = ObjectGetDouble(0, name, OBJPROP_PRICE, 1);
-                     
-                     int x1, y1, x2, y2;
-                     ChartTimePriceToXY(0, 0, t1, p1, x1, y1);
-                     ChartTimePriceToXY(0, 0, t2, p2, x2, y2);
-                     
-                     // Increased threshold from 30 to 50 pixels for easier handle detection
-                     double handleThreshold = 50.0;
-                     
-                     if(MathSqrt(MathPow(mx - x1, 2) + MathPow(my - y1, 2)) < handleThreshold) {
-                         g_th3DraggingObject = name;
-                         g_th3DraggingHandle = 0;
-                         break;
-                     }
-                     if(MathSqrt(MathPow(mx - x2, 2) + MathPow(my - y2, 2)) < handleThreshold) {
-                         g_th3DraggingObject = name;
-                         g_th3DraggingHandle = 1;
-                         break;
-                     }
-                 }
-             }
-             
-             // If we are dragging a handle
-             if(g_th3DraggingObject != "" && g_th3DraggingHandle != -1)
-             {
-                 datetime snapT = 0;
-                 double snapP = 0.0;
-                 
-                 // Get magnet price (Ctrl disables snap)
-                 if(ctrlPressed) {
-                     // Ctrl pressed - use raw mouse position (no snap)
-                     int sub;
-                     ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP);
-                 } else {
-                     // Magnet enabled - snap to High/Low/Open/Close
-                     GetMagnetPrice(mx, my, snapT, snapP);
-                 }
-                 
-                 if(g_th3DraggingHandle == 0) ObjectMove(0, g_th3DraggingObject, 0, snapT, snapP);
-                 else ObjectMove(0, g_th3DraggingObject, 1, snapT, snapP);
-                 
-                 // Update Pip Range AND Targets (CRITICAL FIX)
-                 datetime t1 = (datetime)ObjectGetInteger(0, g_th3DraggingObject, OBJPROP_TIME, 0);
-                 double p1 = ObjectGetDouble(0, g_th3DraggingObject, OBJPROP_PRICE, 0);
-                 datetime t2 = (datetime)ObjectGetInteger(0, g_th3DraggingObject, OBJPROP_TIME, 1);
-                 double p2 = ObjectGetDouble(0, g_th3DraggingObject, OBJPROP_PRICE, 1);
-                 UpdateTH3PipRange(g_th3DraggingObject, t1, p1, t2, p2);
-                 UpdateTH3Targets(g_th3DraggingObject, t1, p1, t2, p2); // Added this line
-                 
-                 ChartRedraw();
-             }
+        // Block if right button is down (chart scrolling)
+        if(rightButtonDown) {
+            // Cancel creation if in progress
+            if(g_isDrawingTH3 && g_isDraggingTH3) {
+                if(g_currentDrawingObject != "" && ObjectFind(0, g_currentDrawingObject) >= 0) {
+                    ObjectDelete(0, g_currentDrawingObject);
+                    ObjectDelete(0, g_currentDrawingObject + "_Text");
+                }
+                g_isDraggingTH3 = false;
+                g_currentDrawingObject = "";
+            }
+            return;
         }
-        else if(!leftButtonDown)
-        {
-            g_th3DraggingObject = "";
-            g_th3DraggingHandle = -1;
-        }
-        
-        // B. Creation Logic
+
+        // ONLY handle Creation Mode (not modification)
         if(g_isDrawingTH3)
         {
-            // 1. Start Drawing (First Click)
+            // 1. Start Drawing
             if(leftButtonDown && !g_isDraggingTH3)
             {
                 datetime snapT = 0;
                 double snapP = 0.0;
                 
-                // Get magnet price (Ctrl disables snap)
                 if(ctrlPressed) {
-                    // Ctrl pressed - use raw mouse position (no snap)
                     int sub;
-                    ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP);
+                    if(!ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP)) return;
                 } else {
-                    // Magnet enabled - snap to High/Low/Open/Close
-                    GetMagnetPrice(mx, my, snapT, snapP);
+                    if(!GetMagnetPrice(mx, my, snapT, snapP)) return;
                 }
                 
-                // Create unique name
                 g_currentDrawingObject = "TH3_Structure_" + IntegerToString((long)GetTickCount());
-                
                 InitializeTH3Object(g_currentDrawingObject, snapT, snapP);
                 g_isDraggingTH3 = true;
             }
-            // 2. Dragging (While holding button)
+            // 2. Dragging
             else if(leftButtonDown && g_isDraggingTH3)
             {
+                if(ObjectFind(0, g_currentDrawingObject) < 0) {
+                    g_isDraggingTH3 = false;
+                    g_currentDrawingObject = "";
+                    return;
+                }
+                
                 datetime snapT = 0;
                 double snapP = 0.0;
                 
-                // Get magnet price (Ctrl disables snap)
                 if(ctrlPressed) {
-                    // Ctrl pressed - use raw mouse position (no snap)
                     int sub;
-                    ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP);
+                    if(!ChartXYToTimePrice(0, (int)mx, (int)my, sub, snapT, snapP)) return;
                 } else {
-                    // Magnet enabled - snap to High/Low/Open/Close
-                    GetMagnetPrice(mx, my, snapT, snapP);
+                    if(!GetMagnetPrice(mx, my, snapT, snapP)) return;
                 }
                 
                 ObjectMove(0, g_currentDrawingObject, 1, snapT, snapP);
@@ -641,19 +712,16 @@ void OnTH3MouseEvent(int id, long lparam, double dparam, string sparam)
                 UpdateTH3Targets(g_currentDrawingObject, tStart, pStart, snapT, snapP);
                 ChartRedraw();
             }
-            // 3. Finish Drawing (Release)
+            // 3. Finish Drawing
             else if(!leftButtonDown && g_isDraggingTH3)
             {
                 g_isDrawingTH3 = false;
                 g_isDraggingTH3 = false;
                 g_currentDrawingObject = "";
                 
-                // Keep Mouse Move active if user wants to modify immediately? 
-                // No, standard behavior is stop tracking until selected.
                 ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
                 ChartSetInteger(0, CHART_MOUSE_SCROLL, true);
                 
-                // Status Update
                 string labelName = "TH3_Status_Label";
                 if(ObjectFind(0, labelName) >= 0) {
                     ObjectSetString(0, labelName, OBJPROP_TEXT, "TH3 Tool: Created");

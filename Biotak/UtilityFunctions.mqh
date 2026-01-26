@@ -421,8 +421,8 @@ void UpdateTH3FrequencyLabel(double frequency) {
     ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
     
-    // Color: use TH3 level color
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, inpTH3LevelColor);
+    // Color: use dark blue for better contrast on light background
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrNavy);
     
     // Make visible
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
