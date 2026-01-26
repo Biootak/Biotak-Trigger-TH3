@@ -1603,18 +1603,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw();
         }
         
-        // Handle TH3 Frequency Cycle key (Q) - cycles through test frequencies
-        // کلید چرخش فرکانس TH3 (Q) - چرخش بین فرکانس‌های تست
-        if(lparam == 'Q' || lparam == 'q')
+        // Handle TH3 Frequency Decrease (Key 3) - previous frequency
+        // کلید کاهش فرکانس TH3 (3) - فرکانس قبلی
+        if(lparam == '3')
         {
             // Only works if TH3 Tool is enabled
             if(!inpEnableTH3Tool) {
-                // Clean up any existing frequency label first (prevent memory leak)
                 if(ObjectFind(0, g_frequencyLabelName) >= 0) {
                     ObjectDelete(0, g_frequencyLabelName);
                 }
-                
-                // Show user-friendly message on chart (not just Print)
                 ClearAllModeLabels();
                 ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
                 ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, "[ TH3 Tool is Disabled ]");
@@ -1627,22 +1624,48 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrRed);
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
-                
-                if(inpModeLabelDuration > 0) {
-                    EventSetTimer(inpModeLabelDuration);
-                }
-                
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ TH3 Tool is disabled. Enable it in settings to use frequency cycling.");
-                #endif
+                if(inpModeLabelDuration > 0) EventSetTimer(inpModeLabelDuration);
                 return;
             }
             
-            // Cycle to next frequency
-            CycleTH3Frequency();
+            DecreaseTH3Frequency();
             
             #ifdef ENABLE_DEBUG_LOGS
-            Print("🔄 TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
+            Print("⬇️ TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
+            #endif
+            
+            ChartRedraw();
+        }
+        
+        // Handle TH3 Frequency Increase (Key 4) - next frequency
+        // کلید افزایش فرکانس TH3 (4) - فرکانس بعدی
+        if(lparam == '4')
+        {
+            // Only works if TH3 Tool is enabled
+            if(!inpEnableTH3Tool) {
+                if(ObjectFind(0, g_frequencyLabelName) >= 0) {
+                    ObjectDelete(0, g_frequencyLabelName);
+                }
+                ClearAllModeLabels();
+                ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
+                ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, "[ TH3 Tool is Disabled ]");
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 25);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+                ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrRed);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
+                if(inpModeLabelDuration > 0) EventSetTimer(inpModeLabelDuration);
+                return;
+            }
+            
+            IncreaseTH3Frequency();
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⬆️ TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
             #endif
             
             ChartRedraw();

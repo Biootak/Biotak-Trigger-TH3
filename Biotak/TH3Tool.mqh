@@ -715,3 +715,65 @@ void CycleTH3Frequency() {
     // Force redraw of all TH3 objects with new frequency
     UpdateAllTH3Objects();
 }
+
+//+------------------------------------------------------------------+
+//| Increase TH3 Frequency (Key 4 - Next Frequency)                  |
+//| افزایش فرکانس TH3 (کلید 4 - فرکانس بعدی)                        |
+//+------------------------------------------------------------------+
+void IncreaseTH3Frequency() {
+    // Same as CycleTH3Frequency - move to next frequency
+    CycleTH3Frequency();
+}
+
+//+------------------------------------------------------------------+
+//| Decrease TH3 Frequency (Key 3 - Previous Frequency)              |
+//| کاهش فرکانس TH3 (کلید 3 - فرکانس قبلی)                          |
+//+------------------------------------------------------------------+
+void DecreaseTH3Frequency() {
+    // Validate current index (safety check for corrupted state)
+    if(g_th3FrequencyIndex < 0 || g_th3FrequencyIndex >= TH3_FREQUENCY_COUNT) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Invalid frequency index detected: ", g_th3FrequencyIndex, " - resetting to 8 (28.125% = 9/32)");
+        #endif
+        g_th3FrequencyIndex = 8; // Reset to default frequency (28.125% = 9/32)
+    }
+    
+    // Move to previous frequency in the array (with wrap-around)
+    g_th3FrequencyIndex = (g_th3FrequencyIndex - 1 + TH3_FREQUENCY_COUNT) % TH3_FREQUENCY_COUNT;
+    
+    // Validate array access (defensive programming)
+    if(g_th3FrequencyIndex >= 0 && g_th3FrequencyIndex < TH3_FREQUENCY_COUNT) {
+        // Set override to new frequency
+        g_th3FrequencyOverride = TH3_TEST_FREQUENCIES[g_th3FrequencyIndex];
+    } else {
+        // Fallback: use default frequency (should never happen due to modulo)
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("🔴 CRITICAL: Array bounds check failed! Index: ", g_th3FrequencyIndex);
+        #endif
+        g_th3FrequencyOverride = 28.125;
+        g_th3FrequencyIndex = 8; // Reset to default (28.125%)
+    }
+    
+    // Persist state per chart with error handling
+    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
+    if(!GlobalVariableSet(freqGvarName, g_th3FrequencyOverride)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Failed to save frequency to GlobalVariable. Error: ", GetLastError());
+        #endif
+    }
+    GlobalVariableTemp(freqGvarName); // Ignore failure - not critical
+    
+    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+    if(!GlobalVariableSet(indexGvarName, g_th3FrequencyIndex)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Failed to save frequency index to GlobalVariable. Error: ", GetLastError());
+        #endif
+    }
+    GlobalVariableTemp(indexGvarName); // Ignore failure - not critical
+    
+    // Update label on chart with longer duration (5 seconds for frequency changes)
+    UpdateTH3FrequencyLabel(g_th3FrequencyOverride);
+    
+    // Force redraw of all TH3 objects with new frequency
+    UpdateAllTH3Objects();
+}

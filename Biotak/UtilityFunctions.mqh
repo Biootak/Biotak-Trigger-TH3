@@ -357,8 +357,8 @@ double GetCurrentTH3Frequency() {
 }
 
 //+------------------------------------------------------------------+
-//| Update TH3 Frequency Label (auto-hide)                          |
-//| نمایش فرکانس TH3 روی چارت (با حذف خودکار)                        |
+//| Update TH3 Frequency Label (auto-hide after 5 seconds)          |
+//| نمایش فرکانس TH3 روی چارت (با حذف خودکار بعد از 5 ثانیه)         |
 //+------------------------------------------------------------------+
 void UpdateTH3FrequencyLabel(double frequency) {
     // Check if mode label display is enabled
@@ -391,8 +391,6 @@ void UpdateTH3FrequencyLabel(double frequency) {
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
     
-    // Set timer for auto-hide
-    if(inpModeLabelDuration > 0) {
-        EventSetTimer(inpModeLabelDuration);
-    }
+    // Set timer for auto-hide (5 seconds for frequency - longer than other labels)
+    EventSetTimer(5);
 }
