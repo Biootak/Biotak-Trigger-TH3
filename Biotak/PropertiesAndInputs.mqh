@@ -105,6 +105,7 @@ input color inpCLevelColor = clrDodgerBlue;  // C Level Color (Dodger Blue)
 input string Group_Separator_TH3 = "================ TH3 Structure Tool ================";
 input group "TH3 Structure Tool"
 input bool inpEnableTH3Tool = true;  // Enable TH3 Tool
+input ENUM_TH3_DRAWING_MODE inpTH3DrawingMode = TH3_MODE_ABCD;  // Drawing Mode (Steps | AB=CD)
 input string inpTH3ToolKey = "V";  // Hotkey: Draw/Clear TH3 Tool
 input color inpTH3LevelColor = clrLime;  // TH3 Level Color
 input color inpTH3PipTextColor = clrNavy; // TH3 Pip Text Color (Dark Blue for contrast)
@@ -118,6 +119,15 @@ input int inpTH3ZoneTransparency = 90;  // TH3 Zone Transparency (0-100, for fil
 input ENUM_LINE_STYLE inpTH3ZoneBorderStyle = STYLE_DOT;  // TH3 Zone Border Style
 input int inpTH3ZoneBorderWidth = 1;  // TH3 Zone Border Width
 input double inpTH3BaseStepPercent = 28.125; // TH3 Base Step Percentage (Default: 28.125%)
+
+// AB=CD Pattern Settings
+input string Group_Separator_ABCD = "-------- AB=CD Pattern Settings --------";
+input group "AB=CD Pattern"
+input bool inpABCDShowLabels = true;  // Show A, B, C, D Labels
+input color inpABCDPointColor = clrYellow;  // Point Label Color (A, B, C, D)
+input color inpABCDLineABColor = clrDodgerBlue;  // Line AB Color
+input int inpABCDLineWidth = 2;  // Line Width
+input bool inpABCDExtendCD = true;  // Extend Targets to Right
 
 
 input color inpMLevelColor = clrGold;  // M Level Color (Gold)

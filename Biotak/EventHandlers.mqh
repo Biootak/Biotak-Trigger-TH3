@@ -1694,7 +1694,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 return;
             }
             
-            DecreaseTH3Frequency();
+            DecrementTH3Frequency();
             
             #ifdef ENABLE_DEBUG_LOGS
             Print("⬇️ TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
@@ -1728,7 +1728,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 return;
             }
             
-            IncreaseTH3Frequency();
+            CycleTH3Frequency();
             
             #ifdef ENABLE_DEBUG_LOGS
             Print("⬆️ TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
@@ -2078,6 +2078,6 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         RedrawAllObjects(true);
     }
     
-    // Pass events to TH3 Tool for Drawing Logic
-    OnTH3MouseEvent(id, lparam, dparam, sparam);
+    // Pass events to TH3 Tool for Drawing Logic (AB=CD Mode)
+    OnABCDMouseEvent(id, lparam, dparam, sparam);
 }

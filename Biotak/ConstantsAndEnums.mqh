@@ -148,6 +148,13 @@ enum ENUM_TH3_ZONE_STYLE {
     TH3_ZONE_HIDDEN = 3         // Hidden (No zones)
 };
 
+// TH3 Drawing Mode
+// حالت رسم TH3 (Steps یا AB=CD)
+enum ENUM_TH3_DRAWING_MODE {
+    TH3_MODE_STEPS = 0,         // Steps Mode (2-point drag)
+    TH3_MODE_ABCD = 1           // AB=CD Mode (3-point click: A, B, C → calculates D)
+};
+
 //+------------------------------------------------------------------+
 //| TH3 Frequency Test System - Available Frequencies (0-100%)      |
 //| سیستم تست فرکانس TH3 - فرکانس‌های موجود (0 تا 100 درصد)         |
