@@ -411,18 +411,18 @@ void UpdateTH3FrequencyLabel(double frequency) {
     ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, 
         "[ TH3 Freq: " + DoubleToString(frequency, 3) + "%" + stepInfo + " ]");
     
-    // Position: top-left corner
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 25);
+    // Position: use input parameters for customization
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, inpModeLabelCorner);
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, inpModeLabelXDistance);
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, inpModeLabelYDistance);
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     
-    // Font: bold for visibility
-    ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
+    // Font: use input parameters for customization
+    ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, inpModeLabelFont);
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, inpModeLabelFontSize);
     
-    // Color: use dark blue for better contrast on light background
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrNavy);
+    // Color: use input parameter for customization
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, inpModeLabelColor);
     
     // Make visible
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);

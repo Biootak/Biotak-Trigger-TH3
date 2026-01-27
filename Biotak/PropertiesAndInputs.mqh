@@ -151,7 +151,21 @@ input int inpFactorLevelWidth = 1;            // Factor Level Width
 // TP = E × 3 = TH × 0.75 × 3 = TH × 2.25
 
 //============================================================================
-//  SECTION 3: HISTORICAL DATA & LEVELS
+//  SECTION 3: MODE LABELS (Frequency, Factor, etc.)
+//============================================================================
+
+// Mode Change Label Positioning
+input string Group_Separator_ModeLabels = "================ Mode Labels Positioning ================";
+input group "Mode Labels"
+input ENUM_BASE_CORNER inpModeLabelCorner = CORNER_LEFT_UPPER;  // Label Corner Position
+input int inpModeLabelXDistance = 15;  // Label X Distance (pixels)
+input int inpModeLabelYDistance = 25;  // Label Y Distance (pixels)
+input string inpModeLabelFont = "Arial Bold";  // Label Font
+input int inpModeLabelFontSize = 11;  // Label Font Size
+input color inpModeLabelColor = clrNavy;  // Label Text Color
+
+//============================================================================
+//  SECTION 4: HISTORICAL DATA & LEVELS
 //============================================================================
 
 // Historical High/Low Lines
@@ -173,7 +187,7 @@ input ENUM_TIMEFRAMES inpHistoricalTimeframe = PERIOD_MN1;  // Timeframe for His
 input int inpHistoricalPeriods = 0;  // Number of Historical Periods (0=Auto)
 
 //============================================================================
-//  SECTION 4: TRIGGER & STRUCTURE LEVELS
+//  SECTION 5: TRIGGER & STRUCTURE LEVELS
 //============================================================================
 
 // Trigger Levels
