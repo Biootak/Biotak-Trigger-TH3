@@ -338,25 +338,6 @@ void UpdateFactorLabel(double factorValue) {
 }
 
 //+------------------------------------------------------------------+
-//| Get Current TH3 Frequency (respects override with validation)   |
-//| دریافت فرکانس فعلی TH3 (با احترام به override و اعتبارسنجی)      |
-//+------------------------------------------------------------------+
-double GetCurrentTH3Frequency() {
-    // Validate override value (must be positive and reasonable)
-    if(g_th3FrequencyOverride > 0 && g_th3FrequencyOverride <= 100.0) {
-        return g_th3FrequencyOverride;
-    }
-    
-    // Fallback to input parameter (also validate)
-    if(inpTH3BaseStepPercent > 0 && inpTH3BaseStepPercent <= 100.0) {
-        return inpTH3BaseStepPercent;
-    }
-    
-    // Ultimate fallback: default value
-    return 28.125;
-}
-
-//+------------------------------------------------------------------+
 //| Update TH3 Frequency Label (auto-hide after 5 seconds)          |
 //| نمایش فرکانس TH3 روی چارت (با حذف خودکار بعد از 5 ثانیه)         |
 //+------------------------------------------------------------------+

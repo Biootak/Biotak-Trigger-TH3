@@ -139,9 +139,23 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     double labelOffset = 15.0 * pipSize;
     
     // Draw points A, B, C, D with smart label positioning
-    string pointNames[4] = {"A", "B", "C", "D"};
-    datetime pointTimes[4] = {tA, tB, tC, tD};
-    double pointPrices[4] = {pA, pB, pC, pD};
+    string pointNames[4];
+    pointNames[0] = "A";
+    pointNames[1] = "B";
+    pointNames[2] = "C";
+    pointNames[3] = "D";
+    
+    datetime pointTimes[4];
+    pointTimes[0] = tA;
+    pointTimes[1] = tB;
+    pointTimes[2] = tC;
+    pointTimes[3] = tD;
+    
+    double pointPrices[4];
+    pointPrices[0] = pA;
+    pointPrices[1] = pB;
+    pointPrices[2] = pC;
+    pointPrices[3] = pD;
     
     for(int i = 0; i < 4; i++) {
         string pointName = mainObjName + "_Point_" + pointNames[i];

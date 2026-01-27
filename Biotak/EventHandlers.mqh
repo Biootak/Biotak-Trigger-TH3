@@ -235,7 +235,7 @@ int OnInitHandler() {
     if(GlobalVariableCheck(th3UpdateFlag) && GlobalVariableGet(th3UpdateFlag) > 0)
     {
         // Update all existing TH3 objects with new settings
-        UpdateAllTH3ObjectsSettings();
+        UpdateAllTH3Objects();
         
         // Clear the flag
         GlobalVariableDel(th3UpdateFlag);
