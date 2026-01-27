@@ -5,6 +5,13 @@
 //+------------------------------------------------------------------+
 #property strict
 
+// Constants for magic numbers
+#define ABCD_MIN_DISTANCE_POINTS 10
+#define ABCD_DEBOUNCE_MS 300
+#define ABCD_LABEL_OFFSET_PIPS 15.0
+#define ABCD_MAX_PRICE_MULTIPLIER 10.0
+#define ABCD_COLLINEARITY_THRESHOLD 0.0001
+
 // Global state for TH3 Tool Drawing Mode
 bool g_th3ToolEnabled = false;
 bool g_isDrawingTH3 = false;
@@ -18,7 +25,14 @@ string g_th3DraggingObject = "";
 //+------------------------------------------------------------------+
 double GetCurrentTH3Frequency() {
     if(g_th3FrequencyOverride > 0.0) return g_th3FrequencyOverride;
-    return inpTH3BaseStepPercent;
+    
+    // Validate input parameter
+    if(inpTH3BaseStepPercent > 0.0 && inpTH3BaseStepPercent <= 100.0) {
+        return inpTH3BaseStepPercent;
+    }
+    
+    // Fallback to safe default
+    return 28.125;
 }
 
 //+------------------------------------------------------------------+
@@ -50,7 +64,7 @@ bool CalculateABCDPointD(datetime tA, double pA, datetime tB, double pB,
     // 4. Minimum distance check (prevent micro-patterns)
     double AB_Distance = MathAbs(pB - pA);
     double BC_Distance = MathAbs(pC - pB);
-    double minDistance = Point * 10; // At least 10 points
+    double minDistance = Point * ABCD_MIN_DISTANCE_POINTS;
     
     if(AB_Distance < minDistance || BC_Distance < minDistance) {
         Print("❌ AB=CD Error: Pattern too small (min distance: ", minDistance, ")");
@@ -90,14 +104,14 @@ bool CalculateABCDPointD(datetime tA, double pA, datetime tB, double pB,
     double AC_slope = (pC - pA) / MathMax(1, (double)(tC - tA));
     double AD_slope = (pD - pA) / MathMax(1, (double)(tD - tA));
     
-    if(MathAbs(AC_slope - AD_slope) < 0.0001) {
+    if(MathAbs(AC_slope - AD_slope) < ABCD_COLLINEARITY_THRESHOLD) {
         Print("❌ AB=CD Error: Points are collinear");
         return false;
     }
     
     // 9. Final validation: D price must be reasonable
     double currentPrice = iClose(NULL, 0, 0);
-    if(pD <= 0 || pD > currentPrice * 10.0) {
+    if(pD <= 0 || pD > currentPrice * ABCD_MAX_PRICE_MULTIPLIER) {
         Print("❌ AB=CD Error: Calculated D price unreasonable");
         return false;
     }
@@ -136,7 +150,7 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     double baseUnit = AB_Distance * (frequency / 100.0);
     
     double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
-    double labelOffset = 15.0 * pipSize;
+    double labelOffset = ABCD_LABEL_OFFSET_PIPS * pipSize;
     
     // Draw points A, B, C, D with smart label positioning
     string pointNames[4];
@@ -387,7 +401,11 @@ void UpdateAllTH3Objects() {
             datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
             double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
             
-            if(GetLastError() != 0) continue;
+            int lastError = GetLastError();
+            if(lastError != 0) {
+                ResetLastError(); // CRITICAL FIX: Clear error for next iteration
+                continue;
+            }
             
             if(tA > 0 && tB > 0 && tC > 0 && pA > 0 && pB > 0 && pC > 0) {
                 // Redraw entire AB=CD pattern with new frequency
@@ -440,7 +458,7 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         // Left-click to place points
         if(leftButtonDown && g_abcdDrawing) {
             uint currentTime = GetTickCount();
-            if(currentTime - g_abcdLastClickTime < 300) return; // Debounce
+            if(currentTime - g_abcdLastClickTime < ABCD_DEBOUNCE_MS) return; // Debounce
             g_abcdLastClickTime = currentTime;
             
             int subWindow;
@@ -526,8 +544,15 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             
             datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
             double pA = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 0);
+            
+            // Validate after each ObjectGet (CRITICAL FIX: prevent crash)
+            if(ObjectFind(0, lineAB) < 0) return;
+            
             datetime tB = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 1);
             double pB = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 1);
+            
+            if(ObjectFind(0, lineBC) < 0) return;
+            
             datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
             double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
             
@@ -557,8 +582,11 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         if(StringFind(sparam, "ABCD_Pattern_") == 0) {
             // Cleanup all related objects
             string baseName = sparam;
-            if(StringFind(baseName, "_") > 0) {
-                baseName = StringSubstr(baseName, 0, StringFind(baseName, "_", 13));
+            
+            // CRITICAL FIX: Safe string parsing
+            int underscorePos = StringFind(baseName, "_", 13);
+            if(underscorePos > 0) {
+                baseName = StringSubstr(baseName, 0, underscorePos);
             }
             
             string pointNames[4] = {"A", "B", "C", "D"};
