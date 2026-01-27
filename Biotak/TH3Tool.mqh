@@ -430,14 +430,11 @@ void UpdateAllTH3Objects() {
 //| مدیریت رویدادهای موس برای AB=CD (کلیک 3 نقطه)                   |
 //+------------------------------------------------------------------+
 void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
+    // Handle right-click cancel
     if(id == CHARTEVENT_MOUSE_MOVE) {
         int mouseState = (int)StringToInteger(sparam);
-        bool leftButtonDown = (mouseState & 1) == 1;
         bool rightButtonDown = (mouseState & 2) == 2;
-        double mx = (double)lparam;
-        double my = (double)dparam;
         
-        // Right-click cancels
         if(rightButtonDown && g_abcdDrawing) {
             g_abcdDrawing = false;
             g_abcdPointCount = 0;
@@ -454,74 +451,79 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             Print("✖️ AB=CD creation cancelled");
             return;
         }
+    }
+    
+    // Handle left-click to place points (on button release)
+    if(id == CHARTEVENT_CLICK && g_abcdDrawing) {
+        uint currentTime = GetTickCount();
+        if(currentTime - g_abcdLastClickTime < ABCD_DEBOUNCE_MS) return; // Debounce
+        g_abcdLastClickTime = currentTime;
         
-        // Left-click to place points
-        if(leftButtonDown && g_abcdDrawing) {
-            uint currentTime = GetTickCount();
-            if(currentTime - g_abcdLastClickTime < ABCD_DEBOUNCE_MS) return; // Debounce
-            g_abcdLastClickTime = currentTime;
+        double mx = (double)lparam;
+        double my = (double)dparam;
+        
+        int subWindow;
+        datetime clickTime;
+        double clickPrice;
+        if(!ChartXYToTimePrice(0, (int)mx, (int)my, subWindow, clickTime, clickPrice)) return;
+        
+        if(g_abcdPointCount == 0) {
+            // Place point A
+            g_abcdTimeA = clickTime;
+            g_abcdPriceA = clickPrice;
+            g_abcdPointCount = 1;
             
-            int subWindow;
-            datetime clickTime;
-            double clickPrice;
-            if(!ChartXYToTimePrice(0, (int)mx, (int)my, subWindow, clickTime, clickPrice)) return;
+            // Visual feedback
+            ObjectCreate(0, "ABCD_Temp_A", OBJ_TEXT, 0, clickTime, clickPrice);
+            ObjectSetString(0, "ABCD_Temp_A", OBJPROP_TEXT, "A");
+            ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_COLOR, clrYellow);
+            ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_FONTSIZE, 10);
+            ChartRedraw();
+            Print("✓ Point A placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+        }
+        else if(g_abcdPointCount == 1) {
+            // Place point B
+            g_abcdTimeB = clickTime;
+            g_abcdPriceB = clickPrice;
+            g_abcdPointCount = 2;
             
-            if(g_abcdPointCount == 0) {
-                // Place point A
-                g_abcdTimeA = clickTime;
-                g_abcdPriceA = clickPrice;
-                g_abcdPointCount = 1;
-                
-                // Visual feedback
-                ObjectCreate(0, "ABCD_Temp_A", OBJ_TEXT, 0, clickTime, clickPrice);
-                ObjectSetString(0, "ABCD_Temp_A", OBJPROP_TEXT, "A");
-                ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_COLOR, clrYellow);
-                ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_FONTSIZE, 10);
-                ChartRedraw();
-                Print("✓ Point A placed");
-            }
-            else if(g_abcdPointCount == 1) {
-                // Place point B
-                g_abcdTimeB = clickTime;
-                g_abcdPriceB = clickPrice;
-                g_abcdPointCount = 2;
-                
-                // Visual feedback
-                ObjectCreate(0, "ABCD_Temp_B", OBJ_TEXT, 0, clickTime, clickPrice);
-                ObjectSetString(0, "ABCD_Temp_B", OBJPROP_TEXT, "B");
-                ObjectSetInteger(0, "ABCD_Temp_B", OBJPROP_COLOR, clrYellow);
-                ObjectSetInteger(0, "ABCD_Temp_B", OBJPROP_FONTSIZE, 10);
-                
-                ObjectCreate(0, "ABCD_Temp_Line_AB", OBJ_TREND, 0, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB);
-                ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_COLOR, clrYellow);
-                ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_STYLE, STYLE_DOT);
-                ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_RAY_RIGHT, false);
-                ChartRedraw();
-                Print("✓ Point B placed");
-            }
-            else if(g_abcdPointCount == 2) {
-                // Place point C and complete pattern
-                g_abcdTimeC = clickTime;
-                g_abcdPriceC = clickPrice;
-                
-                // Create final pattern
-                string patternName = "ABCD_Pattern_" + IntegerToString((long)GetTickCount());
-                DrawABCDPattern(patternName, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB, g_abcdTimeC, g_abcdPriceC);
-                
-                // Cleanup temporary objects
-                ObjectDelete(0, "ABCD_Temp_A");
-                ObjectDelete(0, "ABCD_Temp_B");
-                ObjectDelete(0, "ABCD_Temp_C");
-                ObjectDelete(0, "ABCD_Temp_Line_AB");
-                ObjectDelete(0, "ABCD_Temp_Line_BC");
-                
-                // Reset state
-                g_abcdDrawing = false;
-                g_abcdPointCount = 0;
-                ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
-                ChartRedraw();
-                Print("✓ AB=CD pattern created: ", patternName);
-            }
+            // Visual feedback
+            ObjectCreate(0, "ABCD_Temp_B", OBJ_TEXT, 0, clickTime, clickPrice);
+            ObjectSetString(0, "ABCD_Temp_B", OBJPROP_TEXT, "B");
+            ObjectSetInteger(0, "ABCD_Temp_B", OBJPROP_COLOR, clrYellow);
+            ObjectSetInteger(0, "ABCD_Temp_B", OBJPROP_FONTSIZE, 10);
+            
+            ObjectCreate(0, "ABCD_Temp_Line_AB", OBJ_TREND, 0, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB);
+            ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_COLOR, clrYellow);
+            ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_STYLE, STYLE_DOT);
+            ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_RAY_RIGHT, false);
+            ChartRedraw();
+            Print("✓ Point B placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+        }
+        else if(g_abcdPointCount == 2) {
+            // Place point C and complete pattern
+            g_abcdTimeC = clickTime;
+            g_abcdPriceC = clickPrice;
+            
+            Print("✓ Point C placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+            
+            // Create final pattern
+            string patternName = "ABCD_Pattern_" + IntegerToString((long)GetTickCount());
+            DrawABCDPattern(patternName, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB, g_abcdTimeC, g_abcdPriceC);
+            
+            // Cleanup temporary objects
+            ObjectDelete(0, "ABCD_Temp_A");
+            ObjectDelete(0, "ABCD_Temp_B");
+            ObjectDelete(0, "ABCD_Temp_C");
+            ObjectDelete(0, "ABCD_Temp_Line_AB");
+            ObjectDelete(0, "ABCD_Temp_Line_BC");
+            
+            // Reset state
+            g_abcdDrawing = false;
+            g_abcdPointCount = 0;
+            ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
+            ChartRedraw();
+            Print("✅ AB=CD pattern created: ", patternName);
         }
     }
     
