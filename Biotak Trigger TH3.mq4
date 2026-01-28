@@ -96,14 +96,6 @@ void OnTimer()
     if(ObjectFind(0, g_factorLabelName) >= 0) {
         ObjectDelete(0, g_factorLabelName);
     }
-    // Clear the frequency label after timer fires
-    if(ObjectFind(0, g_frequencyLabelName) >= 0) {
-        ObjectDelete(0, g_frequencyLabelName);
-    }
-    // Clear TH3 Status label
-    if(ObjectFind(0, "TH3_Status_Label") >= 0) {
-        ObjectDelete(0, "TH3_Status_Label");
-    }
     // Also clear any comment (for backward compatibility)
     Comment("");
     // Kill the timer

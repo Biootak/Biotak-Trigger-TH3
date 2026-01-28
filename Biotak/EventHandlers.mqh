@@ -1879,6 +1879,21 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         }
     }
     
+    // Pass events to TH3 Tool FIRST (higher priority than custom price)
+    // CRITICAL: Pass ALL relevant events, not just when g_abcdDrawing is true
+    // This includes: CLICK (for drawing), MOUSE_MOVE (for cancel), DRAG (for adjusting), DELETE (for cleanup)
+    if(g_abcdDrawing || 
+       id == CHARTEVENT_OBJECT_DRAG || 
+       id == CHARTEVENT_OBJECT_DELETE ||
+       id == CHARTEVENT_MOUSE_MOVE) {
+        OnABCDMouseEvent(id, lparam, dparam, sparam);
+        
+        // Only block other handlers when actively drawing
+        if(g_abcdDrawing && id == CHARTEVENT_CLICK) {
+            return; // Don't process other click handlers when in ABCD drawing mode
+        }
+    }
+    
     // Handle chart click event for custom price selection
     if(id == CHARTEVENT_CLICK && g_waitingForCustomPriceClick)
     {
@@ -2077,7 +2092,4 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         g_redrawTHLevelsNeeded = true;
         RedrawAllObjects(true);
     }
-    
-    // Pass events to TH3 Tool for Drawing Logic (AB=CD Mode)
-    OnABCDMouseEvent(id, lparam, dparam, sparam);
 }

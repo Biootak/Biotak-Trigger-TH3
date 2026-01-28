@@ -101,12 +101,13 @@ bool CalculateABCDPointD(datetime tA, double pA, datetime tB, double pB,
     if(tD <= 0) tD = tC + (tC - tB); // Fallback
     
     // 8. Collinearity check (A, C, D should not be on same line)
+    // RELAXED: Only warn, don't fail - allow user to see the pattern
     double AC_slope = (pC - pA) / MathMax(1, (double)(tC - tA));
     double AD_slope = (pD - pA) / MathMax(1, (double)(tD - tA));
     
     if(MathAbs(AC_slope - AD_slope) < ABCD_COLLINEARITY_THRESHOLD) {
-        Print("❌ AB=CD Error: Points are collinear");
-        return false;
+        Print("⚠️ AB=CD Warning: Points A, C, D are nearly collinear (pattern may be weak)");
+        // Don't return false - allow pattern to be drawn
     }
     
     // 9. Final validation: D price must be reasonable
@@ -128,10 +129,21 @@ bool CalculateABCDPointD(datetime tA, double pA, datetime tB, double pB,
 void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, double pB,
                      datetime tC, double pC)
 {
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("🎨 DrawABCDPattern called | Name: ", mainObjName);
+    Print("   A: ", TimeToString(tA), " @ ", DoubleToString(pA, Digits));
+    Print("   B: ", TimeToString(tB), " @ ", DoubleToString(pB, Digits));
+    Print("   C: ", TimeToString(tC), " @ ", DoubleToString(pC, Digits));
+    #endif
+    
     datetime tD;
     double pD;
     
     if(!CalculateABCDPointD(tA, pA, tB, pB, tC, pC, tD, pD)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateABCDPointD failed - cleaning up temp objects");
+        #endif
+        
         // Cleanup partial objects
         string pointNames[4] = {"A", "B", "C", "D"};
         for(int i = 0; i < 4; i++) {
@@ -143,6 +155,10 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
         ObjectDelete(0, mainObjName + "_Info");
         return;
     }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ Point D calculated: ", TimeToString(tD), " @ ", DoubleToString(pD, Digits));
+    #endif
     
     double AB_Distance = MathAbs(pB - pA);
     bool isBullish = (pB > pA);
@@ -171,13 +187,22 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     pointPrices[2] = pC;
     pointPrices[3] = pD;
     
-    for(int i = 0; i < 4; i++) {
+    // Only draw labels for A, B, C (not D - target levels show D zone)
+    for(int i = 0; i < 3; i++) {  // Changed from 4 to 3
         string pointName = mainObjName + "_Point_" + pointNames[i];
-        bool isSelectable = (i < 3); // A, B, C draggable; D is not
+        bool isSelectable = true; // A, B, C are all draggable
         
         // Invisible drag point
         if(ObjectFind(0, pointName) < 0) {
-            ObjectCreate(0, pointName, OBJ_ARROW, 0, pointTimes[i], pointPrices[i]);
+            if(!ObjectCreate(0, pointName, OBJ_ARROW, 0, pointTimes[i], pointPrices[i])) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ Failed to create point ", pointNames[i], " | Error: ", GetLastError());
+                #endif
+            } else {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ Created point ", pointNames[i], " at ", TimeToString(pointTimes[i]), " @ ", DoubleToString(pointPrices[i], Digits));
+                #endif
+            }
             ObjectSetInteger(0, pointName, OBJPROP_COLOR, clrNONE);
             ObjectSetInteger(0, pointName, OBJPROP_ARROWCODE, 1);
             ObjectSetInteger(0, pointName, OBJPROP_WIDTH, 1);
@@ -186,6 +211,9 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
         } else {
             ObjectMove(0, pointName, 0, pointTimes[i], pointPrices[i]);
             ObjectSetInteger(0, pointName, OBJPROP_SELECTABLE, isSelectable);
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("🔄 Updated existing point ", pointNames[i]);
+            #endif
         }
         
         // Smart label positioning
@@ -215,7 +243,15 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
             }
             
             if(ObjectFind(0, labelName) < 0) {
-                ObjectCreate(0, labelName, OBJ_TEXT, 0, pointTimes[i], labelPrice);
+                if(!ObjectCreate(0, labelName, OBJ_TEXT, 0, pointTimes[i], labelPrice)) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("❌ Failed to create label ", pointNames[i], " | Error: ", GetLastError());
+                    #endif
+                } else {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("✅ Created label ", pointNames[i]);
+                    #endif
+                }
                 ObjectSetString(0, labelName, OBJPROP_TEXT, pointNames[i]);
                 ObjectSetInteger(0, labelName, OBJPROP_COLOR, inpABCDPointColor);
                 ObjectSetInteger(0, labelName, OBJPROP_FONTSIZE, 10);
@@ -225,6 +261,9 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
             } else {
                 ObjectMove(0, labelName, 0, pointTimes[i], labelPrice);
                 ObjectSetInteger(0, labelName, OBJPROP_ANCHOR, anchor);
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("🔄 Updated existing label ", pointNames[i]);
+                #endif
             }
         }
     }
@@ -232,7 +271,15 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     // Draw line AB (solid)
     string lineAB = mainObjName + "_Line_AB";
     if(ObjectFind(0, lineAB) < 0) {
-        ObjectCreate(0, lineAB, OBJ_TREND, 0, tA, pA, tB, pB);
+        if(!ObjectCreate(0, lineAB, OBJ_TREND, 0, tA, pA, tB, pB)) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ Failed to create Line AB | Error: ", GetLastError());
+            #endif
+        } else {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ Created Line AB");
+            #endif
+        }
         ObjectSetInteger(0, lineAB, OBJPROP_COLOR, inpABCDLineABColor);
         ObjectSetInteger(0, lineAB, OBJPROP_WIDTH, inpABCDLineWidth);
         ObjectSetInteger(0, lineAB, OBJPROP_STYLE, STYLE_SOLID);
@@ -247,7 +294,15 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     // Draw line BC (dotted)
     string lineBC = mainObjName + "_Line_BC";
     if(ObjectFind(0, lineBC) < 0) {
-        ObjectCreate(0, lineBC, OBJ_TREND, 0, tB, pB, tC, pC);
+        if(!ObjectCreate(0, lineBC, OBJ_TREND, 0, tB, pB, tC, pC)) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ Failed to create Line BC | Error: ", GetLastError());
+            #endif
+        } else {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ Created Line BC");
+            #endif
+        }
         ObjectSetInteger(0, lineBC, OBJPROP_COLOR, clrGray);
         ObjectSetInteger(0, lineBC, OBJPROP_WIDTH, 1);
         ObjectSetInteger(0, lineBC, OBJPROP_STYLE, STYLE_DOT);
@@ -347,17 +402,19 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
         }
     }
     
-    // Info label
+    // Info label (simplified - no D info since target levels show D zone)
     double pips_AB = AB_Distance / pipSize;
     double pips_BC = MathAbs(pC - pB) / pipSize;
-    double pips_CD = MathAbs(pD - pC) / pipSize;
     
-    string infoText = StringFormat("AB=CD | AB:%.1f | BC:%.1f | CD:%.1f | Freq:%.1f%%", 
-                                   pips_AB, pips_BC, pips_CD, frequency);
+    string infoText = StringFormat("AB=CD | AB:%.1f | BC:%.1f | Freq:%.1f%%", 
+                                   pips_AB, pips_BC, frequency);
     
     string infoLabel = mainObjName + "_Info";
+    datetime infoTime = tC + (tC - tB);  // Position info label after C
+    double infoPrice = isBullish ? (pC - labelOffset * 2) : (pC + labelOffset * 2);
+    
     if(ObjectFind(0, infoLabel) < 0) {
-        ObjectCreate(0, infoLabel, OBJ_TEXT, 0, tD, pD);
+        ObjectCreate(0, infoLabel, OBJ_TEXT, 0, infoTime, infoPrice);
         ObjectSetString(0, infoLabel, OBJPROP_TEXT, infoText);
         ObjectSetInteger(0, infoLabel, OBJPROP_COLOR, clrWhite);
         ObjectSetInteger(0, infoLabel, OBJPROP_FONTSIZE, 9);
@@ -365,9 +422,15 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
         ObjectSetInteger(0, infoLabel, OBJPROP_ANCHOR, ANCHOR_LEFT);
         ObjectSetInteger(0, infoLabel, OBJPROP_SELECTABLE, false);
     } else {
-        ObjectMove(0, infoLabel, 0, tD, pD);
+        ObjectMove(0, infoLabel, 0, infoTime, infoPrice);
         ObjectSetString(0, infoLabel, OBJPROP_TEXT, infoText);
     }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("🎨 DrawABCDPattern completed | Pattern: ", mainObjName);
+    Print("   Objects: Points(3:A,B,C) + Labels(3) + Lines(2) + Targets(4) + Zones(8) + Info(1)");
+    Print("   Note: Point D not shown - target levels indicate D zone");
+    #endif
     
     ChartRedraw();
 }
@@ -434,12 +497,12 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
     if(id == CHARTEVENT_MOUSE_MOVE) {
         int mouseState = (int)StringToInteger(sparam);
         bool rightButtonDown = (mouseState & 2) == 2;
+        bool leftButtonDown = (mouseState & 1) == 1;
         
         if(rightButtonDown && g_abcdDrawing) {
             g_abcdDrawing = false;
             g_abcdPointCount = 0;
             
-            // Cleanup temporary objects
             ObjectDelete(0, "ABCD_Temp_A");
             ObjectDelete(0, "ABCD_Temp_B");
             ObjectDelete(0, "ABCD_Temp_C");
@@ -451,12 +514,120 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             Print("✖️ AB=CD creation cancelled");
             return;
         }
+        
+        // ALTERNATIVE CLICK DETECTION: Use mouse button state change
+        // This is more reliable than CHARTEVENT_CLICK in MT4
+        static bool s_lastLeftButtonState = false;
+        
+        if(g_abcdDrawing && leftButtonDown && !s_lastLeftButtonState) {
+            // Left button just pressed (rising edge detection)
+            s_lastLeftButtonState = true;
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("🖱️ Left button pressed via MOUSE_MOVE | lparam=", lparam, " dparam=", dparam);
+            #endif
+            
+            // Debounce check
+            uint currentTime = GetTickCount();
+            if(currentTime - g_abcdLastClickTime < ABCD_DEBOUNCE_MS) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⏱️ Click debounced (too fast)");
+                #endif
+                return;
+            }
+            g_abcdLastClickTime = currentTime;
+            
+            // Get click coordinates
+            double mx = (double)lparam;
+            double my = (double)dparam;
+            
+            int subWindow;
+            datetime clickTime;
+            double clickPrice;
+            if(!ChartXYToTimePrice(0, (int)mx, (int)my, subWindow, clickTime, clickPrice)) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ ChartXYToTimePrice failed | mx=", mx, " my=", my);
+                #endif
+                return;
+            }
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ Click detected | time=", TimeToString(clickTime), " price=", DoubleToString(clickPrice, Digits), " | pointCount=", g_abcdPointCount);
+            #endif
+            
+            // Place point based on current count
+            if(g_abcdPointCount == 0) {
+                g_abcdTimeA = clickTime;
+                g_abcdPriceA = clickPrice;
+                g_abcdPointCount = 1;
+                
+                ObjectCreate(0, "ABCD_Temp_A", OBJ_TEXT, 0, clickTime, clickPrice);
+                ObjectSetString(0, "ABCD_Temp_A", OBJPROP_TEXT, "A");
+                ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_COLOR, clrYellow);
+                ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_FONTSIZE, 10);
+                ChartRedraw();
+                Print("✓ Point A placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+            }
+            else if(g_abcdPointCount == 1) {
+                g_abcdTimeB = clickTime;
+                g_abcdPriceB = clickPrice;
+                g_abcdPointCount = 2;
+                
+                ObjectCreate(0, "ABCD_Temp_B", OBJ_TEXT, 0, clickTime, clickPrice);
+                ObjectSetString(0, "ABCD_Temp_B", OBJPROP_TEXT, "B");
+                ObjectSetInteger(0, "ABCD_Temp_B", OBJPROP_COLOR, clrYellow);
+                ObjectSetInteger(0, "ABCD_Temp_B", OBJPROP_FONTSIZE, 10);
+                
+                ObjectCreate(0, "ABCD_Temp_Line_AB", OBJ_TREND, 0, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB);
+                ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_COLOR, clrYellow);
+                ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_STYLE, STYLE_DOT);
+                ObjectSetInteger(0, "ABCD_Temp_Line_AB", OBJPROP_RAY_RIGHT, false);
+                ChartRedraw();
+                Print("✓ Point B placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+            }
+            else if(g_abcdPointCount == 2) {
+                g_abcdTimeC = clickTime;
+                g_abcdPriceC = clickPrice;
+                
+                Print("✓ Point C placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+                
+                string patternName = "ABCD_Pattern_" + IntegerToString((long)GetTickCount());
+                DrawABCDPattern(patternName, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB, g_abcdTimeC, g_abcdPriceC);
+                
+                ObjectDelete(0, "ABCD_Temp_A");
+                ObjectDelete(0, "ABCD_Temp_B");
+                ObjectDelete(0, "ABCD_Temp_C");
+                ObjectDelete(0, "ABCD_Temp_Line_AB");
+                ObjectDelete(0, "ABCD_Temp_Line_BC");
+                
+                g_abcdDrawing = false;
+                g_abcdPointCount = 0;
+                ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
+                ChartRedraw();
+                Print("✅ AB=CD pattern created: ", patternName);
+            }
+        }
+        else if(!leftButtonDown && s_lastLeftButtonState) {
+            // Left button released
+            s_lastLeftButtonState = false;
+        }
+        
+        return;
     }
     
-    // Handle left-click to place points (on button release)
+    // Handle left-click to place points
     if(id == CHARTEVENT_CLICK && g_abcdDrawing) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("🔍 CHARTEVENT_CLICK received | lparam=", lparam, " dparam=", dparam, " sparam=", sparam, " | g_abcdPointCount=", g_abcdPointCount);
+        #endif
+        
         uint currentTime = GetTickCount();
-        if(currentTime - g_abcdLastClickTime < ABCD_DEBOUNCE_MS) return; // Debounce
+        if(currentTime - g_abcdLastClickTime < ABCD_DEBOUNCE_MS) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⏱️ Click debounced (too fast)");
+            #endif
+            return;
+        }
         g_abcdLastClickTime = currentTime;
         
         double mx = (double)lparam;
@@ -465,15 +636,22 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         int subWindow;
         datetime clickTime;
         double clickPrice;
-        if(!ChartXYToTimePrice(0, (int)mx, (int)my, subWindow, clickTime, clickPrice)) return;
+        if(!ChartXYToTimePrice(0, (int)mx, (int)my, subWindow, clickTime, clickPrice)) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ ChartXYToTimePrice failed | mx=", mx, " my=", my);
+            #endif
+            return;
+        }
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("✅ ChartXYToTimePrice success | time=", TimeToString(clickTime), " price=", DoubleToString(clickPrice, Digits));
+        #endif
         
         if(g_abcdPointCount == 0) {
-            // Place point A
             g_abcdTimeA = clickTime;
             g_abcdPriceA = clickPrice;
             g_abcdPointCount = 1;
             
-            // Visual feedback
             ObjectCreate(0, "ABCD_Temp_A", OBJ_TEXT, 0, clickTime, clickPrice);
             ObjectSetString(0, "ABCD_Temp_A", OBJPROP_TEXT, "A");
             ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_COLOR, clrYellow);
@@ -482,12 +660,10 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             Print("✓ Point A placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
         }
         else if(g_abcdPointCount == 1) {
-            // Place point B
             g_abcdTimeB = clickTime;
             g_abcdPriceB = clickPrice;
             g_abcdPointCount = 2;
             
-            // Visual feedback
             ObjectCreate(0, "ABCD_Temp_B", OBJ_TEXT, 0, clickTime, clickPrice);
             ObjectSetString(0, "ABCD_Temp_B", OBJPROP_TEXT, "B");
             ObjectSetInteger(0, "ABCD_Temp_B", OBJPROP_COLOR, clrYellow);
@@ -501,24 +677,20 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             Print("✓ Point B placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
         }
         else if(g_abcdPointCount == 2) {
-            // Place point C and complete pattern
             g_abcdTimeC = clickTime;
             g_abcdPriceC = clickPrice;
             
             Print("✓ Point C placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
             
-            // Create final pattern
             string patternName = "ABCD_Pattern_" + IntegerToString((long)GetTickCount());
             DrawABCDPattern(patternName, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB, g_abcdTimeC, g_abcdPriceC);
             
-            // Cleanup temporary objects
             ObjectDelete(0, "ABCD_Temp_A");
             ObjectDelete(0, "ABCD_Temp_B");
             ObjectDelete(0, "ABCD_Temp_C");
             ObjectDelete(0, "ABCD_Temp_Line_AB");
             ObjectDelete(0, "ABCD_Temp_Line_BC");
             
-            // Reset state
             g_abcdDrawing = false;
             g_abcdPointCount = 0;
             ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
