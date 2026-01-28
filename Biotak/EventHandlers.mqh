@@ -2092,4 +2092,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         g_redrawTHLevelsNeeded = true;
         RedrawAllObjects(true);
     }
+    
+    // Handle Wave Analyzer toggle (W key) - REMOVED
+    // Wave Analyzer feature removed per user request
 }

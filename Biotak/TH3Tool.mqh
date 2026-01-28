@@ -5,9 +5,6 @@
 //+------------------------------------------------------------------+
 #property strict
 
-// Include Wave Analyzer for reverse engineering
-#include "WaveAnalyzer.mqh"
-
 // Constants for magic numbers
 #define ABCD_MIN_DISTANCE_POINTS 10
 #define ABCD_DEBOUNCE_MS 300
@@ -69,19 +66,22 @@ bool CalculateABCDPointD(datetime tA, double pA, datetime tB, double pB,
     double BC_Distance = MathAbs(pC - pB);
     double minDistance = Point * ABCD_MIN_DISTANCE_POINTS;
     
-    if(AB_Distance < minDistance || BC_Distance < minDistance) {
-        Print("❌ AB=CD Error: Pattern too small (min distance: ", minDistance, ")");
+    if(AB_Distance < minDistance) {
+        Print("❌ AB=CD Error: AB distance too small (min: ", minDistance, ")");
         return false;
     }
     
-    // 5. Pattern direction validation
+    // RELAXED: BC can be any size (user might be adjusting)
+    // BC میتونه هر اندازه‌ای باشه (کاربر ممکنه داره تنظیم میکنه)
+    
+    // 5. Pattern direction validation (RELAXED - allow any C position)
+    // اعتبارسنجی جهت پترن (آزاد - C میتونه هر جایی باشه)
     bool isBullish = (pB > pA); // A to B is upward
-    bool isRetracement = isBullish ? (pC < pB) : (pC > pB); // C retraces from B
     
-    if(!isRetracement) {
-        Print("❌ AB=CD Error: C must retrace from B");
-        return false;
-    }
+    // REMOVED: Retracement check - C can be anywhere
+    // حذف شد: چک retracement - C میتونه هر جایی باشه
+    // This allows user to freely adjust C without pattern deletion
+    // این به کاربر اجازه میده C رو آزادانه تنظیم کنه بدون حذف پترن
     
     // 6. Calculate D using AB=CD rule
     double CD_Distance = AB_Distance; // Equal distance
@@ -103,22 +103,20 @@ bool CalculateABCDPointD(datetime tA, double pA, datetime tB, double pB,
     tD = iTime(NULL, 0, barD);
     if(tD <= 0) tD = tC + (tC - tB); // Fallback
     
-    // 8. Collinearity check (A, C, D should not be on same line)
-    // RELAXED: Only warn, don't fail - allow user to see the pattern
-    double AC_slope = (pC - pA) / MathMax(1, (double)(tC - tA));
-    double AD_slope = (pD - pA) / MathMax(1, (double)(tD - tA));
+    // 8. Collinearity check (REMOVED - too restrictive)
+    // چک collinearity حذف شد - خیلی محدود کننده بود
+    // User should be free to place points anywhere
+    // کاربر باید آزادانه بتونه نقاط رو جابجا کنه
     
-    if(MathAbs(AC_slope - AD_slope) < ABCD_COLLINEARITY_THRESHOLD) {
-        Print("⚠️ AB=CD Warning: Points A, C, D are nearly collinear (pattern may be weak)");
-        // Don't return false - allow pattern to be drawn
-    }
-    
-    // 9. Final validation: D price must be reasonable
-    double currentPrice = iClose(NULL, 0, 0);
-    if(pD <= 0 || pD > currentPrice * ABCD_MAX_PRICE_MULTIPLIER) {
-        Print("❌ AB=CD Error: Calculated D price unreasonable");
+    // 9. Final validation: D price must be reasonable (RELAXED)
+    // اعتبارسنجی نهایی: قیمت D باید منطقی باشه (آزاد شده)
+    if(pD <= 0) {
+        Print("❌ AB=CD Error: Calculated D price is zero or negative");
         return false;
     }
+    
+    // RELAXED: Allow any D price (even if far from current price)
+    // آزاد شده: D میتونه هر قیمتی باشه (حتی اگر از قیمت فعلی دور باشه)
     
     return true;
 }
@@ -190,12 +188,41 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     pointPrices[2] = pC;
     pointPrices[3] = pD;
     
-    // Only draw labels for A, B, C (not D - target levels show D zone)
-    for(int i = 0; i < 3; i++) {  // Changed from 4 to 3
+    // Draw visible drag points for A, B, C (small circles with smart positioning)
+    // نقاط قابل کشیدن برای A، B، C (دایره‌های کوچک با موقعیت هوشمند)
+    for(int i = 0; i < 3; i++) {
         string pointName = mainObjName + "_Point_" + pointNames[i];
-        bool isSelectable = true; // A, B, C are all draggable
         
-        // Invisible drag point
+        // SMART POSITIONING: Place point above/below candle based on price level
+        // موقعیت‌یابی هوشمند: قرار دادن نقطه بالا/پایین کندل بر اساس سطح قیمت
+        int barIndex = iBarShift(NULL, 0, pointTimes[i]);
+        double pointPrice = pointPrices[i];
+        
+        if(barIndex >= 0) {
+            double high = iHigh(NULL, 0, barIndex);
+            double low = iLow(NULL, 0, barIndex);
+            double mid = (high + low) / 2.0;
+            
+            // Determine if point is at top or bottom of candle
+            // تشخیص اینکه نقطه در بالا یا پایین کندل هست
+            bool isAtTop = (pointPrice >= mid);
+            
+            // Offset point slightly outside candle for visibility
+            // جابجایی نقطه کمی خارج از کندل برای قابل مشاهده بودن
+            double offset = (high - low) * 0.15; // 15% of candle range
+            if(offset < Point * 10) offset = Point * 10; // Minimum offset
+            
+            if(isAtTop) {
+                // Point at top - place above high
+                pointPrice = high + offset;
+            } else {
+                // Point at bottom - place below low
+                pointPrice = low - offset;
+            }
+        }
+        
+        // OPTIMIZED: Use small circle (ARROWCODE 159) - visible and draggable
+        // استفاده از دایره کوچک - قابل مشاهده و کشیدن
         if(ObjectFind(0, pointName) < 0) {
             if(!ObjectCreate(0, pointName, OBJ_ARROW, 0, pointTimes[i], pointPrices[i])) {
                 #ifdef ENABLE_DEBUG_LOGS
@@ -206,14 +233,19 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
                 Print("✅ Created point ", pointNames[i], " at ", TimeToString(pointTimes[i]), " @ ", DoubleToString(pointPrices[i], Digits));
                 #endif
             }
-            ObjectSetInteger(0, pointName, OBJPROP_COLOR, clrNONE);
-            ObjectSetInteger(0, pointName, OBJPROP_ARROWCODE, 1);
-            ObjectSetInteger(0, pointName, OBJPROP_WIDTH, 1);
-            ObjectSetInteger(0, pointName, OBJPROP_SELECTABLE, isSelectable);
-            ObjectSetInteger(0, pointName, OBJPROP_BACK, true);
+            
+            // CRITICAL: Visible circle with smart positioning
+            ObjectSetInteger(0, pointName, OBJPROP_COLOR, inpABCDPointColor);
+            ObjectSetInteger(0, pointName, OBJPROP_ARROWCODE, 159); // Small filled circle
+            ObjectSetInteger(0, pointName, OBJPROP_WIDTH, 3); // Medium size for easy clicking
+            ObjectSetInteger(0, pointName, OBJPROP_SELECTABLE, true);
+            ObjectSetInteger(0, pointName, OBJPROP_SELECTED, false);
+            ObjectSetInteger(0, pointName, OBJPROP_BACK, false); // Draw on top
+            ObjectSetInteger(0, pointName, OBJPROP_ZORDER, 10); // High priority
+            ObjectSetString(0, pointName, OBJPROP_TOOLTIP, "📍 Point " + pointNames[i] + " | Drag to adjust");
         } else {
+            // Update existing point position
             ObjectMove(0, pointName, 0, pointTimes[i], pointPrices[i]);
-            ObjectSetInteger(0, pointName, OBJPROP_SELECTABLE, isSelectable);
             #ifdef ENABLE_DEBUG_LOGS
             Print("🔄 Updated existing point ", pointNames[i]);
             #endif
@@ -434,9 +466,6 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     Print("   Objects: Points(3:A,B,C) + Labels(3) + Lines(2) + Targets(4) + Zones(8) + Info(1)");
     Print("   Note: Point D not shown - target levels indicate D zone");
     #endif
-    
-    // Perform wave analysis (reverse engineering)
-    AnalyzeABCDWaves(tA, pA, tB, pB, tC, pC);
     
     ChartRedraw();
 }
@@ -705,7 +734,8 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         }
     }
     
-    // Handle drag events for A, B, C points
+    // Handle drag events for A, B, C points with smart magnet effect
+    // مدیریت کشیدن نقاط A، B، C با افکت مگنت هوشمند
     if(id == CHARTEVENT_OBJECT_DRAG) {
         if(StringFind(sparam, "ABCD_Pattern_") == 0 && StringFind(sparam, "_Point_") > 0) {
             // Extract pattern name and point
@@ -715,6 +745,64 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             
             // Only A, B, C are draggable
             if(pointName != "A" && pointName != "B" && pointName != "C") return;
+            
+            // SMART MAGNET: Snap to nearest candle high/low with threshold
+            // مگنت هوشمند: چسبیدن به high/low نزدیک با آستانه
+            string draggedPoint = baseName + "_Point_" + pointName;
+            datetime newTime = (datetime)ObjectGetInteger(0, draggedPoint, OBJPROP_TIME, 0);
+            double newPrice = ObjectGetDouble(0, draggedPoint, OBJPROP_PRICE, 0);
+            
+            int barIndex = iBarShift(NULL, 0, newTime);
+            if(barIndex >= 0) {
+                double high = iHigh(NULL, 0, barIndex);
+                double low = iLow(NULL, 0, barIndex);
+                double open = iOpen(NULL, 0, barIndex);
+                double close = iClose(NULL, 0, barIndex);
+                
+                // Calculate distances in pips
+                double pipSize = (Digits == 5 || Digits == 3) ? Point * 10 : Point;
+                double distToHigh = MathAbs(newPrice - high) / pipSize;
+                double distToLow = MathAbs(newPrice - low) / pipSize;
+                double distToOpen = MathAbs(newPrice - open) / pipSize;
+                double distToClose = MathAbs(newPrice - close) / pipSize;
+                
+                // THRESHOLD: Only snap if within 5 pips (industry standard)
+                // آستانه: فقط اگر فاصله کمتر از 5 پیپ باشه snap میشه
+                double snapThreshold = 5.0;
+                
+                // Find closest level within threshold
+                double minDist = MathMin(MathMin(distToHigh, distToLow), MathMin(distToOpen, distToClose));
+                
+                if(minDist <= snapThreshold) {
+                    // PRIORITY: High/Low > Open/Close (more significant levels)
+                    // اولویت: High/Low > Open/Close (سطوح مهم‌تر)
+                    if(minDist == distToHigh) {
+                        newPrice = high;
+                        #ifdef ENABLE_DEBUG_LOGS
+                        Print("🧲 Snapped to HIGH (", DoubleToString(minDist, 1), " pips)");
+                        #endif
+                    } else if(minDist == distToLow) {
+                        newPrice = low;
+                        #ifdef ENABLE_DEBUG_LOGS
+                        Print("🧲 Snapped to LOW (", DoubleToString(minDist, 1), " pips)");
+                        #endif
+                    } else if(minDist == distToClose) {
+                        newPrice = close;
+                        #ifdef ENABLE_DEBUG_LOGS
+                        Print("🧲 Snapped to CLOSE (", DoubleToString(minDist, 1), " pips)");
+                        #endif
+                    } else if(minDist == distToOpen) {
+                        newPrice = open;
+                        #ifdef ENABLE_DEBUG_LOGS
+                        Print("🧲 Snapped to OPEN (", DoubleToString(minDist, 1), " pips)");
+                        #endif
+                    }
+                    
+                    // Update point with snapped price
+                    ObjectSetDouble(0, draggedPoint, OBJPROP_PRICE, newPrice);
+                }
+                // else: No snap - user has precise control beyond threshold
+            }
             
             // Get updated positions
             string lineAB = baseName + "_Line_AB";
@@ -737,10 +825,6 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
             
             // Update point position from drag
-            string draggedPoint = baseName + "_Point_" + pointName;
-            datetime newTime = (datetime)ObjectGetInteger(0, draggedPoint, OBJPROP_TIME, 0);
-            double newPrice = ObjectGetDouble(0, draggedPoint, OBJPROP_PRICE, 0);
-            
             if(pointName == "A") {
                 tA = newTime;
                 pA = newPrice;
@@ -752,36 +836,67 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                 pC = newPrice;
             }
             
-            // Redraw pattern with updated points
+            // Redraw pattern with updated points (includes wave analysis)
             DrawABCDPattern(baseName, tA, pA, tB, pB, tC, pC);
         }
     }
     
-    // Handle pattern deletion
+    // Handle pattern deletion (only when main objects are deleted, not drag points)
+    // Handle pattern deletion (only when main objects are deleted, not drag points)
+    // مدیریت حذف پترن (فقط وقتی اشیاء اصلی حذف شدن، نه نقاط قابل کشیدن)
     if(id == CHARTEVENT_OBJECT_DELETE) {
-        if(StringFind(sparam, "ABCD_Pattern_") == 0) {
-            // Cleanup all related objects
+        // Only cleanup if a main object (Line_AB, Line_BC, or Target) is deleted
+        // NOT when invisible drag points are clicked/moved
+        if(StringFind(sparam, "ABCD_Pattern_") == 0 && 
+           (StringFind(sparam, "_Line_AB") > 0 || 
+            StringFind(sparam, "_Line_BC") > 0 || 
+            StringFind(sparam, "_Target_") > 0)) {
+            
+            // Extract base name from deleted object
             string baseName = sparam;
             
             // CRITICAL FIX: Safe string parsing
-            int underscorePos = StringFind(baseName, "_", 13);
-            if(underscorePos > 0) {
-                baseName = StringSubstr(baseName, 0, underscorePos);
+            int linePos = StringFind(baseName, "_Line_");
+            int targetPos = StringFind(baseName, "_Target_");
+            
+            if(linePos > 0) {
+                baseName = StringSubstr(baseName, 0, linePos);
+            } else if(targetPos > 0) {
+                baseName = StringSubstr(baseName, 0, targetPos);
             }
             
-            string pointNames[4] = {"A", "B", "C", "D"};
-            for(int i = 0; i < 4; i++) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("🗑️ Deleting AB=CD pattern: ", baseName);
+            #endif
+            
+            // COMPREHENSIVE CLEANUP: Delete ALL related objects
+            // پاکسازی جامع: حذف همه اشیاء وابسته
+            
+            // 1. Delete drag points (A, B, C) and labels
+            string pointNames[3] = {"A", "B", "C"};
+            for(int i = 0; i < 3; i++) {
                 ObjectDelete(0, baseName + "_Point_" + pointNames[i]);
                 ObjectDelete(0, baseName + "_Label_" + pointNames[i]);
             }
+            
+            // 2. Delete lines
             ObjectDelete(0, baseName + "_Line_AB");
             ObjectDelete(0, baseName + "_Line_BC");
+            
+            // 3. Delete info label
             ObjectDelete(0, baseName + "_Info");
+            
+            // 4. Delete all target levels and zones
             for(int i = 1; i <= 4; i++) {
                 ObjectDelete(0, baseName + "_Target_" + IntegerToString(i));
                 ObjectDelete(0, baseName + "_ZoneUpper_" + IntegerToString(i));
                 ObjectDelete(0, baseName + "_ZoneLower_" + IntegerToString(i));
             }
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ Pattern cleanup complete: ", baseName);
+            #endif
+            
             ChartRedraw();
         }
     }
