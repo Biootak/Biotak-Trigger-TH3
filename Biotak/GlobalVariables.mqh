@@ -75,10 +75,12 @@ static string g_frequencyLabelName = "Biotak_Frequency_Label"; // Name for TH3 f
 static double g_th3FrequencyOverride = 0.0; // Override for TH3 frequency (0 = use input parameter)
 static int g_th3FrequencyIndex = 16; // Current frequency index (default: 28.125% at index 16)
 
-// AB=CD Pattern State (3-point input: A, B, C → calculates D)
-// حالت پترن AB=CD (ورودی 3 نقطه: A, B, C → محاسبه D)
+// AB=CD Pattern State (4-point input: X, A, B, C → calculates D)
+// حالت پترن AB=CD (ورودی 4 نقطه: X, A, B, C → محاسبه D)
 static bool g_abcdDrawing = false;           // آیا در حال رسم AB=CD هستیم؟
-static int g_abcdPointCount = 0;             // تعداد نقاط کلیک شده (0, 1, 2, 3)
+static int g_abcdPointCount = 0;             // تعداد نقاط کلیک شده (0, 1, 2, 3, 4)
+static datetime g_abcdTimeX = 0;             // زمان نقطه X (شروع موج اول)
+static double g_abcdPriceX = 0.0;            // قیمت نقطه X
 static datetime g_abcdTimeA = 0;             // زمان نقطه A
 static double g_abcdPriceA = 0.0;            // قیمت نقطه A
 static datetime g_abcdTimeB = 0;             // زمان نقطه B
@@ -86,6 +88,9 @@ static double g_abcdPriceB = 0.0;            // قیمت نقطه B
 static datetime g_abcdTimeC = 0;             // زمان نقطه C
 static double g_abcdPriceC = 0.0;            // قیمت نقطه C
 static uint g_abcdLastClickTime = 0;         // آخرین زمان کلیک (برای debounce)
+
+// NOTE: We now collect 4 points (X, A, B, C) for proper 3-wave analysis
+// توجه: الان 4 نقطه جمع می‌کنیم (X, A, B, C) برای تحلیل درست 3 موج
 
 // Active pattern tracking (for info label display)
 // ردیابی پترن فعال (برای نمایش info label)

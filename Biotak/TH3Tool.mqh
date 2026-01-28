@@ -55,6 +55,102 @@ void SetActiveABCDPattern(string patternName)
 }
 
 //+------------------------------------------------------------------+
+//| Calculate Optimal Default Frequency                             |
+//| محاسبه بهترین فرکانس پیش‌فرض                                    |
+//| Analyzes all frequencies to find best default for Steps 3,5,7   |
+//+------------------------------------------------------------------+
+double CalculateOptimalDefaultFrequency()
+{
+    // تحلیل ریاضی:
+    // برای اینکه D روی Step N قرار بگیرد:
+    // frequency = 100 / N
+    // 
+    // Step 3: 100/3 = 33.333%
+    // Step 5: 100/5 = 20.0%
+    // Step 7: 100/7 = 14.286%
+    
+    // جستجو در آرایه فرکانس‌ها برای نزدیک‌ترین مقادیر
+    double idealFrequencies[3];
+    idealFrequencies[0] = 100.0 / 3.0;  // 33.333% for Step 3
+    idealFrequencies[1] = 100.0 / 5.0;  // 20.0% for Step 5
+    idealFrequencies[2] = 100.0 / 7.0;  // 14.286% for Step 7
+    
+    int bestIndices[3];
+    double minErrors[3];
+    
+    // Initialize arrays
+    for(int i = 0; i < 3; i++) {
+        bestIndices[i] = -1;
+        minErrors[i] = 1000000.0;
+    }
+    
+    // پیدا کردن نزدیک‌ترین فرکانس برای هر گام
+    for(int i = 0; i < 3; i++)
+    {
+        double minError = 1000000.0;
+        int bestIdx = -1;
+        
+        for(int j = 0; j < TH3_FREQUENCY_COUNT; j++)
+        {
+            double error = MathAbs(TH3_TEST_FREQUENCIES[j] - idealFrequencies[i]);
+            if(error < minError)
+            {
+                minError = error;
+                bestIdx = j;
+            }
+        }
+        
+        bestIndices[i] = bestIdx;
+        minErrors[i] = minError;
+    }
+    
+    // نمایش نتایج تحلیل
+    Print("========================================");
+    Print("📊 OPTIMAL DEFAULT FREQUENCY ANALYSIS");
+    Print("========================================");
+    Print("Step 3 (Ideal: 33.333%):");
+    Print("  → Closest: ", DoubleToString(TH3_TEST_FREQUENCIES[bestIndices[0]], 3), 
+          "% (Index: ", bestIndices[0], ", Error: ", DoubleToString(minErrors[0], 3), "%)");
+    Print("Step 5 (Ideal: 20.0%):");
+    Print("  → Closest: ", DoubleToString(TH3_TEST_FREQUENCIES[bestIndices[1]], 3), 
+          "% (Index: ", bestIndices[1], ", Error: ", DoubleToString(minErrors[1], 3), "%)");
+    Print("Step 7 (Ideal: 14.286%):");
+    Print("  → Closest: ", DoubleToString(TH3_TEST_FREQUENCIES[bestIndices[2]], 3), 
+          "% (Index: ", bestIndices[2], ", Error: ", DoubleToString(minErrors[2], 3), "%)");
+    Print("========================================");
+    
+    // انتخاب بهترین فرکانس: میانگین وزن‌دار بر اساس اهمیت هر گام
+    // Step 5 مهم‌ترین است (وزن 50%)
+    // Step 3 و 7 هر کدام 25% وزن دارند
+    double weightedFreq = (TH3_TEST_FREQUENCIES[bestIndices[0]] * 0.25) +
+                          (TH3_TEST_FREQUENCIES[bestIndices[1]] * 0.50) +
+                          (TH3_TEST_FREQUENCIES[bestIndices[2]] * 0.25);
+    
+    // پیدا کردن نزدیک‌ترین فرکانس در آرایه به میانگین وزن‌دار
+    double minError = 1000000.0;
+    int bestDefaultIdx = -1;
+    
+    for(int i = 0; i < TH3_FREQUENCY_COUNT; i++)
+    {
+        double error = MathAbs(TH3_TEST_FREQUENCIES[i] - weightedFreq);
+        if(error < minError)
+        {
+            minError = error;
+            bestDefaultIdx = i;
+        }
+    }
+    
+    double bestDefault = TH3_TEST_FREQUENCIES[bestDefaultIdx];
+    
+    Print("🎯 RECOMMENDED DEFAULT FREQUENCY:");
+    Print("  Weighted Average: ", DoubleToString(weightedFreq, 3), "%");
+    Print("  Best Match: ", DoubleToString(bestDefault, 3), "% (Index: ", bestDefaultIdx, ")");
+    Print("========================================");
+    
+    return bestDefault;
+}
+
+//+------------------------------------------------------------------+
 //| Get Current TH3 Frequency (with override support)               |
 //+------------------------------------------------------------------+
 double GetCurrentTH3Frequency() {
@@ -67,6 +163,1086 @@ double GetCurrentTH3Frequency() {
     
     // Fallback to safe default
     return 28.125;
+}
+
+//+------------------------------------------------------------------+
+//| Analyze Three-Wave Pattern (XA, AB, BC)                         |
+//| تحلیل الگوی سه موجی (XA، AB، BC)                                 |
+//| Returns comprehensive wave analysis for frequency selection     |
+//+------------------------------------------------------------------+
+struct WaveAnalysis {
+    // Wave lengths (price)
+    double XA_Distance;
+    double AB_Distance;
+    double BC_Distance;
+    
+    // Wave durations (time)
+    int XA_Minutes;
+    int AB_Minutes;
+    int BC_Minutes;
+    
+    // Wave speeds (pips per minute)
+    double XA_Speed;
+    double AB_Speed;
+    double BC_Speed;
+    
+    // Wave ratios
+    double AB_XA_Ratio;      // AB/XA (Fibonacci: 0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618)
+    double BC_AB_Ratio;      // BC/AB
+    
+    // Time ratios
+    double AB_XA_TimeRatio;  // زمان AB / زمان XA
+    double BC_AB_TimeRatio;  // زمان BC / زمان AB
+    
+    // Speed ratios
+    double AB_XA_SpeedRatio; // سرعت AB / سرعت XA
+    double BC_AB_SpeedRatio; // سرعت BC / سرعت AB
+    
+    // Pattern characteristics
+    bool isImpulsive;        // آیا الگو impulsive است (موج‌های قوی)
+    bool isCorrectional;     // آیا الگو correctional است (اصلاح)
+    double avgSpeed;         // میانگین سرعت سه موج
+    double speedConsistency; // ثبات سرعت (0-1، 1 = ثبات کامل)
+};
+
+WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
+                                datetime tB, double pB, datetime tC, double pC)
+{
+    WaveAnalysis analysis;
+    double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
+    
+    // محاسبه طول موج‌ها (قیمت)
+    analysis.XA_Distance = MathAbs(pA - pX);
+    analysis.AB_Distance = MathAbs(pB - pA);
+    analysis.BC_Distance = MathAbs(pC - pB);
+    
+    // محاسبه مدت زمان موج‌ها (دقیقه)
+    analysis.XA_Minutes = (int)((tA - tX) / 60);
+    analysis.AB_Minutes = (int)((tB - tA) / 60);
+    analysis.BC_Minutes = (int)((tC - tB) / 60);
+    
+    // جلوگیری از تقسیم بر صفر
+    if(analysis.XA_Minutes <= 0) analysis.XA_Minutes = 1;
+    if(analysis.AB_Minutes <= 0) analysis.AB_Minutes = 1;
+    if(analysis.BC_Minutes <= 0) analysis.BC_Minutes = 1;
+    
+    // محاسبه سرعت موج‌ها (پیپ در دقیقه)
+    analysis.XA_Speed = (analysis.XA_Distance / pipSize) / analysis.XA_Minutes;
+    analysis.AB_Speed = (analysis.AB_Distance / pipSize) / analysis.AB_Minutes;
+    analysis.BC_Speed = (analysis.BC_Distance / pipSize) / analysis.BC_Minutes;
+    
+    // محاسبه نسبت‌های قیمت
+    analysis.AB_XA_Ratio = (analysis.XA_Distance > 0) ? (analysis.AB_Distance / analysis.XA_Distance) : 1.0;
+    analysis.BC_AB_Ratio = (analysis.AB_Distance > 0) ? (analysis.BC_Distance / analysis.AB_Distance) : 1.0;
+    
+    // محاسبه نسبت‌های زمان
+    analysis.AB_XA_TimeRatio = (double)analysis.AB_Minutes / analysis.XA_Minutes;
+    analysis.BC_AB_TimeRatio = (double)analysis.BC_Minutes / analysis.AB_Minutes;
+    
+    // محاسبه نسبت‌های سرعت
+    analysis.AB_XA_SpeedRatio = (analysis.XA_Speed > 0) ? (analysis.AB_Speed / analysis.XA_Speed) : 1.0;
+    analysis.BC_AB_SpeedRatio = (analysis.AB_Speed > 0) ? (analysis.BC_Speed / analysis.AB_Speed) : 1.0;
+    
+    // تشخیص نوع الگو
+    // Impulsive: موج‌ها قوی و سریع (سرعت بالا)
+    // Correctional: موج‌ها ضعیف و کند (سرعت پایین)
+    analysis.avgSpeed = (analysis.XA_Speed + analysis.AB_Speed + analysis.BC_Speed) / 3.0;
+    
+    // محاسبه ثبات سرعت (انحراف معیار نرمال شده)
+    double speedVariance = MathPow(analysis.XA_Speed - analysis.avgSpeed, 2) +
+                          MathPow(analysis.AB_Speed - analysis.avgSpeed, 2) +
+                          MathPow(analysis.BC_Speed - analysis.avgSpeed, 2);
+    double speedStdDev = MathSqrt(speedVariance / 3.0);
+    analysis.speedConsistency = (analysis.avgSpeed > 0) ? (1.0 - MathMin(speedStdDev / analysis.avgSpeed, 1.0)) : 0.5;
+    
+    // تشخیص impulsive vs correctional
+    // اگر سرعت میانگین بالا باشد → impulsive
+    // اگر سرعت میانگین پایین باشد → correctional
+    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
+    double dailyATRInPips = dailyATR / pipSize;
+    double referenceSpeed = dailyATRInPips / 1440.0;
+    
+    if(referenceSpeed <= 0) referenceSpeed = 0.1;
+    
+    double avgSpeedRatio = analysis.avgSpeed / referenceSpeed;
+    analysis.isImpulsive = (avgSpeedRatio > 1.2);      // سرعت بیش از 120% میانگین
+    analysis.isCorrectional = (avgSpeedRatio < 0.8);   // سرعت کمتر از 80% میانگین
+    
+    return analysis;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Wave Angle (Gann Angle)                               |
+//| محاسبه زاویه موج (زاویه Gann)                                    |
+//| Returns: Angle in degrees (0-90)                                |
+//| Logic: angle = atan(price_change / time_change)                 |
+//+------------------------------------------------------------------+
+double CalculateWaveAngle(datetime tStart, double pStart, datetime tEnd, double pEnd)
+{
+    // محاسبه تغییرات قیمت و زمان
+    double priceChange = MathAbs(pEnd - pStart);
+    int timeChangeMinutes = (int)((tEnd - tStart) / 60);
+    if(timeChangeMinutes <= 0) timeChangeMinutes = 1;
+    
+    // نرمال‌سازی: قیمت به پیپ
+    double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
+    double priceInPips = priceChange / pipSize;
+    
+    // محاسبه زاویه (degrees)
+    // نرمال‌سازی: 1 pip per minute = 45 degrees (Gann 1×1)
+    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
+    if(dailyATR <= 0 || dailyATR < Point * 10) {
+        double avgRange = 0;
+        for(int i = 1; i <= 20; i++) {
+            avgRange += (iHigh(NULL, PERIOD_D1, i) - iLow(NULL, PERIOD_D1, i));
+        }
+        dailyATR = avgRange / 20.0;
+    }
+    
+    double dailyATRInPips = dailyATR / pipSize;
+    double referenceSpeed = dailyATRInPips / 1440.0; // pips per minute
+    if(referenceSpeed <= 0) referenceSpeed = 0.1;
+    
+    // سرعت واقعی
+    double actualSpeed = priceInPips / timeChangeMinutes;
+    
+    // نسبت سرعت (1.0 = 45 degrees)
+    double speedRatio = actualSpeed / referenceSpeed;
+    
+    // تبدیل به زاویه
+    // speedRatio = 0 → 0°
+    // speedRatio = 1 → 45° (Gann 1×1)
+    // speedRatio = 2 → 63.43° (Gann 2×1)
+    // speedRatio = 3 → 71.57° (Gann 3×1)
+    // speedRatio → ∞ → 90°
+    double angle = MathArctan(speedRatio) * 180.0 / M_PI;
+    
+    // محدود کردن به بازه 0-90
+    if(angle < 0) angle = 0;
+    if(angle > 90) angle = 90;
+    
+    return angle;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Required Rest Candles Based on Angle                  |
+//| محاسبه تعداد کندل‌های استراحت مورد نیاز بر اساس زاویه            |
+//| Returns: Number of candles needed for rest/correction           |
+//| Logic based on Gann: Steeper angle → More rest needed           |
+//+------------------------------------------------------------------+
+int CalculateRequiredRestCandles(double angle, int movementCandles)
+{
+    // قوانین Gann برای استراحت:
+    // 90° (Spike): 3-4 candles rest
+    // 60° (Strong): 7-9 candles rest
+    // 45° (Balanced): 15-17 candles rest
+    // 30° (Slow): 26-33 candles rest
+    
+    int restCandles = 0;
+    
+    if(angle >= 80) {
+        // Spike (85-90°): خیلی تند
+        restCandles = 3 + (int)(movementCandles * 0.1);
+        if(restCandles > 4) restCandles = 4;
+    }
+    else if(angle >= 55) {
+        // Strong (55-80°): تند
+        restCandles = 7 + (int)(movementCandles * 0.15);
+        if(restCandles > 9) restCandles = 9;
+    }
+    else if(angle >= 40) {
+        // Balanced (40-55°): متعادل (نزدیک Gann 1×1)
+        restCandles = 15 + (int)(movementCandles * 0.2);
+        if(restCandles > 17) restCandles = 17;
+    }
+    else if(angle >= 25) {
+        // Slow (25-40°): کند
+        restCandles = 26 + (int)(movementCandles * 0.25);
+        if(restCandles > 33) restCandles = 33;
+    }
+    else {
+        // Very Slow (< 25°): خیلی کند
+        restCandles = 33 + (int)(movementCandles * 0.3);
+        if(restCandles > 50) restCandles = 50;
+    }
+    
+    return restCandles;
+}
+
+//+------------------------------------------------------------------+
+//| Determine Reference Timeframe Based on Wave Size                |
+//| تعیین تایم‌فریم مرجع بر اساس اندازه موج                          |
+//| Returns: TH percentage for reference timeframe                  |
+//| Logic: Wave size (in TH units) determines structure timeframe   |
+//+------------------------------------------------------------------+
+double DetermineReferenceTimeframe(double waveDistance, double currentTH)
+{
+    // محاسبه اندازه موج به واحد TH
+    double waveSizeInTH = (currentTH > 0) ? (waveDistance / currentTH) : 0;
+    
+    // قانون: هر موج باید 3 برابر TH یک تایم‌فریم باشه
+    // پس تایم‌فریم مرجع = waveSizeInTH / 3
+    
+    // پیدا کردن نزدیک‌ترین تایم‌فریم در آرایه فراکتال
+    double targetTHMultiplier = waveSizeInTH / 3.0;
+    
+    // جستجو در آرایه MODIFIED_FRACTAL_PERCENTAGES
+    int arraySize = ArraySize(MODIFIED_FRACTAL_PERCENTAGES);
+    double closestTH = MODIFIED_FRACTAL_PERCENTAGES[0];
+    double minDiff = 1000000.0;
+    
+    for(int i = 0; i < arraySize; i++) {
+        double testTH = MODIFIED_FRACTAL_PERCENTAGES[i];
+        double diff = MathAbs(testTH - (currentTH * targetTHMultiplier));
+        
+        if(diff < minDiff) {
+            minDiff = diff;
+            closestTH = testTH;
+        }
+    }
+    
+    return closestTH;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Consolidation Factor - ADVANCED (Gann-based)          |
+//| محاسبه ضریب Consolidation - پیشرفته (بر اساس Gann)             |
+//| Considers: angle, rest candles, energy buildup                  |
+//+------------------------------------------------------------------+
+double CalculateConsolidationFactor(datetime tA, double pA, datetime tB, double pB, 
+                                     datetime tC, double pC)
+{
+    // ========================================
+    // مرحله 1: محاسبه زاویه موج AB
+    // ========================================
+    double angleAB = CalculateWaveAngle(tA, pA, tB, pB);
+    
+    // ========================================
+    // مرحله 2: محاسبه تعداد کندل‌های AB و BC
+    // ========================================
+    int barA = iBarShift(NULL, 0, tA);
+    int barB = iBarShift(NULL, 0, tB);
+    int barC = iBarShift(NULL, 0, tC);
+    
+    int AB_Candles = MathAbs(barA - barB);
+    int BC_Candles = MathAbs(barB - barC);
+    
+    if(AB_Candles < 1) AB_Candles = 1;
+    if(BC_Candles < 1) BC_Candles = 1;
+    
+    // ========================================
+    // مرحله 3: محاسبه کندل‌های استراحت مورد نیاز
+    // ========================================
+    int requiredRestCandles = CalculateRequiredRestCandles(angleAB, AB_Candles);
+    
+    // ========================================
+    // مرحله 4: محاسبه نسبت استراحت واقعی به مورد نیاز
+    // ========================================
+    double restRatio = (double)BC_Candles / requiredRestCandles;
+    
+    // ========================================
+    // مرحله 5: محاسبه ضریب consolidation
+    // ========================================
+    double consolidationFactor = 0.0;
+    
+    if(restRatio < 0.3) {
+        // استراحت خیلی کم (< 30% مورد نیاز)
+        // انرژی زیاد جمع شده → breakout قوی
+        consolidationFactor = 0.9;
+    }
+    else if(restRatio < 0.6) {
+        // استراحت کم (30-60% مورد نیاز)
+        // انرژی متوسط جمع شده
+        consolidationFactor = 0.7;
+    }
+    else if(restRatio < 1.0) {
+        // استراحت نزدیک به کافی (60-100% مورد نیاز)
+        // انرژی کم جمع شده
+        consolidationFactor = 0.4;
+    }
+    else if(restRatio < 1.5) {
+        // استراحت کافی (100-150% مورد نیاز)
+        // حرکت عادی
+        consolidationFactor = 0.1;
+    }
+    else {
+        // استراحت زیاد (> 150% مورد نیاز)
+        // انرژی تخلیه شده
+        consolidationFactor = 0.0;
+    }
+    
+    // ========================================
+    // مرحله 6: تنظیم بر اساس زاویه
+    // ========================================
+    // زاویه تندتر → نیاز به استراحت بیشتر → consolidation بالاتر
+    if(angleAB >= 80) {
+        consolidationFactor *= 1.3; // Spike: +30%
+    }
+    else if(angleAB >= 55) {
+        consolidationFactor *= 1.15; // Strong: +15%
+    }
+    // else: Normal
+    
+    // محدود کردن به بازه 0-1
+    if(consolidationFactor > 1.0) consolidationFactor = 1.0;
+    if(consolidationFactor < 0.0) consolidationFactor = 0.0;
+    
+    return consolidationFactor;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Optimal Frequency from Wave Analysis                  |
+//| محاسبه فرکانس بهینه از تحلیل موج                                |
+//| Integrates: speed, consolidation, consistency, Fibonacci        |
+//+------------------------------------------------------------------+
+double CalculateFrequencyFromWaves(WaveAnalysis &waves)
+{
+    // استراتژی انتخاب فرکانس بر اساس تحلیل موج:
+    // 1. شروع با فرکانس پایه (Step 5 = 20%)
+    // 2. تنظیم بر اساس نوع الگو (Impulsive/Correctional)
+    // 3. تنظیم بر اساس سرعت دقیق (Gann-inspired)
+    // 4. تنظیم بر اساس ثبات سرعت
+    // 5. تنظیم بر اساس نسبت‌های Fibonacci
+    
+    double baseFrequency = 20.0; // پیش‌فرض برای Step 5
+    
+    // ========================================
+    // مرحله 1: تنظیم بر اساس نوع الگو
+    // ========================================
+    if(waves.isImpulsive) {
+        baseFrequency *= 1.3; // افزایش 30% برای موج‌های قوی
+    }
+    else if(waves.isCorrectional) {
+        baseFrequency *= 0.7; // کاهش 30% برای موج‌های ضعیف
+    }
+    
+    // ========================================
+    // مرحله 2: تنظیم دقیق بر اساس سرعت (Gann-inspired)
+    // ========================================
+    // محاسبه نسبت سرعت نسبت به ATR
+    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
+    double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
+    
+    if(dailyATR <= 0 || dailyATR < Point * 10) {
+        double avgRange = 0;
+        for(int i = 1; i <= 20; i++) {
+            avgRange += (iHigh(NULL, PERIOD_D1, i) - iLow(NULL, PERIOD_D1, i));
+        }
+        dailyATR = avgRange / 20.0;
+    }
+    
+    double dailyATRInPips = dailyATR / pipSize;
+    double referenceSpeed = dailyATRInPips / 1440.0;
+    if(referenceSpeed <= 0) referenceSpeed = 0.1;
+    
+    double avgSpeedRatio = waves.avgSpeed / referenceSpeed;
+    
+    // تنظیم دقیق بر اساس سرعت (منطق Gann)
+    double speedWeight = 1.0;
+    if(avgSpeedRatio >= 3.0) {
+        speedWeight = 1.5; // خیلی سریع
+    }
+    else if(avgSpeedRatio >= 2.0) {
+        speedWeight = 1.3; // سریع (Gann 2×1)
+    }
+    else if(avgSpeedRatio >= 1.5) {
+        speedWeight = 1.15; // نسبتاً سریع
+    }
+    else if(avgSpeedRatio >= 0.8 && avgSpeedRatio <= 1.2) {
+        speedWeight = 1.0; // متعادل (Gann 1×1)
+    }
+    else if(avgSpeedRatio >= 0.5) {
+        speedWeight = 0.85; // نسبتاً کند (Gann 1×2)
+    }
+    else if(avgSpeedRatio >= 0.33) {
+        speedWeight = 0.7; // کند
+    }
+    else {
+        speedWeight = 0.6; // خیلی کند
+    }
+    
+    baseFrequency *= speedWeight;
+    
+    // ========================================
+    // مرحله 3: تنظیم بر اساس ثبات سرعت
+    // ========================================
+    // اگر سرعت ثابت است، به محاسبات اعتماد بیشتری داریم
+    double consistencyFactor = 0.8 + (waves.speedConsistency * 0.4); // 0.8 تا 1.2
+    baseFrequency *= consistencyFactor;
+    
+    // ========================================
+    // مرحله 4: تنظیم بر اساس نسبت AB/XA (Fibonacci)
+    // ========================================
+    // اگر نزدیک به نسبت‌های Fibonacci باشد، الگو قوی‌تر است
+    double fibRatios[7] = {0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618};
+    double minFibDiff = 1000.0;
+    
+    for(int i = 0; i < 7; i++) {
+        double diff = MathAbs(waves.AB_XA_Ratio - fibRatios[i]);
+        if(diff < minFibDiff) minFibDiff = diff;
+    }
+    
+    // اگر نزدیک به Fibonacci باشد (< 0.1)، اعتماد بیشتر
+    if(minFibDiff < 0.1) {
+        baseFrequency *= 1.1; // افزایش 10%
+    }
+    
+    // ========================================
+    // مرحله 5: محدود کردن به بازه معتبر
+    // ========================================
+    if(baseFrequency < 3.125) baseFrequency = 3.125;
+    if(baseFrequency > 100.0) baseFrequency = 100.0;
+    
+    return baseFrequency;
+}
+//| محاسبه نسبت سرعت حرکت (الهام از Gann) - اصلاح شده              |
+//| Returns: Speed ratio relative to reference (1.0 = balanced)     |
+//| > 1.0 = Fast move, < 1.0 = Slow move                           |
+//+------------------------------------------------------------------+
+double CalculateMovementSpeed(datetime tA, double pA, datetime tB, double pB)
+{
+    // محاسبه تغییرات قیمت و زمان
+    double priceChange = MathAbs(pB - pA);
+    int timeChangeMinutes = (int)((tB - tA) / 60); // تبدیل به دقیقه
+    
+    if(timeChangeMinutes <= 0) return 1.0; // Default to balanced
+    
+    // نرمال‌سازی: قیمت به پیپ
+    double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
+    double priceInPips = priceChange / pipSize;
+    
+    // محاسبه سرعت: پیپ در دقیقه
+    double speed = priceInPips / timeChangeMinutes;
+    
+    // محاسبه سرعت مرجع (benchmark) بر اساس ATR
+    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
+    
+    // FIX: اگر ATR صفر یا خیلی کوچک است، از fallback استفاده کن
+    if(dailyATR <= 0 || dailyATR < Point * 10) {
+        // استفاده از میانگین محدوده کندل‌های اخیر
+        double avgRange = 0;
+        for(int i = 1; i <= 20; i++) {
+            avgRange += (iHigh(NULL, PERIOD_D1, i) - iLow(NULL, PERIOD_D1, i));
+        }
+        dailyATR = avgRange / 20.0;
+    }
+    
+    double dailyATRInPips = dailyATR / pipSize;
+    
+    // سرعت مرجع: ATR روزانه تقسیم بر 1440 دقیقه (یک روز)
+    double referenceSpeed = dailyATRInPips / 1440.0;
+    
+    // FIX: اگر هنوز هم صفر است، از مقدار پیش‌فرض استفاده کن
+    if(referenceSpeed <= 0) referenceSpeed = 0.1; // حداقل سرعت مرجع
+    
+    // نسبت سرعت: سرعت واقعی / سرعت مرجع
+    double speedRatio = speed / referenceSpeed;
+    
+    // محدود کردن نسبت به بازه معقول (0.1 تا 10)
+    if(speedRatio < 0.1) speedRatio = 0.1;
+    if(speedRatio > 10.0) speedRatio = 10.0;
+    
+    return speedRatio;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Speed Weight Factor - DEPRECATED                      |
+//| محاسبه ضریب وزنی بر اساس سرعت حرکت - منسوخ شده                 |
+//| DEPRECATED: Logic integrated into CalculateFrequencyFromWaves() |
+//| Kept for reference only                                         |
+//+------------------------------------------------------------------+
+double CalculateSpeedWeight(double speedRatio)
+{
+    // این تابع deprecated است - منطق در CalculateFrequencyFromWaves ادغام شده
+    // نگه داشته شده فقط برای مرجع
+    
+    double weight = 1.0;
+    
+    if(speedRatio >= 3.0) {
+        weight = 1.5;
+    }
+    else if(speedRatio >= 2.0) {
+        weight = 1.3;
+    }
+    else if(speedRatio >= 1.5) {
+        weight = 1.15;
+    }
+    else if(speedRatio >= 0.8 && speedRatio <= 1.2) {
+        weight = 1.0;
+    }
+    else if(speedRatio >= 0.5) {
+        weight = 0.85;
+    }
+    else if(speedRatio >= 0.33) {
+        weight = 0.7;
+    }
+    else {
+        weight = 0.6;
+    }
+    
+    return weight;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Time Symmetry Factor                                  |
+//| محاسبه ضریب تقارن زمانی بین AB و BC                             |
+//| Perfect symmetry (AB time = BC time) = 1.0                      |
+//+------------------------------------------------------------------+
+double CalculateTimeSymmetry(datetime tA, datetime tB, datetime tC)
+{
+    int timeAB = (int)((tB - tA) / 60); // دقیقه
+    int timeBC = (int)((tC - tB) / 60); // دقیقه
+    
+    if(timeAB <= 0 || timeBC <= 0) return 1.0;
+    
+    // نسبت تقارن: هر چه نزدیک‌تر به 1، تقارن بیشتر
+    double ratio = (timeAB > timeBC) ? ((double)timeBC / timeAB) : ((double)timeAB / timeBC);
+    
+    return ratio;
+}
+
+//+------------------------------------------------------------------+
+//| Frequency Search Result Structure                               |
+//| ساختار نتیجه جستجوی فرکانس                                      |
+//+------------------------------------------------------------------+
+struct FrequencySearchResult {
+    double frequency;        // فرکانس
+    int frequencyIndex;      // ایندکس در آرایه
+    int targetStep;          // گام هدف (3، 5، یا 7)
+    double errorPercent;     // درصد خطا
+    double calculatedD;      // قیمت محاسبه شده D
+    double targetPrice;      // قیمت هدف (Step N)
+    double errorPips;        // خطا به پیپ
+    double gannAngle;        // زاویه Gann موج AB
+    double angleWeight;      // ضریب وزنی زاویه
+    double timeSymmetry;     // تقارن زمانی AB/BC
+    double totalScore;       // امتیاز کل (کم‌تر = بهتر)
+};
+
+//+------------------------------------------------------------------+
+//| Calculate Pattern Quality (Wave Consistency Analysis)           |
+//| محاسبه کیفیت پترن (تحلیل ثبات موج‌ها)                           |
+//| Returns: 0-1 score (1 = perfect consistency)                    |
+//+------------------------------------------------------------------+
+//| Calculate Pattern Quality (Wave Consistency Analysis)           |
+//| محاسبه کیفیت پترن (تحلیل ثبات موج‌ها)                           |
+//| Returns: 0-1 score (1 = perfect consistency)                    |
+//| DEPRECATED: Use AnalyzeThreeWaves() instead for complete analysis|
+//+------------------------------------------------------------------+
+double CalculatePatternQuality(datetime tX, double pX, datetime tA, double pA,
+                                datetime tB, double pB, datetime tC, double pC)
+{
+    // این تابع deprecated است - از AnalyzeThreeWaves استفاده کنید
+    // نگه داشته شده برای backward compatibility
+    WaveAnalysis waves = AnalyzeThreeWaves(tX, pX, tA, pA, tB, pB, tC, pC);
+    return waves.speedConsistency;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Frequency Error for AB=CD Pattern                     |
+//| محاسبه خطای فرکانس برای پترن AB=CD                              |
+//| Returns: Error percentage (0 = perfect match)                   |
+//+------------------------------------------------------------------+
+double CalculateFrequencyError(double pA, double pB, double pC, 
+                               double frequency, int targetStep,
+                               double &calculatedD, double &targetPrice)
+{
+    // محاسبه مقادیر پایه
+    // baseUnit = AB × (frequency / 100) معادل TH است
+    double AB_Distance = MathAbs(pB - pA);
+    bool isBullish = (pB > pA);
+    double baseUnit = AB_Distance * (frequency / 100.0);
+    
+    // محاسبه D بر اساس قانون AB=CD
+    // در پترن AB=CD: فاصله CD باید برابر فاصله AB باشه
+    double pD;
+    if(isBullish) {
+        pD = pC + AB_Distance;
+    } else {
+        pD = pC - AB_Distance;
+    }
+    calculatedD = pD;
+    
+    // محاسبه قیمت هدف (Step N از C)
+    // Step N = C + (N × baseUnit)
+    double stepPrice;
+    if(isBullish) {
+        stepPrice = pC + (targetStep * baseUnit);
+    } else {
+        stepPrice = pC - (targetStep * baseUnit);
+    }
+    targetPrice = stepPrice;
+    
+    // محاسبه خطا: فاصله بین D و Step N
+    // خطا به صورت درصد از AB نمایش داده میشه
+    double error = MathAbs(pD - stepPrice);
+    double errorPercent = (error / AB_Distance) * 100.0;
+    
+    return errorPercent;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Fibonacci Deviation                                   |
+//| محاسبه انحراف از نسبت‌های Fibonacci                             |
+//| Returns: Minimum deviation from standard Fibonacci ratios       |
+//+------------------------------------------------------------------+
+double CalculateFibonacciDeviation(double ratio)
+{
+    // نسبت‌های استاندارد Fibonacci
+    double fibRatios[9] = {0.236, 0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618, 2.618};
+    
+    double minDeviation = 1000.0;
+    for(int i = 0; i < 9; i++) {
+        double deviation = MathAbs(ratio - fibRatios[i]);
+        if(deviation < minDeviation) {
+            minDeviation = deviation;
+        }
+    }
+    
+    return minDeviation;
+}
+
+//+------------------------------------------------------------------+
+//| Find Optimal Frequency for XABCD Pattern - COMPLETE ANALYSIS    |
+//| پیدا کردن بهترین فرکانس برای پترن XABCD - تحلیل کامل            |
+//| Multi-factor scoring: error, wave analysis, Fibonacci, symmetry |
+//+------------------------------------------------------------------+
+int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA, 
+                                datetime tB, double pB, datetime tC, double pC,
+                                FrequencySearchResult &results[],
+                                double maxErrorPercent = 5.0)
+{
+    // پاکسازی آرایه نتایج
+    ArrayResize(results, 0);
+    
+    double AB_Distance = MathAbs(pB - pA);
+    if(AB_Distance <= 0) return 0;
+    
+    double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
+    
+    // ========================================
+    // مرحله 1: تحلیل کامل موج (Wave Analysis)
+    // ========================================
+    WaveAnalysis waves = AnalyzeThreeWaves(tX, pX, tA, pA, tB, pB, tC, pC);
+    
+    // محاسبه فرکانس پیشنهادی بر اساس تحلیل موج
+    double suggestedFreq = CalculateFrequencyFromWaves(waves);
+    
+    // محاسبه سرعت و تقارن زمانی
+    double speedRatio = CalculateMovementSpeed(tA, pA, tB, pB);
+    double timeSymmetry = CalculateTimeSymmetry(tA, tB, tC);
+    
+    // محاسبه انحراف از Fibonacci
+    double fibDeviation = CalculateFibonacciDeviation(waves.AB_XA_Ratio);
+    
+    // محاسبه ضریب Consolidation (انرژی جمع شده برای breakout)
+    double consolidationFactor = CalculateConsolidationFactor(tA, pA, tB, pB, tC, pC);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("========================================");
+    Print("🔍 COMPLETE WAVE ANALYSIS (X-A-B-C):");
+    Print("   Wave Distances: XA=", DoubleToString(waves.XA_Distance/pipSize, 1), 
+          " | AB=", DoubleToString(waves.AB_Distance/pipSize, 1),
+          " | BC=", DoubleToString(waves.BC_Distance/pipSize, 1), " pips");
+    Print("   Wave Speeds: XA=", DoubleToString(waves.XA_Speed, 2), 
+          " | AB=", DoubleToString(waves.AB_Speed, 2),
+          " | BC=", DoubleToString(waves.BC_Speed, 2), " pips/min");
+    Print("   AB/XA Ratio: ", DoubleToString(waves.AB_XA_Ratio, 3), 
+          " (Fib Dev: ", DoubleToString(fibDeviation, 3), ")");
+    Print("   Speed Consistency: ", DoubleToString(waves.speedConsistency * 100, 1), "%");
+    Print("   Time Symmetry: ", DoubleToString(timeSymmetry * 100, 1), "%");
+    Print("   Consolidation Factor: ", DoubleToString(consolidationFactor * 100, 1), "% (Energy buildup)");
+    Print("   Pattern Type: ", waves.isImpulsive ? "Impulsive" : (waves.isCorrectional ? "Correctional" : "Balanced"));
+    Print("   Suggested Frequency: ", DoubleToString(suggestedFreq, 3), "%");
+    Print("   Speed Ratio: ", DoubleToString(speedRatio, 2), "x");
+    
+    // هشدار برای کیفیت پایین
+    if(waves.speedConsistency < 0.5) {
+        Print("   ⚠️ WARNING: Low speed consistency - results may be unreliable");
+    } else if(waves.speedConsistency < 0.7) {
+        Print("   ⚠️ CAUTION: Moderate speed consistency");
+    } else {
+        Print("   ✅ Good speed consistency");
+    }
+    
+    // هشدار برای consolidation بالا
+    if(consolidationFactor > 0.7) {
+        Print("   🔥 HIGH CONSOLIDATION: Expect strong breakout - using larger steps");
+    } else if(consolidationFactor > 0.4) {
+        Print("   ⚡ MODERATE CONSOLIDATION: Some energy buildup detected");
+    }
+    
+    Print("========================================");
+    #endif
+    
+    // ========================================
+    // مرحله 2: تعیین گام‌های هدف با اولویت‌بندی
+    // ========================================
+    int targetSteps[10] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    int primarySteps[3] = {3, 5, 7}; // مهم‌ترین گام‌ها
+    
+    // ========================================
+    // مرحله 3: جمع‌آوری فرکانس‌های candidate
+    // ========================================
+    bool candidateFreqs[63]; // TH3_FREQUENCY_COUNT = 63
+    ArrayInitialize(candidateFreqs, false);
+    
+    // روش 1: بر اساس فرمول ریاضی (100/N)
+    for(int stepIdx = 0; stepIdx < 3; stepIdx++)
+    {
+        int targetStep = primarySteps[stepIdx];
+        double idealFreq = 100.0 / targetStep;
+        
+        int closestIdx = 0;
+        double minDiff = 1000.0;
+        
+        for(int i = 0; i < TH3_FREQUENCY_COUNT; i++)
+        {
+            double diff = MathAbs(TH3_TEST_FREQUENCIES[i] - idealFreq);
+            if(diff < minDiff)
+            {
+                minDiff = diff;
+                closestIdx = i;
+            }
+        }
+        
+        // Mark ±5 فرکانس اطراف
+        int startIdx = MathMax(0, closestIdx - 5);
+        int endIdx = MathMin(TH3_FREQUENCY_COUNT - 1, closestIdx + 5);
+        
+        for(int i = startIdx; i <= endIdx; i++)
+        {
+            candidateFreqs[i] = true;
+        }
+    }
+    
+    // روش 2: بر اساس تحلیل موج (suggested frequency)
+    if(suggestedFreq > 0 && suggestedFreq <= 100.0)
+    {
+        int closestIdx = 0;
+        double minDiff = 1000.0;
+        
+        for(int i = 0; i < TH3_FREQUENCY_COUNT; i++)
+        {
+            double diff = MathAbs(TH3_TEST_FREQUENCIES[i] - suggestedFreq);
+            if(diff < minDiff)
+            {
+                minDiff = diff;
+                closestIdx = i;
+            }
+        }
+        
+        // Mark ±3 فرکانس اطراف suggested frequency
+        int startIdx = MathMax(0, closestIdx - 3);
+        int endIdx = MathMin(TH3_FREQUENCY_COUNT - 1, closestIdx + 3);
+        
+        for(int i = startIdx; i <= endIdx; i++)
+        {
+            candidateFreqs[i] = true;
+        }
+    }
+    
+    // ========================================
+    // مرحله 4: تست و امتیازدهی چندبعدی
+    // ========================================
+    for(int freqIdx = 0; freqIdx < TH3_FREQUENCY_COUNT; freqIdx++)
+    {
+        if(!candidateFreqs[freqIdx]) continue;
+        
+        double testFreq = TH3_TEST_FREQUENCIES[freqIdx];
+        
+        for(int stepIdx = 0; stepIdx < 10; stepIdx++)
+        {
+            int testStep = targetSteps[stepIdx];
+            double calcD, targetPrice;
+            
+            double errorPercent = CalculateFrequencyError(pA, pB, pC, testFreq, 
+                                                          testStep, calcD, targetPrice);
+            
+            // ========================================
+            // امتیازدهی چندبعدی (Multi-factor Scoring)
+            // ========================================
+            
+            // 1. اولویت Step (50% وزن)
+            double stepPriority = 1.0;
+            if(testStep == 5) {
+                stepPriority = 0.5;  // Step 5 مهم‌ترین (50% بهتر)
+            } else if(testStep == 3 || testStep == 7) {
+                stepPriority = 0.7;  // Step 3,7 خیلی مهم (30% بهتر)
+            } else if(testStep == 1) {
+                stepPriority = 0.9;  // Step 1 مهم (10% بهتر)
+            }
+            
+            // 2. خطای ریاضی (40% وزن)
+            double errorScore = errorPercent * 0.40;
+            
+            // 3. ثبات سرعت (20% وزن)
+            // کم‌تر = بهتر، پس (1 - consistency) × 20
+            double speedScore = (1.0 - waves.speedConsistency) * 20.0 * 0.20;
+            
+            // 4. تقارن زمانی (15% وزن)
+            // کم‌تر = بهتر، پس (1 - symmetry) × 100
+            double timeScore = (1.0 - timeSymmetry) * 100.0 * 0.15;
+            
+            // 5. انحراف از Fibonacci (15% وزن)
+            // کم‌تر = بهتر
+            double fibScore = fibDeviation * 100.0 * 0.15;
+            
+            // 6. تطابق با suggested frequency (10% وزن)
+            double freqDeviation = 0.0;
+            if(suggestedFreq > 0) {
+                freqDeviation = MathAbs(testFreq - suggestedFreq) / suggestedFreq;
+            }
+            double freqScore = freqDeviation * 100.0 * 0.10;
+            
+            // 7. Consolidation factor (5% وزن)
+            // اگر consolidation بالا باشه، فرکانس بالاتر (گام بزرگتر) ترجیح داده میشه
+            // پس فرکانس‌های پایین‌تر penalty می‌گیرن
+            double consolidationPenalty = 0.0;
+            if(consolidationFactor > 0.3) {
+                // اگر فرکانس کمتر از suggested باشه، penalty بده
+                if(testFreq < suggestedFreq) {
+                    double freqRatio = testFreq / suggestedFreq;
+                    consolidationPenalty = (1.0 - freqRatio) * consolidationFactor * 100.0 * 0.05;
+                }
+            }
+            
+            // امتیاز کل (کمتر = بهتر)
+            double totalScore = (errorScore + speedScore + timeScore + fibScore + freqScore + consolidationPenalty) * stepPriority;
+            
+            // ذخیره نتیجه
+            int size = ArraySize(results);
+            ArrayResize(results, size + 1);
+            
+            results[size].frequency = testFreq;
+            results[size].frequencyIndex = freqIdx;
+            results[size].targetStep = testStep;
+            results[size].errorPercent = errorPercent;
+            results[size].calculatedD = calcD;
+            results[size].targetPrice = targetPrice;
+            results[size].errorPips = MathAbs(calcD - targetPrice) / pipSize;
+            results[size].gannAngle = speedRatio;
+            results[size].angleWeight = waves.speedConsistency;
+            results[size].timeSymmetry = timeSymmetry;
+            results[size].totalScore = totalScore;
+        }
+    }
+    
+    // ========================================
+    // مرحله 5: مرتب‌سازی بر اساس امتیاز کل
+    // ========================================
+    int resultCount = ArraySize(results);
+    for(int i = 0; i < resultCount - 1; i++)
+    {
+        int minIdx = i;
+        for(int j = i + 1; j < resultCount; j++)
+        {
+            if(results[j].totalScore < results[minIdx].totalScore)
+            {
+                minIdx = j;
+            }
+        }
+        
+        if(minIdx != i)
+        {
+            FrequencySearchResult temp = results[i];
+            results[i] = results[minIdx];
+            results[minIdx] = temp;
+        }
+    }
+    
+    // ========================================
+    // مرحله 6: فیلتر کردن نتایج
+    // ========================================
+    int goodResults = 0;
+    for(int i = 0; i < resultCount; i++)
+    {
+        if(results[i].errorPercent <= maxErrorPercent)
+        {
+            goodResults++;
+        }
+        else
+        {
+            break;
+        }
+    }
+    
+    if(goodResults > 0)
+    {
+        ArrayResize(results, goodResults);
+        return goodResults;
+    }
+    else
+    {
+        // هیچ نتیجه با خطای کمتر از threshold نبود
+        // بهترین 10 نتیجه رو نگه دار
+        int keepCount = MathMin(10, resultCount);
+        ArrayResize(results, keepCount);
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ No results with error < ", maxErrorPercent, "%, keeping best ", keepCount, " results");
+        #endif
+        
+        return keepCount;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Auto-Select Best Frequency for Current AB=CD Pattern            |
+//| انتخاب خودکار بهترین فرکانس برای پترن AB=CD فعلی                |
+//+------------------------------------------------------------------+
+bool AutoSelectBestFrequency(string patternName)
+{
+    // پیدا کردن نقاط A، B، C از پترن
+    string lineAB = patternName + "_Line_AB";
+    string lineBC = patternName + "_Line_BC";
+    
+    if(ObjectFind(0, lineAB) < 0 || ObjectFind(0, lineBC) < 0) {
+        Print("❌ Pattern not found: ", patternName);
+        return false;
+    }
+    
+    datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
+    double pA = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 0);
+    datetime tB = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 1);
+    double pB = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 1);
+    datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
+    double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
+    
+    if(tA <= 0 || tB <= 0 || tC <= 0 || pA <= 0 || pB <= 0 || pC <= 0) {
+        Print("❌ Invalid pattern data");
+        return false;
+    }
+    
+    // For auto-select, we don't have X point stored in pattern
+    // Estimate X based on typical wave pattern structure
+    // برای انتخاب خودکار، نقطه X در پترن ذخیره نشده
+    // تخمین X بر اساس ساختار معمول الگوی موجی
+    
+    // محاسبه تعداد کندل‌های موج AB
+    int barA = iBarShift(NULL, 0, tA);
+    int barB = iBarShift(NULL, 0, tB);
+    int AB_Bars = barA - barB; // A قدیمی‌تر از B است
+    if(AB_Bars < 1) AB_Bars = 1;
+    
+    // تخمین زمان X: یک موج قبل از A (با فرض تقارن زمانی)
+    int barX = barA + AB_Bars; // X قدیمی‌تر از A
+    datetime tX = iTime(NULL, 0, barX);
+    
+    // اعتبارسنجی زمان
+    if(tX <= 0 || tX >= tA) {
+        // fallback: استفاده از فاصله زمانی AB
+        tX = tA - (tB - tA);
+        if(tX <= 0) tX = tA - 3600; // حداقل 1 ساعت قبل
+    }
+    
+    // تخمین قیمت X بر اساس ساختار موجی
+    // در الگوی AB=CD معمولی: X و A در یک طرف، B و D در طرف دیگر
+    bool isABBullish = (pB > pA);
+    double AB_Distance = MathAbs(pB - pA);
+    double pX;
+    
+    if(isABBullish) {
+        // اگر AB صعودی است (A→B رو به بالا)
+        // پس XA باید نزولی باشه (X→A رو به پایین)
+        // یعنی X بالاتر از A است
+        pX = pA + (AB_Distance * 0.618); // فرض: XA حدود 61.8% از AB (Fibonacci)
+    } else {
+        // اگر AB نزولی است (A→B رو به پایین)
+        // پس XA باید صعودی باشه (X→A رو به بالا)
+        // یعنی X پایین‌تر از A است
+        pX = pA - (AB_Distance * 0.618); // فرض: XA حدود 61.8% از AB
+    }
+    
+    // اعتبارسنجی قیمت: X نباید خیلی دور یا منفی باشه
+    if(pX <= 0) {
+        if(isABBullish) {
+            pX = pA + (AB_Distance * 0.5); // fallback: 50% از AB
+        } else {
+            pX = pA - (AB_Distance * 0.5);
+        }
+    }
+    
+    // اگر هنوز مشکل داره، از قیمت A استفاده کن (بدترین حالت)
+    if(pX <= 0) pX = pA;
+    
+    // جستجوی بهترین فرکانس (با 4 نقطه)
+    // اگر X تخمینی خیلی نزدیک به A باشه، تحلیل 3 موجی معتبر نیست
+    FrequencySearchResult results[];
+    ArrayResize(results, 0); // Initialize array
+    
+    bool hasValidX = (MathAbs(pX - pA) > MathAbs(pB - pA) * 0.1); // X باید حداقل 10% AB از A فاصله داشته باشه
+    
+    int resultCount;
+    if(hasValidX) {
+        // تحلیل کامل با 4 نقطه
+        resultCount = FindOptimalFrequencyForABCD(tX, pX, tA, pA, tB, pB, tC, pC, results, 5.0);
+    } else {
+        // تحلیل ساده بدون X (فقط بر اساس AB و BC)
+        // در این حالت، X = A قرار میدیم و pattern quality کمتر اهمیت داره
+        resultCount = FindOptimalFrequencyForABCD(tA, pA, tA, pA, tB, pB, tC, pC, results, 5.0);
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ X point estimation not reliable, using simplified analysis");
+        #endif
+    }
+    
+    if(resultCount == 0) {
+        Print("⚠️ No suitable frequency found (error > 5%)");
+        return false;
+    }
+    
+    // نمایش نتایج با جزئیات کامل
+    Print("========================================");
+    Print("🔍 FREQUENCY SEARCH RESULTS");
+    Print("Pattern: ", patternName);
+    Print("AB Distance: ", DoubleToString(MathAbs(pB - pA), Digits), " (", 
+          DoubleToString(MathAbs(pB - pA) / ((Digits == 3 || Digits == 5) ? Point * 10 : Point), 1), " pips)");
+    Print("========================================");
+    Print("🎯 BEST MATCH:");
+    Print("   Frequency: ", DoubleToString(results[0].frequency, 3), "% (Index: ", results[0].frequencyIndex, ")");
+    Print("   Target: Step ", results[0].targetStep, " | Error: ", DoubleToString(results[0].errorPercent, 3), "% (", DoubleToString(results[0].errorPips, 1), " pips)");
+    Print("   Speed: ", DoubleToString(results[0].gannAngle, 2), "x | Consistency: ", DoubleToString(results[0].angleWeight * 100, 1), "%");
+    Print("   Time Symmetry: ", DoubleToString(results[0].timeSymmetry * 100, 1), "% | Total Score: ", DoubleToString(results[0].totalScore, 2));
+    Print("========================================");
+    Print("📊 TOP 10 ALTERNATIVES:");
+    
+    int displayCount = MathMin(10, resultCount);
+    for(int i = 0; i < displayCount; i++)
+    {
+        Print(StringFormat("%d. %.3f%% → Step %d | Err: %.2f%% (%.1f pips) | Speed: %.2fx | Score: %.2f",
+              i + 1,
+              results[i].frequency,
+              results[i].targetStep,
+              results[i].errorPercent,
+              results[i].errorPips,
+              results[i].gannAngle,
+              results[i].totalScore));
+    }
+    Print("========================================");
+    
+    // انتخاب بهترین فرکانس
+    double bestFreq = results[0].frequency;
+    int bestIndex = results[0].frequencyIndex;
+    
+    // اعمال فرکانس
+    g_th3FrequencyOverride = bestFreq;
+    g_th3FrequencyIndex = bestIndex;
+    
+    // ذخیره در GlobalVariable
+    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
+    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+    GlobalVariableSet(freqGvarName, bestFreq);
+    GlobalVariableSet(indexGvarName, bestIndex);
+    GlobalVariableTemp(freqGvarName);
+    GlobalVariableTemp(indexGvarName);
+    
+    Print("✅ Frequency applied successfully");
+    
+    // Update frequency label
+    UpdateTH3FrequencyLabel(bestFreq);
+    
+    return true;
 }
 
 //+------------------------------------------------------------------+
@@ -434,8 +1610,16 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
                 ObjectSetString(0, lineName, OBJPROP_LEVELTEXT, 0, labelText);
             }
         } else {
+            // CRITICAL FIX: Update position AND label text when frequency changes
             ObjectMove(0, lineName, 0, startTime, centerPrice);
             ObjectMove(0, lineName, 1, endTime, centerPrice);
+            
+            // Update label text with new pip values
+            if(inpTH3LabelPosition != TH3_LABEL_HIDDEN) {
+                double zonePips = (zoneHalfWidth * 2.0) / pipSize;
+                string labelText = StringFormat("%s (%.1f) ±%.1f", targetNames[i], targetPips[i], zonePips/2.0);
+                ObjectSetString(0, lineName, OBJPROP_LEVELTEXT, 0, labelText);
+            }
         }
         
         // Zone lines
@@ -591,9 +1775,11 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             g_abcdDrawing = false;
             g_abcdPointCount = 0;
             
+            ObjectDelete(0, "ABCD_Temp_X");
             ObjectDelete(0, "ABCD_Temp_A");
             ObjectDelete(0, "ABCD_Temp_B");
             ObjectDelete(0, "ABCD_Temp_C");
+            ObjectDelete(0, "ABCD_Temp_Line_XA");
             ObjectDelete(0, "ABCD_Temp_Line_AB");
             ObjectDelete(0, "ABCD_Temp_Line_BC");
             
@@ -643,23 +1829,40 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             Print("✅ Click detected | time=", TimeToString(clickTime), " price=", DoubleToString(clickPrice, Digits), " | pointCount=", g_abcdPointCount);
             #endif
             
-            // Place point based on current count
+            // Place point based on current count (4 points: X, A, B, C)
             if(g_abcdPointCount == 0) {
+                g_abcdTimeX = clickTime;
+                g_abcdPriceX = clickPrice;
+                g_abcdPointCount = 1;
+                
+                ObjectCreate(0, "ABCD_Temp_X", OBJ_TEXT, 0, clickTime, clickPrice);
+                ObjectSetString(0, "ABCD_Temp_X", OBJPROP_TEXT, "X");
+                ObjectSetInteger(0, "ABCD_Temp_X", OBJPROP_COLOR, clrYellow);
+                ObjectSetInteger(0, "ABCD_Temp_X", OBJPROP_FONTSIZE, 10);
+                ChartRedraw();
+                Print("✓ Point X placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+            }
+            else if(g_abcdPointCount == 1) {
                 g_abcdTimeA = clickTime;
                 g_abcdPriceA = clickPrice;
-                g_abcdPointCount = 1;
+                g_abcdPointCount = 2;
                 
                 ObjectCreate(0, "ABCD_Temp_A", OBJ_TEXT, 0, clickTime, clickPrice);
                 ObjectSetString(0, "ABCD_Temp_A", OBJPROP_TEXT, "A");
                 ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_COLOR, clrYellow);
                 ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_FONTSIZE, 10);
+                
+                ObjectCreate(0, "ABCD_Temp_Line_XA", OBJ_TREND, 0, g_abcdTimeX, g_abcdPriceX, g_abcdTimeA, g_abcdPriceA);
+                ObjectSetInteger(0, "ABCD_Temp_Line_XA", OBJPROP_COLOR, clrYellow);
+                ObjectSetInteger(0, "ABCD_Temp_Line_XA", OBJPROP_STYLE, STYLE_DOT);
+                ObjectSetInteger(0, "ABCD_Temp_Line_XA", OBJPROP_RAY_RIGHT, false);
                 ChartRedraw();
                 Print("✓ Point A placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
             }
-            else if(g_abcdPointCount == 1) {
+            else if(g_abcdPointCount == 2) {
                 g_abcdTimeB = clickTime;
                 g_abcdPriceB = clickPrice;
-                g_abcdPointCount = 2;
+                g_abcdPointCount = 3;
                 
                 ObjectCreate(0, "ABCD_Temp_B", OBJ_TEXT, 0, clickTime, clickPrice);
                 ObjectSetString(0, "ABCD_Temp_B", OBJPROP_TEXT, "B");
@@ -673,24 +1876,76 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                 ChartRedraw();
                 Print("✓ Point B placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
             }
-            else if(g_abcdPointCount == 2) {
+            else if(g_abcdPointCount == 3) {
                 g_abcdTimeC = clickTime;
                 g_abcdPriceC = clickPrice;
                 
                 Print("✓ Point C placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
                 
+                // 🔍 AUTO-SEARCH: Find optimal frequency for this pattern (with 3-wave analysis)
+                // جستجوی خودکار: پیدا کردن بهترین فرکانس برای این پترن (با تحلیل 3 موج)
+                FrequencySearchResult searchResults[];
+                int resultCount = FindOptimalFrequencyForABCD(g_abcdTimeX, g_abcdPriceX,
+                                                              g_abcdTimeA, g_abcdPriceA, 
+                                                              g_abcdTimeB, g_abcdPriceB,
+                                                              g_abcdTimeC, g_abcdPriceC,
+                                                              searchResults, 5.0);
+                
+                if(resultCount > 0) {
+                    // اعمال بهترین فرکانس
+                    g_th3FrequencyOverride = searchResults[0].frequency;
+                    g_th3FrequencyIndex = searchResults[0].frequencyIndex;
+                    
+                    // ذخیره در GlobalVariable
+                    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
+                    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+                    GlobalVariableSet(freqGvarName, g_th3FrequencyOverride);
+                    GlobalVariableSet(indexGvarName, g_th3FrequencyIndex);
+                    GlobalVariableTemp(freqGvarName);
+                    GlobalVariableTemp(indexGvarName);
+                    
+                    Print("========================================");
+                    Print("🎯 AUTO-SELECTED FREQUENCY");
+                    Print("========================================");
+                    Print("Best: ", DoubleToString(searchResults[0].frequency, 3), "% → Step ", searchResults[0].targetStep);
+                    Print("Error: ", DoubleToString(searchResults[0].errorPercent, 3), "% (", DoubleToString(searchResults[0].errorPips, 1), " pips)");
+                    Print("Speed: ", DoubleToString(searchResults[0].gannAngle, 2), "x | Consistency: ", DoubleToString(searchResults[0].angleWeight * 100, 1), "%");
+                    Print("Time Sym: ", DoubleToString(searchResults[0].timeSymmetry * 100, 1), "% | Score: ", DoubleToString(searchResults[0].totalScore, 2));
+                    Print("========================================");
+                    Print("📊 TOP 5 ALTERNATIVES:");
+                    for(int i = 0; i < MathMin(5, resultCount); i++) {
+                        Print(StringFormat("%d. %.3f%% → Step %d | Err: %.2f%% | Speed: %.2fx | Score: %.2f",
+                              i + 1,
+                              searchResults[i].frequency,
+                              searchResults[i].targetStep,
+                              searchResults[i].errorPercent,
+                              searchResults[i].gannAngle,
+                              searchResults[i].totalScore));
+                    }
+                    Print("========================================");
+                }
+                
                 string patternName = "ABCD_Pattern_" + IntegerToString((long)GetTickCount());
                 DrawABCDPattern(patternName, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB, g_abcdTimeC, g_abcdPriceC);
                 
+                // Set as active pattern
+                SetActiveABCDPattern(patternName);
+                
+                ObjectDelete(0, "ABCD_Temp_X");
                 ObjectDelete(0, "ABCD_Temp_A");
                 ObjectDelete(0, "ABCD_Temp_B");
                 ObjectDelete(0, "ABCD_Temp_C");
+                ObjectDelete(0, "ABCD_Temp_Line_XA");
                 ObjectDelete(0, "ABCD_Temp_Line_AB");
                 ObjectDelete(0, "ABCD_Temp_Line_BC");
                 
                 g_abcdDrawing = false;
                 g_abcdPointCount = 0;
                 ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
+                
+                // Update frequency label
+                UpdateTH3FrequencyLabel(g_th3FrequencyOverride);
+                
                 ChartRedraw();
                 Print("✅ AB=CD pattern created: ", patternName);
             }
@@ -703,7 +1958,7 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         return;
     }
     
-    // Handle left-click to place points
+    // Handle left-click to place points (fallback for CHARTEVENT_CLICK)
     if(id == CHARTEVENT_CLICK && g_abcdDrawing) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("🔍 CHARTEVENT_CLICK received | lparam=", lparam, " dparam=", dparam, " sparam=", sparam, " | g_abcdPointCount=", g_abcdPointCount);
@@ -736,21 +1991,38 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         #endif
         
         if(g_abcdPointCount == 0) {
+            g_abcdTimeX = clickTime;
+            g_abcdPriceX = clickPrice;
+            g_abcdPointCount = 1;
+            
+            ObjectCreate(0, "ABCD_Temp_X", OBJ_TEXT, 0, clickTime, clickPrice);
+            ObjectSetString(0, "ABCD_Temp_X", OBJPROP_TEXT, "X");
+            ObjectSetInteger(0, "ABCD_Temp_X", OBJPROP_COLOR, clrYellow);
+            ObjectSetInteger(0, "ABCD_Temp_X", OBJPROP_FONTSIZE, 10);
+            ChartRedraw();
+            Print("✓ Point X placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
+        }
+        else if(g_abcdPointCount == 1) {
             g_abcdTimeA = clickTime;
             g_abcdPriceA = clickPrice;
-            g_abcdPointCount = 1;
+            g_abcdPointCount = 2;
             
             ObjectCreate(0, "ABCD_Temp_A", OBJ_TEXT, 0, clickTime, clickPrice);
             ObjectSetString(0, "ABCD_Temp_A", OBJPROP_TEXT, "A");
             ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_COLOR, clrYellow);
             ObjectSetInteger(0, "ABCD_Temp_A", OBJPROP_FONTSIZE, 10);
+            
+            ObjectCreate(0, "ABCD_Temp_Line_XA", OBJ_TREND, 0, g_abcdTimeX, g_abcdPriceX, g_abcdTimeA, g_abcdPriceA);
+            ObjectSetInteger(0, "ABCD_Temp_Line_XA", OBJPROP_COLOR, clrYellow);
+            ObjectSetInteger(0, "ABCD_Temp_Line_XA", OBJPROP_STYLE, STYLE_DOT);
+            ObjectSetInteger(0, "ABCD_Temp_Line_XA", OBJPROP_RAY_RIGHT, false);
             ChartRedraw();
             Print("✓ Point A placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
         }
-        else if(g_abcdPointCount == 1) {
+        else if(g_abcdPointCount == 2) {
             g_abcdTimeB = clickTime;
             g_abcdPriceB = clickPrice;
-            g_abcdPointCount = 2;
+            g_abcdPointCount = 3;
             
             ObjectCreate(0, "ABCD_Temp_B", OBJ_TEXT, 0, clickTime, clickPrice);
             ObjectSetString(0, "ABCD_Temp_B", OBJPROP_TEXT, "B");
@@ -764,7 +2036,7 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             ChartRedraw();
             Print("✓ Point B placed at ", TimeToString(clickTime), " price ", DoubleToString(clickPrice, Digits));
         }
-        else if(g_abcdPointCount == 2) {
+        else if(g_abcdPointCount == 3) {
             g_abcdTimeC = clickTime;
             g_abcdPriceC = clickPrice;
             
@@ -776,9 +2048,11 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             // Set as active pattern
             SetActiveABCDPattern(patternName);
             
+            ObjectDelete(0, "ABCD_Temp_X");
             ObjectDelete(0, "ABCD_Temp_A");
             ObjectDelete(0, "ABCD_Temp_B");
             ObjectDelete(0, "ABCD_Temp_C");
+            ObjectDelete(0, "ABCD_Temp_Line_XA");
             ObjectDelete(0, "ABCD_Temp_Line_AB");
             ObjectDelete(0, "ABCD_Temp_Line_BC");
             
@@ -982,14 +2256,16 @@ void ToggleTH3Tool() {
             g_abcdPointCount = 0;
             g_abcdLastClickTime = 0;
             ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
-            Print("🎯 AB=CD Mode: Click 3 points (A, B, C). Right-click to cancel.");
+            Print("🎯 AB=CD Mode: Click 4 points (X, A, B, C). Right-click to cancel.");
         } else {
             // Cancel current drawing
             g_abcdDrawing = false;
             g_abcdPointCount = 0;
+            ObjectDelete(0, "ABCD_Temp_X");
             ObjectDelete(0, "ABCD_Temp_A");
             ObjectDelete(0, "ABCD_Temp_B");
             ObjectDelete(0, "ABCD_Temp_C");
+            ObjectDelete(0, "ABCD_Temp_Line_XA");
             ObjectDelete(0, "ABCD_Temp_Line_AB");
             ObjectDelete(0, "ABCD_Temp_Line_BC");
             ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
@@ -1011,7 +2287,11 @@ void CycleTH3Frequency() {
     g_th3FrequencyIndex = (g_th3FrequencyIndex + 1) % TH3_FREQUENCY_COUNT;
     g_th3FrequencyOverride = TH3_TEST_FREQUENCIES[g_th3FrequencyIndex];
     
+    // Update all AB=CD patterns with new frequency
     UpdateAllTH3Objects();
+    
+    // Update frequency label
+    UpdateTH3FrequencyLabel(g_th3FrequencyOverride);
     
     Print("🔄 TH3 Frequency: ", DoubleToString(g_th3FrequencyOverride, 3), "%");
 }
@@ -1024,7 +2304,11 @@ void DecrementTH3Frequency() {
     g_th3FrequencyIndex = (g_th3FrequencyIndex - 1 + TH3_FREQUENCY_COUNT) % TH3_FREQUENCY_COUNT;
     g_th3FrequencyOverride = TH3_TEST_FREQUENCIES[g_th3FrequencyIndex];
     
+    // Update all AB=CD patterns with new frequency
     UpdateAllTH3Objects();
+    
+    // Update frequency label
+    UpdateTH3FrequencyLabel(g_th3FrequencyOverride);
     
     Print("🔄 TH3 Frequency: ", DoubleToString(g_th3FrequencyOverride, 3), "%");
 }

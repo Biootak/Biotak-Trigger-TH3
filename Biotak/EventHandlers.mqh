@@ -1465,6 +1465,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw(); // Force redraw to show/hide tool immediately
         }
         
+        // Handle Frequency Analysis key (F) - analyze optimal default frequency
+        // کلید تحلیل فرکانس (F) - تحلیل بهترین فرکانس پیش‌فرض
+        if(lparam == 'F' || lparam == 70) // 70 = ASCII for 'F'
+        {
+            Print("🔍 Starting Frequency Analysis...");
+            double optimalFreq = CalculateOptimalDefaultFrequency();
+            Print("✅ Analysis complete. Recommended default: ", DoubleToString(optimalFreq, 3), "%");
+        }
+        
         // Handle Step Mode Cycle key (E) - cycles through all modes
         string mutableStepModeKey = inpStepModeKey;
         StringToUpper(mutableStepModeKey);
