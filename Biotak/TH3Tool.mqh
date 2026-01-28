@@ -21,6 +21,36 @@ int g_th3DraggingHandle = -1;
 string g_th3DraggingObject = "";
 
 //+------------------------------------------------------------------+
+//| Get Cached Daily ATR (Performance Optimization)                 |
+//| دریافت ATR روزانه با Cache (بهینه‌سازی عملکرد)                  |
+//| Caches ATR for current bar to avoid repeated calculations       |
+//+------------------------------------------------------------------+
+double GetCachedDailyATR()
+{
+    static double cachedATR = 0;
+    static int cachedBar = -1;
+    
+    int currentBar = iBars(NULL, PERIOD_D1, 0);
+    
+    // اگر کندل عوض شده، ATR رو دوباره محاسبه کن
+    if(currentBar != cachedBar || cachedATR <= 0) {
+        cachedATR = iATR(NULL, PERIOD_D1, 14, 0);
+        cachedBar = currentBar;
+        
+        // Fallback: اگر ATR صفر یا خیلی کوچک بود
+        if(cachedATR <= 0 || cachedATR < Point * 10) {
+            double avgRange = 0;
+            for(int i = 1; i <= 20; i++) {
+                avgRange += (iHigh(NULL, PERIOD_D1, i) - iLow(NULL, PERIOD_D1, i));
+            }
+            cachedATR = avgRange / 20.0;
+        }
+    }
+    
+    return cachedATR;
+}
+
+//+------------------------------------------------------------------+
 //| Set active AB=CD pattern (for info label display)               |
 //| تنظیم پترن فعال AB=CD (برای نمایش info label)                    |
 //+------------------------------------------------------------------+
@@ -180,6 +210,11 @@ struct WaveAnalysis {
     double AB_Speed;
     double BC_Speed;
     
+    // Wave angles (Gann angles in degrees)
+    double XA_Angle;
+    double AB_Angle;
+    double BC_Angle;
+    
     // Wave ratios
     double AB_XA_Ratio;      // AB/XA (Fibonacci: 0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618)
     double BC_AB_Ratio;      // BC/AB
@@ -197,6 +232,7 @@ struct WaveAnalysis {
     bool isCorrectional;     // آیا الگو correctional است (اصلاح)
     double avgSpeed;         // میانگین سرعت سه موج
     double speedConsistency; // ثبات سرعت (0-1، 1 = ثبات کامل)
+    double timeSymmetry;     // تقارن زمانی BC با AB (0-1، 1 = تقارن کامل)
 };
 
 WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
@@ -225,6 +261,11 @@ WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
     analysis.AB_Speed = (analysis.AB_Distance / pipSize) / analysis.AB_Minutes;
     analysis.BC_Speed = (analysis.BC_Distance / pipSize) / analysis.BC_Minutes;
     
+    // محاسبه زاویه‌های Gann (یکبار برای همیشه)
+    analysis.XA_Angle = CalculateWaveAngle(tX, pX, tA, pA);
+    analysis.AB_Angle = CalculateWaveAngle(tA, pA, tB, pB);
+    analysis.BC_Angle = CalculateWaveAngle(tB, pB, tC, pC);
+    
     // محاسبه نسبت‌های قیمت
     analysis.AB_XA_Ratio = (analysis.XA_Distance > 0) ? (analysis.AB_Distance / analysis.XA_Distance) : 1.0;
     analysis.BC_AB_Ratio = (analysis.AB_Distance > 0) ? (analysis.BC_Distance / analysis.AB_Distance) : 1.0;
@@ -252,7 +293,7 @@ WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
     // تشخیص impulsive vs correctional
     // اگر سرعت میانگین بالا باشد → impulsive
     // اگر سرعت میانگین پایین باشد → correctional
-    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
+    double dailyATR = GetCachedDailyATR();  // استفاده از cache
     double dailyATRInPips = dailyATR / pipSize;
     double referenceSpeed = dailyATRInPips / 1440.0;
     
@@ -261,6 +302,9 @@ WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
     double avgSpeedRatio = analysis.avgSpeed / referenceSpeed;
     analysis.isImpulsive = (avgSpeedRatio > 1.2);      // سرعت بیش از 120% میانگین
     analysis.isCorrectional = (avgSpeedRatio < 0.8);   // سرعت کمتر از 80% میانگین
+    
+    // محاسبه تقارن زمانی (یکبار برای همیشه)
+    analysis.timeSymmetry = CalculateTimeSymmetry(tA, tB, tC);
     
     return analysis;
 }
@@ -402,14 +446,15 @@ double DetermineReferenceTimeframe(double waveDistance, double currentTH)
 //| Calculate Consolidation Factor - ADVANCED (Gann-based)          |
 //| محاسبه ضریب Consolidation - پیشرفته (بر اساس Gann)             |
 //| Considers: angle, rest candles, energy buildup                  |
+//| OPTIMIZED: Uses pre-calculated wave analysis                    |
 //+------------------------------------------------------------------+
-double CalculateConsolidationFactor(datetime tA, double pA, datetime tB, double pB, 
-                                     datetime tC, double pC)
+double CalculateConsolidationFactor(datetime tA, datetime tB, datetime tC, 
+                                     WaveAnalysis &waves)
 {
     // ========================================
-    // مرحله 1: محاسبه زاویه موج AB
+    // مرحله 1: استفاده از زاویه محاسبه شده
     // ========================================
-    double angleAB = CalculateWaveAngle(tA, pA, tB, pB);
+    double angleAB = waves.AB_Angle;  // از struct استفاده می‌کنیم
     
     // ========================================
     // مرحله 2: محاسبه تعداد کندل‌های AB و BC
@@ -609,17 +654,7 @@ double CalculateMovementSpeed(datetime tA, double pA, datetime tB, double pB)
     double speed = priceInPips / timeChangeMinutes;
     
     // محاسبه سرعت مرجع (benchmark) بر اساس ATR
-    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
-    
-    // FIX: اگر ATR صفر یا خیلی کوچک است، از fallback استفاده کن
-    if(dailyATR <= 0 || dailyATR < Point * 10) {
-        // استفاده از میانگین محدوده کندل‌های اخیر
-        double avgRange = 0;
-        for(int i = 1; i <= 20; i++) {
-            avgRange += (iHigh(NULL, PERIOD_D1, i) - iLow(NULL, PERIOD_D1, i));
-        }
-        dailyATR = avgRange / 20.0;
-    }
+    double dailyATR = GetCachedDailyATR();  // استفاده از cache
     
     double dailyATRInPips = dailyATR / pipSize;
     
@@ -824,13 +859,13 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     
     // محاسبه سرعت و تقارن زمانی
     double speedRatio = CalculateMovementSpeed(tA, pA, tB, pB);
-    double timeSymmetry = CalculateTimeSymmetry(tA, tB, tC);
+    double timeSymmetry = waves.timeSymmetry;  // استفاده از مقدار محاسبه شده در struct
     
     // محاسبه انحراف از Fibonacci
     double fibDeviation = CalculateFibonacciDeviation(waves.AB_XA_Ratio);
     
     // محاسبه ضریب Consolidation (انرژی جمع شده برای breakout)
-    double consolidationFactor = CalculateConsolidationFactor(tA, pA, tB, pB, tC, pC);
+    double consolidationFactor = CalculateConsolidationFactor(tA, tB, tC, waves);
     
     #ifdef ENABLE_DEBUG_LOGS
     Print("========================================");
@@ -872,8 +907,8 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     // ========================================
     // مرحله 2: شناسایی الگوی Impulsive با زاویه بالا
     // ========================================
-    // محاسبه زاویه Gann از موج AB (استفاده از تابع استاندارد)
-    double gannAngle = CalculateWaveAngle(tA, pA, tB, pB);
+    // استفاده از زاویه Gann که قبلاً محاسبه شده (از struct)
+    double gannAngle = waves.AB_Angle;
     
     // محاسبه نسبت BC/AB برای تشخیص عمق اصلاح
     double bcToAbRatio = 0.0;
@@ -2525,8 +2560,8 @@ int FindOptimalFrequencyForABCD_WithLearningData(
     // تحلیل موج
     waves_out = AnalyzeThreeWaves(tX, pX, tA, pA, tB, pB, tC, pC);
     
-    // محاسبه consolidation
-    consolidationFactor_out = CalculateConsolidationFactor(tA, pA, tB, pB, tC, pC);
+    // محاسبه consolidation (استفاده از waves محاسبه شده)
+    consolidationFactor_out = CalculateConsolidationFactor(tA, tB, tC, waves_out);
     
     // فراخوانی تابع اصلی
     int resultCount = FindOptimalFrequencyForABCD(tX, pX, tA, pA, tB, pB, tC, pC, results, maxErrorPercent);

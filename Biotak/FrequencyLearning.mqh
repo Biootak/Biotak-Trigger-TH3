@@ -373,14 +373,14 @@ bool SavePatternForLearning(string patternName,
     
     // ویژگی‌های محاسبه شده
     data.AB_Speed = waves.AB_Speed;
-    data.AB_Angle = CalculateWaveAngle(tA, pA, tB, pB);
+    data.AB_Angle = waves.AB_Angle;  // استفاده از زاویه محاسبه شده در struct
     data.speedConsistency = waves.speedConsistency;
     data.AB_XA_Ratio = waves.AB_XA_Ratio;
     data.BC_AB_Ratio = waves.BC_AB_Ratio;
-    data.timeSymmetry = CalculateTimeSymmetry(tA, tB, tC);
+    data.timeSymmetry = waves.timeSymmetry;  // استفاده از مقدار محاسبه شده در struct
     data.consolidationFactor = consolidationFactor;
     data.requiredRestCandles = CalculateRequiredRestCandles(data.AB_Angle, data.AB_Minutes);
-    data.dailyATR = iATR(NULL, PERIOD_D1, 14, 0) / pipSize;
+    data.dailyATR = GetCachedDailyATR() / pipSize;  // استفاده از cache
     
     // انتخاب فرکانس
     data.suggestedFrequency = suggestedFreq;
