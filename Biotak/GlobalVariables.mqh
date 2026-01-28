@@ -73,7 +73,7 @@ static string g_frequencyLabelName = "Biotak_Frequency_Label"; // Name for TH3 f
 // TH3 Frequency Cycling System
 // سیستم چرخش فرکانس TH3
 static double g_th3FrequencyOverride = 0.0; // Override for TH3 frequency (0 = use input parameter)
-static int g_th3FrequencyIndex = 24; // Current frequency index (default: 28.125% at index 24)
+static int g_th3FrequencyIndex = 16; // Current frequency index (default: 28.125% at index 16)
 
 // AB=CD Pattern State (3-point input: A, B, C → calculates D)
 // حالت پترن AB=CD (ورودی 3 نقطه: A, B, C → محاسبه D)
@@ -86,6 +86,10 @@ static double g_abcdPriceB = 0.0;            // قیمت نقطه B
 static datetime g_abcdTimeC = 0;             // زمان نقطه C
 static double g_abcdPriceC = 0.0;            // قیمت نقطه C
 static uint g_abcdLastClickTime = 0;         // آخرین زمان کلیک (برای debounce)
+
+// Active pattern tracking (for info label display)
+// ردیابی پترن فعال (برای نمایش info label)
+static string g_activeABCDPattern = "";      // فقط این پترن info label نشون میده
 
 struct CacheEntry {
     double value;

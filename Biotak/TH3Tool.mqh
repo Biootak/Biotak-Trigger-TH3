@@ -21,6 +21,40 @@ int g_th3DraggingHandle = -1;
 string g_th3DraggingObject = "";
 
 //+------------------------------------------------------------------+
+//| Set active AB=CD pattern (for info label display)               |
+//| تنظیم پترن فعال AB=CD (برای نمایش info label)                    |
+//+------------------------------------------------------------------+
+void SetActiveABCDPattern(string patternName)
+{
+    if(g_activeABCDPattern == patternName) return; // Already active
+    
+    // Hide old pattern's info label
+    if(g_activeABCDPattern != "") {
+        string oldInfoLabel = g_activeABCDPattern + "_Info";
+        if(ObjectFind(0, oldInfoLabel) >= 0) {
+            ObjectSetInteger(0, oldInfoLabel, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        }
+    }
+    
+    // Set new active pattern
+    g_activeABCDPattern = patternName;
+    
+    // Show new pattern's info label
+    if(patternName != "") {
+        string newInfoLabel = patternName + "_Info";
+        if(ObjectFind(0, newInfoLabel) >= 0) {
+            ObjectSetInteger(0, newInfoLabel, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+        }
+    }
+    
+    ChartRedraw();
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("📌 Active AB=CD pattern: ", patternName);
+    #endif
+}
+
+//+------------------------------------------------------------------+
 //| Get Current TH3 Frequency (with override support)               |
 //+------------------------------------------------------------------+
 double GetCurrentTH3Frequency() {
@@ -437,7 +471,10 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
         }
     }
     
-    // Info label (simplified - no D info since target levels show D zone)
+    // Info label (corner-based positioning - configurable)
+    // لیبل اطلاعات (موقعیت گوشه‌ای - قابل تنظیم)
+    // VISIBILITY: Only shown for active pattern
+    // قابل مشاهده بودن: فقط برای پترن فعال نمایش داده میشه
     double pips_AB = AB_Distance / pipSize;
     double pips_BC = MathAbs(pC - pB) / pipSize;
     
@@ -445,20 +482,36 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
                                    pips_AB, pips_BC, frequency);
     
     string infoLabel = mainObjName + "_Info";
-    datetime infoTime = tC + (tC - tB);  // Position info label after C
-    double infoPrice = isBullish ? (pC - labelOffset * 2) : (pC + labelOffset * 2);
+    
+    // Determine visibility based on active pattern
+    // تعیین قابل مشاهده بودن بر اساس پترن فعال
+    bool isActive = (g_activeABCDPattern == mainObjName);
     
     if(ObjectFind(0, infoLabel) < 0) {
-        ObjectCreate(0, infoLabel, OBJ_TEXT, 0, infoTime, infoPrice);
+        ObjectCreate(0, infoLabel, OBJ_LABEL, 0, 0, 0);
+        ObjectSetInteger(0, infoLabel, OBJPROP_CORNER, inpABCDInfoCorner);
+        ObjectSetInteger(0, infoLabel, OBJPROP_XDISTANCE, inpABCDInfoXDistance);
+        ObjectSetInteger(0, infoLabel, OBJPROP_YDISTANCE, inpABCDInfoYDistance);
         ObjectSetString(0, infoLabel, OBJPROP_TEXT, infoText);
-        ObjectSetInteger(0, infoLabel, OBJPROP_COLOR, clrWhite);
-        ObjectSetInteger(0, infoLabel, OBJPROP_FONTSIZE, 9);
+        ObjectSetInteger(0, infoLabel, OBJPROP_COLOR, inpABCDInfoColor);
+        ObjectSetInteger(0, infoLabel, OBJPROP_FONTSIZE, inpABCDInfoFontSize);
         ObjectSetString(0, infoLabel, OBJPROP_FONT, "Arial Bold");
-        ObjectSetInteger(0, infoLabel, OBJPROP_ANCHOR, ANCHOR_LEFT);
         ObjectSetInteger(0, infoLabel, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, infoLabel, OBJPROP_HIDDEN, true);
+        
+        // Set visibility based on active state
+        ObjectSetInteger(0, infoLabel, OBJPROP_TIMEFRAMES, isActive ? OBJ_ALL_PERIODS : OBJ_NO_PERIODS);
     } else {
-        ObjectMove(0, infoLabel, 0, infoTime, infoPrice);
+        // Update text and visibility
         ObjectSetString(0, infoLabel, OBJPROP_TEXT, infoText);
+        ObjectSetInteger(0, infoLabel, OBJPROP_CORNER, inpABCDInfoCorner);
+        ObjectSetInteger(0, infoLabel, OBJPROP_XDISTANCE, inpABCDInfoXDistance);
+        ObjectSetInteger(0, infoLabel, OBJPROP_YDISTANCE, inpABCDInfoYDistance);
+        ObjectSetInteger(0, infoLabel, OBJPROP_COLOR, inpABCDInfoColor);
+        ObjectSetInteger(0, infoLabel, OBJPROP_FONTSIZE, inpABCDInfoFontSize);
+        
+        // Update visibility based on active state
+        ObjectSetInteger(0, infoLabel, OBJPROP_TIMEFRAMES, isActive ? OBJ_ALL_PERIODS : OBJ_NO_PERIODS);
     }
     
     #ifdef ENABLE_DEBUG_LOGS
@@ -720,6 +773,9 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             string patternName = "ABCD_Pattern_" + IntegerToString((long)GetTickCount());
             DrawABCDPattern(patternName, g_abcdTimeA, g_abcdPriceA, g_abcdTimeB, g_abcdPriceB, g_abcdTimeC, g_abcdPriceC);
             
+            // Set as active pattern
+            SetActiveABCDPattern(patternName);
+            
             ObjectDelete(0, "ABCD_Temp_A");
             ObjectDelete(0, "ABCD_Temp_B");
             ObjectDelete(0, "ABCD_Temp_C");
@@ -745,6 +801,10 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             
             // Only A, B, C are draggable
             if(pointName != "A" && pointName != "B" && pointName != "C") return;
+            
+            // CRITICAL: Set this pattern as active when user drags it
+            // وقتی کاربر drag میکنه، این پترن رو فعال کن
+            SetActiveABCDPattern(baseName);
             
             // SMART MAGNET: Snap to nearest candle high/low with threshold
             // مگنت هوشمند: چسبیدن به high/low نزدیک با آستانه
@@ -893,6 +953,12 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                 ObjectDelete(0, baseName + "_ZoneLower_" + IntegerToString(i));
             }
             
+            // 5. Clear active pattern if this was the active one
+            // پاکسازی پترن فعال اگر این پترن فعال بود
+            if(g_activeABCDPattern == baseName) {
+                SetActiveABCDPattern("");
+            }
+            
             #ifdef ENABLE_DEBUG_LOGS
             Print("✅ Pattern cleanup complete: ", baseName);
             #endif
@@ -939,7 +1005,7 @@ void ToggleTH3Tool() {
 //+------------------------------------------------------------------+
 void CycleTH3Frequency() {
     if(g_th3FrequencyIndex < 0 || g_th3FrequencyIndex >= TH3_FREQUENCY_COUNT) {
-        g_th3FrequencyIndex = 24; // Reset to default
+        g_th3FrequencyIndex = 16; // Reset to default (28.125% at index 16)
     }
     
     g_th3FrequencyIndex = (g_th3FrequencyIndex + 1) % TH3_FREQUENCY_COUNT;
@@ -952,7 +1018,7 @@ void CycleTH3Frequency() {
 
 void DecrementTH3Frequency() {
     if(g_th3FrequencyIndex < 0 || g_th3FrequencyIndex >= TH3_FREQUENCY_COUNT) {
-        g_th3FrequencyIndex = 24; // Reset to default
+        g_th3FrequencyIndex = 16; // Reset to default (28.125% at index 16)
     }
     
     g_th3FrequencyIndex = (g_th3FrequencyIndex - 1 + TH3_FREQUENCY_COUNT) % TH3_FREQUENCY_COUNT;

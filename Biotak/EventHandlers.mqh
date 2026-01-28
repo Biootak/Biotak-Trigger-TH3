@@ -199,7 +199,7 @@ int OnInitHandler() {
             g_th3FrequencyIndex = restoredIndex;
         } else {
             // Invalid index - reset to default frequency (28.125%)
-            g_th3FrequencyIndex = 24;
+            g_th3FrequencyIndex = 16;
             GlobalVariableDel(indexGvarName);
         }
         GlobalVariableTemp(indexGvarName);
@@ -2095,4 +2095,41 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     
     // Handle Wave Analyzer toggle (W key) - REMOVED
     // Wave Analyzer feature removed per user request
+    
+    // Handle AB=CD pattern selection (click on any pattern object)
+    // مدیریت انتخاب پترن AB=CD (کلیک روی هر object پترن)
+    if(id == CHARTEVENT_OBJECT_CLICK)
+    {
+        // Check if clicked object belongs to an AB=CD pattern
+        if(StringFind(sparam, "ABCD_Pattern_") == 0)
+        {
+            // Extract pattern name from object name
+            string patternName = "";
+            
+            // Find the base pattern name (before any suffix like _Point_, _Line_, etc.)
+            int suffixPos = -1;
+            if(StringFind(sparam, "_Point_") > 0) suffixPos = StringFind(sparam, "_Point_");
+            else if(StringFind(sparam, "_Label_") > 0) suffixPos = StringFind(sparam, "_Label_");
+            else if(StringFind(sparam, "_Line_") > 0) suffixPos = StringFind(sparam, "_Line_");
+            else if(StringFind(sparam, "_Target_") > 0) suffixPos = StringFind(sparam, "_Target_");
+            else if(StringFind(sparam, "_Zone") > 0) suffixPos = StringFind(sparam, "_Zone");
+            
+            if(suffixPos > 0) {
+                patternName = StringSubstr(sparam, 0, suffixPos);
+            } else {
+                patternName = sparam; // Fallback
+            }
+            
+            // Set this pattern as active
+            if(patternName != "") {
+                SetActiveABCDPattern(patternName);
+            }
+        }
+        else
+        {
+            // Clicked outside any AB=CD pattern - deactivate all
+            // کلیک خارج از پترن - همه رو غیرفعال کن
+            SetActiveABCDPattern("");
+        }
+    }
 }

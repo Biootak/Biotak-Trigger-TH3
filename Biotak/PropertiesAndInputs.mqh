@@ -129,6 +129,13 @@ input color inpABCDLineABColor = clrDodgerBlue;  // Line AB Color
 input int inpABCDLineWidth = 2;  // Line Width
 input bool inpABCDExtendCD = true;  // Extend Targets to Right
 
+input group "AB=CD Info Label"
+input ENUM_BASE_CORNER inpABCDInfoCorner = CORNER_LEFT_UPPER;  // Info Label Corner
+input int inpABCDInfoXDistance = 10;  // Info Label X Distance (pixels)
+input int inpABCDInfoYDistance = 20;  // Info Label Y Distance (pixels)
+input int inpABCDInfoFontSize = 9;  // Info Label Font Size
+input color inpABCDInfoColor = clrWhite;  // Info Label Color
+
 
 input color inpMLevelColor = clrGold;  // M Level Color (Gold)
 input ENUM_LINE_STYLE inpCLevelStyle = STYLE_DOT;  // C Level Style

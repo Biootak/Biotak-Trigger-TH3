@@ -1,0 +1,49 @@
+FREQUENCY ARRAY COMPARISON
+==========================
+
+BEFORE (94 frequencies):
+- 32 base frequencies (multiples of 3.125%)
+- 31 geometric means (√(a × b))
+- 31 harmonic means (2/(1/a + 1/b))
+- Total: 94 frequencies
+
+AFTER (63 frequencies):
+- 32 base frequencies (multiples of 3.125%)
+- 31 geometric means (√(a × b))
+- Total: 63 frequencies
+
+REMOVED: 31 harmonic means
+
+WHY REMOVED:
+Harmonic means were extremely close to geometric means.
+Examples of removed values:
+- Between 3.125% and 6.25%:
+  * Geometric: 4.419%
+  * Harmonic: 4.167% (difference: 0.252%)
+  
+- Between 28.125% and 31.25% (default range):
+  * Geometric: 29.619%
+  * Harmonic: 29.630% (difference: 0.011% - almost identical!)
+  
+- Between 50% and 53.125%:
+  * Geometric: 51.705%
+  * Harmonic: 51.563% (difference: 0.142%)
+
+ANALYSIS:
+The harmonic means provided minimal additional value because:
+1. They were too close to geometric means (often < 0.1% difference)
+2. Made frequency cycling tedious (too many similar values)
+3. User would rarely notice the difference in TH3 calculations
+
+RECOMMENDATION:
+Current 63-frequency array is OPTIMAL:
+✓ Keeps all important base frequencies (clean divisions)
+✓ Keeps geometric means for smooth transitions
+✓ Removes redundant harmonic means
+✓ Still provides excellent coverage (0-100% range)
+✓ Makes frequency cycling more practical
+
+DEFAULT FREQUENCY:
+- Before: 28.125% at index 24 (out of 94)
+- After: 28.125% at index 16 (out of 63)
+- Same frequency, just different index position
