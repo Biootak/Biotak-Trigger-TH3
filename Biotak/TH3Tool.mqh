@@ -1885,11 +1885,18 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                 // 🔍 AUTO-SEARCH: Find optimal frequency for this pattern (with 3-wave analysis)
                 // جستجوی خودکار: پیدا کردن بهترین فرکانس برای این پترن (با تحلیل 3 موج)
                 FrequencySearchResult searchResults[];
-                int resultCount = FindOptimalFrequencyForABCD(g_abcdTimeX, g_abcdPriceX,
-                                                              g_abcdTimeA, g_abcdPriceA, 
-                                                              g_abcdTimeB, g_abcdPriceB,
-                                                              g_abcdTimeC, g_abcdPriceC,
-                                                              searchResults, 5.0);
+                WaveAnalysis waves;
+                double consolidationFactor;
+                
+                int resultCount = FindOptimalFrequencyForABCD_WithLearningData(
+                    g_abcdTimeX, g_abcdPriceX,
+                    g_abcdTimeA, g_abcdPriceA, 
+                    g_abcdTimeB, g_abcdPriceB,
+                    g_abcdTimeC, g_abcdPriceC,
+                    searchResults,
+                    waves,
+                    consolidationFactor,
+                    5.0);
                 
                 if(resultCount > 0) {
                     // اعمال بهترین فرکانس
@@ -1930,6 +1937,25 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                 
                 // Set as active pattern
                 SetActiveABCDPattern(patternName);
+                
+                // ========================================
+                // 💾 SAVE FOR LEARNING (بعد از رسم کامل پترن)
+                // SAVE FOR LEARNING (after pattern is fully drawn)
+                // ========================================
+                SavePatternForLearning(
+                    patternName,
+                    g_abcdTimeX, g_abcdPriceX,
+                    g_abcdTimeA, g_abcdPriceA,
+                    g_abcdTimeB, g_abcdPriceB,
+                    g_abcdTimeC, g_abcdPriceC,
+                    searchResults[0].frequency,
+                    searchResults[0].frequencyIndex,
+                    searchResults[0].targetStep,
+                    searchResults[0].errorPercent,
+                    searchResults[0].totalScore,
+                    waves,
+                    consolidationFactor
+                );
                 
                 ObjectDelete(0, "ABCD_Temp_X");
                 ObjectDelete(0, "ABCD_Temp_A");
@@ -2176,35 +2202,44 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
     }
     
     // Handle pattern deletion (only when main objects are deleted, not drag points)
-    // Handle pattern deletion (only when main objects are deleted, not drag points)
     // مدیریت حذف پترن (فقط وقتی اشیاء اصلی حذف شدن، نه نقاط قابل کشیدن)
     if(id == CHARTEVENT_OBJECT_DELETE) {
-        // Only cleanup if a main object (Line_AB, Line_BC, or Target) is deleted
-        // NOT when invisible drag points are clicked/moved
-        if(StringFind(sparam, "ABCD_Pattern_") == 0 && 
-           (StringFind(sparam, "_Line_AB") > 0 || 
-            StringFind(sparam, "_Line_BC") > 0 || 
-            StringFind(sparam, "_Target_") > 0)) {
+        // Check if any ABCD pattern object is deleted
+        // بررسی اینکه آیا هر شیء مربوط به پترن ABCD حذف شده
+        if(StringFind(sparam, "ABCD_Pattern_") == 0) {
             
             // Extract base name from deleted object
             string baseName = sparam;
             
-            // CRITICAL FIX: Safe string parsing
-            int linePos = StringFind(baseName, "_Line_");
-            int targetPos = StringFind(baseName, "_Target_");
+            // CRITICAL FIX: Safe string parsing - find pattern base name
+            // پیدا کردن نام پایه پترن
+            int underscorePos = -1;
             
-            if(linePos > 0) {
-                baseName = StringSubstr(baseName, 0, linePos);
-            } else if(targetPos > 0) {
-                baseName = StringSubstr(baseName, 0, targetPos);
+            // Try different suffixes to extract base name
+            string suffixes[] = {"_Line_AB", "_Line_BC", "_Target_", "_Point_", "_Label_", "_Info", "_Zone"};
+            for(int s = 0; s < ArraySize(suffixes); s++) {
+                int pos = StringFind(baseName, suffixes[s]);
+                if(pos > 0) {
+                    baseName = StringSubstr(baseName, 0, pos);
+                    break;
+                }
+            }
+            
+            // Verify this is a valid pattern base name (should be ABCD_Pattern_XXXXXXXX)
+            if(StringFind(baseName, "ABCD_Pattern_") != 0 || StringLen(baseName) < 20) {
+                // Not a valid pattern base name, ignore
+                return;
             }
             
             #ifdef ENABLE_DEBUG_LOGS
             Print("🗑️ Deleting AB=CD pattern: ", baseName);
+            Print("   Triggered by object: ", sparam);
             #endif
             
+            // ========================================
             // COMPREHENSIVE CLEANUP: Delete ALL related objects
             // پاکسازی جامع: حذف همه اشیاء وابسته
+            // ========================================
             
             // 1. Delete drag points (A, B, C) and labels
             string pointNames[3] = {"A", "B", "C"};
@@ -2220,18 +2255,35 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             // 3. Delete info label
             ObjectDelete(0, baseName + "_Info");
             
-            // 4. Delete all target levels and zones
-            for(int i = 1; i <= 4; i++) {
+            // 4. Delete all target levels (Step1-7) and zones
+            // حذف تمام سطوح هدف و زون‌ها
+            for(int i = 1; i <= 7; i++) {
                 ObjectDelete(0, baseName + "_Target_" + IntegerToString(i));
                 ObjectDelete(0, baseName + "_ZoneUpper_" + IntegerToString(i));
                 ObjectDelete(0, baseName + "_ZoneLower_" + IntegerToString(i));
             }
             
-            // 5. Clear active pattern if this was the active one
+            // 5. Delete any temporary objects
+            // حذف اشیاء موقت
+            ObjectDelete(0, baseName + "_Temp_X");
+            ObjectDelete(0, baseName + "_Temp_A");
+            ObjectDelete(0, baseName + "_Temp_B");
+            ObjectDelete(0, baseName + "_Temp_C");
+            ObjectDelete(0, baseName + "_Temp_Line_XA");
+            ObjectDelete(0, baseName + "_Temp_Line_AB");
+            ObjectDelete(0, baseName + "_Temp_Line_BC");
+            
+            // 6. Clear active pattern if this was the active one
             // پاکسازی پترن فعال اگر این پترن فعال بود
             if(g_activeABCDPattern == baseName) {
                 SetActiveABCDPattern("");
             }
+            
+            // ========================================
+            // 🤖 SMART LEARNING: Pattern deleted
+            // یادگیری هوشمند: پترن حذف شد
+            // ========================================
+            OnPatternDeleted(baseName);
             
             #ifdef ENABLE_DEBUG_LOGS
             Print("✅ Pattern cleanup complete: ", baseName);
@@ -2287,6 +2339,12 @@ void CycleTH3Frequency() {
     g_th3FrequencyIndex = (g_th3FrequencyIndex + 1) % TH3_FREQUENCY_COUNT;
     g_th3FrequencyOverride = TH3_TEST_FREQUENCIES[g_th3FrequencyIndex];
     
+    // ========================================
+    // 🤖 SMART LEARNING: Frequency changed
+    // یادگیری هوشمند: فرکانس تغییر کرد
+    // ========================================
+    CheckSmartFeedback();
+    
     // Update all AB=CD patterns with new frequency
     UpdateAllTH3Objects();
     
@@ -2304,6 +2362,12 @@ void DecrementTH3Frequency() {
     g_th3FrequencyIndex = (g_th3FrequencyIndex - 1 + TH3_FREQUENCY_COUNT) % TH3_FREQUENCY_COUNT;
     g_th3FrequencyOverride = TH3_TEST_FREQUENCIES[g_th3FrequencyIndex];
     
+    // ========================================
+    // 🤖 SMART LEARNING: Frequency changed
+    // یادگیری هوشمند: فرکانس تغییر کرد
+    // ========================================
+    CheckSmartFeedback();
+    
     // Update all AB=CD patterns with new frequency
     UpdateAllTH3Objects();
     
@@ -2311,4 +2375,36 @@ void DecrementTH3Frequency() {
     UpdateTH3FrequencyLabel(g_th3FrequencyOverride);
     
     Print("🔄 TH3 Frequency: ", DoubleToString(g_th3FrequencyOverride, 3), "%");
+}
+
+
+//+------------------------------------------------------------------+
+//| Find Optimal Frequency with Learning Data                        |
+//| پیدا کردن بهترین فرکانس با داده‌های یادگیری                      |
+//| Returns: result count + fills waves and consolidation params    |
+//+------------------------------------------------------------------+
+int FindOptimalFrequencyForABCD_WithLearningData(
+    datetime tX, double pX, datetime tA, double pA,
+    datetime tB, double pB, datetime tC, double pC,
+    FrequencySearchResult &results[],
+    WaveAnalysis &waves_out,
+    double &consolidationFactor_out,
+    double maxErrorPercent = 5.0)
+{
+    // پاکسازی آرایه نتایج
+    ArrayResize(results, 0);
+    
+    double AB_Distance = MathAbs(pB - pA);
+    if(AB_Distance <= 0) return 0;
+    
+    // تحلیل موج
+    waves_out = AnalyzeThreeWaves(tX, pX, tA, pA, tB, pB, tC, pC);
+    
+    // محاسبه consolidation
+    consolidationFactor_out = CalculateConsolidationFactor(tA, pA, tB, pB, tC, pC);
+    
+    // فراخوانی تابع اصلی
+    int resultCount = FindOptimalFrequencyForABCD(tX, pX, tA, pA, tB, pB, tC, pC, results, maxErrorPercent);
+    
+    return resultCount;
 }

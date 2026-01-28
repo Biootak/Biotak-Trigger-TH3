@@ -255,6 +255,13 @@ int OnInitHandler() {
     Print("💾 PERSISTENT: GlobalVariableTemp for settings across restarts");
     Print("To enable 'Chart Shift': Right-click chart > Chart Shift (or F11)");
     #endif
+    
+    // ========================================
+    // Initialize Learning System
+    // مقداردهی اولیه سیستم یادگیری
+    // ========================================
+    InitializeLearningSystem();
+    
     return INIT_SUCCEEDED;
 }
 
@@ -404,6 +411,12 @@ void OnDeinitHandler(const int reason) {
     CleanupATRCache();
     
     // PerformanceMonitor cleanup removed
+    
+    // ========================================
+    // Cleanup Learning System
+    // پاکسازی سیستم یادگیری
+    // ========================================
+    CleanupLearningSystem();
     
     // Reset all global state variables
     g_initialized = false;
@@ -1746,6 +1759,29 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ChartRedraw();
         }
         
+        // ========================================
+        // Handle Key 5 - Quick Approve Pattern
+        // مدیریت کلید 5 - تایید سریع پترن
+        // ========================================
+        if(lparam == '5')
+        {
+            Print("🔑 KEY 5 DETECTED IN EVENT HANDLER");
+            QuickApprovePattern();
+        }
+        
+        // ========================================
+        // Handle ENTER key (13) - Confirm adjusted frequency
+        // مدیریت کلید ENTER - تایید فرکانس تنظیم شده
+        // ========================================
+        if(lparam == 13) // ENTER key
+        {
+            if(g_adjustmentMode)
+            {
+                ConfirmAdjustedFrequency();
+                Print("✅ Adjusted frequency confirmed");
+            }
+        }
+        
         // Handle Reset key (Q) - reset all settings to defaults
         string mutableResetKey = inpResetKey;
         StringToUpper(mutableResetKey);
@@ -2104,6 +2140,19 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     
     // Handle Wave Analyzer toggle (W key) - REMOVED
     // Wave Analyzer feature removed per user request
+    
+    // ========================================
+    // Handle Learning System Feedback Buttons
+    // مدیریت دکمه‌های بازخورد سیستم یادگیری
+    // ========================================
+    if(id == CHARTEVENT_OBJECT_CLICK)
+    {
+        if(StringFind(sparam, "LEARN_") == 0)
+        {
+            OnFeedbackButtonClick(sparam);
+            return;
+        }
+    }
     
     // Handle AB=CD pattern selection (click on any pattern object)
     // مدیریت انتخاب پترن AB=CD (کلیک روی هر object پترن)

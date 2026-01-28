@@ -28,6 +28,7 @@
 #include "Biotak\ATRCalculations.mqh"
 #include "Biotak\BasePriceManager.mqh"
 #include "Biotak\TH3Tool.mqh"
+#include "Biotak\FrequencyLearning.mqh"
 #include "Biotak\ObjectFunctions.mqh"
 #include "Biotak\ExtendedDrawingFunctions.mqh"
 #include "Biotak\LabelFunctions.mqh"
