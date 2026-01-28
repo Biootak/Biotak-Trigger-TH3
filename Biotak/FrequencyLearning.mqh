@@ -874,9 +874,9 @@ void AnalyzeAndUpdateWeights()
     // تحلیل ویژگی‌های مهم
     // ========================================
     
-    // 1. تحلیل Step Priority
-    int step3_approved = 0, step5_approved = 0, step7_approved = 0;
-    int step3_rejected = 0, step5_rejected = 0, step7_rejected = 0;
+    // 1. تحلیل Step Priority (سیستم پیشنهاد داده)
+    int step1_approved = 0, step3_approved = 0, step4_approved = 0, step5_approved = 0, step7_approved = 0;
+    int step1_rejected = 0, step3_rejected = 0, step4_rejected = 0, step5_rejected = 0, step7_rejected = 0;
     
     for(int i = 0; i < g_learningDataCount; i++) {
         if(!g_learningData[i].feedbackReceived) continue;
@@ -884,8 +884,12 @@ void AnalyzeAndUpdateWeights()
         int step = g_learningData[i].targetStep;
         bool approved = g_learningData[i].userApproved;
         
-        if(step == 3) {
+        if(step == 1) {
+            if(approved) step1_approved++; else step1_rejected++;
+        } else if(step == 3) {
             if(approved) step3_approved++; else step3_rejected++;
+        } else if(step == 4) {
+            if(approved) step4_approved++; else step4_rejected++;
         } else if(step == 5) {
             if(approved) step5_approved++; else step5_rejected++;
         } else if(step == 7) {
@@ -894,22 +898,85 @@ void AnalyzeAndUpdateWeights()
     }
     
     // محاسبه نرخ موفقیت هر Step
+    double step1_rate = (step1_approved + step1_rejected > 0) ? 
+                        (double)step1_approved / (step1_approved + step1_rejected) : 0.5;
     double step3_rate = (step3_approved + step3_rejected > 0) ? 
                         (double)step3_approved / (step3_approved + step3_rejected) : 0.5;
+    double step4_rate = (step4_approved + step4_rejected > 0) ? 
+                        (double)step4_approved / (step4_approved + step4_rejected) : 0.5;
     double step5_rate = (step5_approved + step5_rejected > 0) ? 
                         (double)step5_approved / (step5_approved + step5_rejected) : 0.5;
     double step7_rate = (step7_approved + step7_rejected > 0) ? 
                         (double)step7_approved / (step7_approved + step7_rejected) : 0.5;
     
-    Print("Step Success Rates:");
+    Print("Step Success Rates (System Suggested):");
+    Print("  Step 1: ", DoubleToString(step1_rate * 100, 1), "% (", step1_approved, "/", step1_approved + step1_rejected, ")");
     Print("  Step 3: ", DoubleToString(step3_rate * 100, 1), "% (", step3_approved, "/", step3_approved + step3_rejected, ")");
+    Print("  Step 4: ", DoubleToString(step4_rate * 100, 1), "% (", step4_approved, "/", step4_approved + step4_rejected, ")");
     Print("  Step 5: ", DoubleToString(step5_rate * 100, 1), "% (", step5_approved, "/", step5_approved + step5_rejected, ")");
     Print("  Step 7: ", DoubleToString(step7_rate * 100, 1), "% (", step7_approved, "/", step7_approved + step7_rejected, ")");
     
-    // تنظیم اولویت‌ها بر اساس نرخ موفقیت
-    // هر چه نرخ موفقیت بالاتر، اولویت بیشتر (عدد کوچکتر)
-    g_weights.step5Priority = 0.5 * (2.0 - step5_rate); // 0.5 تا 1.5
-    g_weights.step3_7Priority = 0.7 * (2.0 - (step3_rate + step7_rate) / 2.0);
+    // ========================================
+    // 2. تحلیل Step انتخابی کاربر (User Selected)
+    // ========================================
+    int userStep1_count = 0, userStep3_count = 0, userStep4_count = 0, userStep5_count = 0, userStep7_count = 0;
+    
+    for(int i = 0; i < g_learningDataCount; i++) {
+        if(!g_learningData[i].feedbackReceived) continue;
+        
+        int userStep = g_learningData[i].userSelectedStep;
+        
+        if(userStep == 1) userStep1_count++;
+        else if(userStep == 3) userStep3_count++;
+        else if(userStep == 4) userStep4_count++;
+        else if(userStep == 5) userStep5_count++;
+        else if(userStep == 7) userStep7_count++;
+    }
+    
+    int totalFeedback = approvedCount + rejectedCount;
+    
+    Print("");
+    Print("User Step Preferences (What user actually selected):");
+    Print("  Step 1: ", userStep1_count, " times (", DoubleToString(100.0 * userStep1_count / MathMax(1, totalFeedback), 1), "%)");
+    Print("  Step 3: ", userStep3_count, " times (", DoubleToString(100.0 * userStep3_count / MathMax(1, totalFeedback), 1), "%)");
+    Print("  Step 4: ", userStep4_count, " times (", DoubleToString(100.0 * userStep4_count / MathMax(1, totalFeedback), 1), "%)");
+    Print("  Step 5: ", userStep5_count, " times (", DoubleToString(100.0 * userStep5_count / MathMax(1, totalFeedback), 1), "%)");
+    Print("  Step 7: ", userStep7_count, " times (", DoubleToString(100.0 * userStep7_count / MathMax(1, totalFeedback), 1), "%)");
+    
+    // پیدا کردن محبوب‌ترین Step
+    int maxCount = MathMax(userStep1_count, MathMax(userStep3_count, MathMax(userStep4_count, MathMax(userStep5_count, userStep7_count))));
+    
+    if(maxCount > 0) {
+        Print("");
+        Print("🎯 USER PREFERENCE DETECTED:");
+        if(userStep4_count == maxCount) {
+            Print("   → User prefers Step 4 (", userStep4_count, " times)");
+            Print("   → Adjusting priorities to favor Step 4");
+            
+            // تنظیم اولویت‌ها: Step 4 رو ترجیح بده
+            g_weights.step5Priority = 0.6;  // Step 5 کمی کم‌اولویت‌تر
+            g_weights.step3_7Priority = 0.55; // Step 3/7 کمی کم‌اولویت‌تر
+            
+        } else if(userStep5_count == maxCount) {
+            Print("   → User prefers Step 5 (", userStep5_count, " times)");
+            g_weights.step5Priority = 0.4;  // Step 5 خیلی اولویت‌دار
+        } else if(userStep3_count == maxCount || userStep7_count == maxCount) {
+            Print("   → User prefers Step 3/7 (", MathMax(userStep3_count, userStep7_count), " times)");
+            g_weights.step3_7Priority = 0.5;  // Step 3/7 اولویت‌دار
+        }
+    }
+    
+    // تنظیم اولویت‌ها بر اساس نرخ موفقیت (فقط اگر داده کافی داریم)
+    if(step5_approved + step5_rejected >= 2) {
+        double adjustedPriority = 0.5 * (2.0 - step5_rate);
+        g_weights.step5Priority = (g_weights.step5Priority + adjustedPriority) / 2.0; // میانگین
+    }
+    
+    if(step3_approved + step3_rejected >= 2 || step7_approved + step7_rejected >= 2) {
+        double adjustedPriority = 0.7 * (2.0 - (step3_rate + step7_rate) / 2.0);
+        g_weights.step3_7Priority = (g_weights.step3_7Priority + adjustedPriority) / 2.0; // میانگین
+    }
+    
     g_weights.step1Priority = 0.9; // ثابت
     
     // محدود کردن به بازه معقول
@@ -918,12 +985,14 @@ void AnalyzeAndUpdateWeights()
     if(g_weights.step3_7Priority < 0.5) g_weights.step3_7Priority = 0.5;
     if(g_weights.step3_7Priority > 0.9) g_weights.step3_7Priority = 0.9;
     
+    Print("");
     Print("Adjusted Step Priorities:");
     Print("  Step 5: ", DoubleToString(g_weights.step5Priority, 3));
     Print("  Step 3/7: ", DoubleToString(g_weights.step3_7Priority, 3));
+    Print("  Step 1: ", DoubleToString(g_weights.step1Priority, 3));
     
     // ========================================
-    // 2. تحلیل Consolidation Factor
+    // 3. تحلیل Consolidation Factor
     // ========================================
     double avgConsolidation_approved = 0;
     double avgConsolidation_rejected = 0;
@@ -1494,98 +1563,146 @@ void PerformReverseEngineering(int patternIndex)
     Print("========================================");
     Print("Frequency Difference: ", DoubleToString(freqDiff, 3), "% (", 
           DoubleToString(freqDiffPercent, 1), "%)");
+    Print("");
     
-    // تحلیل: کدوم ویژگی‌ها باید تغییر کنند؟
-    // Analysis: Which features should change?
+    // ========================================
+    // تحلیل: چه ویژگی‌هایی باید تغییر کنند تا به فرکانس کاربر برسیم؟
+    // Analysis: Which features should change to reach user's frequency?
+    // ========================================
     
-    // 1. تحلیل سرعت (Speed Analysis)
-    // اگر کاربر فرکانس بالاتر انتخاب کرد → سرعت بیشتر تشخیص بده
-    // اگر کاربر فرکانس پایین‌تر انتخاب کرد → سرعت کمتر تشخیص بده
+    Print("FEATURE ANALYSIS:");
+    Print("Current pattern features vs. what they should be:");
+    Print("");
+    
+    // 1. تحلیل سرعت موج (Wave Speed)
+    Print("1. WAVE SPEED:");
+    Print("   Current AB Speed: ", DoubleToString(d.AB_Speed, 3), " pips/min");
     if(freqDiff > 0) {
-        // کاربر فرکانس بالاتر خواست → باید سرعت رو بیشتر وزن بدیم
-        Print("→ Speed should be weighted MORE (user wants higher frequency)");
-        Print("  Current Speed: ", DoubleToString(d.AB_Speed, 3), " pips/min");
-        Print("  Suggestion: Increase speed weight by ", DoubleToString(MathAbs(freqDiffPercent) * 0.01, 3));
-        
-        // تنظیم وزن سرعت
-        g_weights.speedConsistencyWeight += MathAbs(freqDiffPercent) * 0.001;
-        if(g_weights.speedConsistencyWeight > 0.35) g_weights.speedConsistencyWeight = 0.35;
-        
+        // کاربر فرکانس بالاتر خواست → موج باید سریع‌تر باشه
+        double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
+        Print("   → Should be FASTER: ~", DoubleToString(targetSpeed, 3), " pips/min");
+        Print("   → Increase: +", DoubleToString((targetSpeed - d.AB_Speed) / d.AB_Speed * 100, 1), "%");
     } else if(freqDiff < 0) {
-        // کاربر فرکانس پایین‌تر خواست → باید سرعت رو کمتر وزن بدیم
-        Print("→ Speed should be weighted LESS (user wants lower frequency)");
-        Print("  Current Speed: ", DoubleToString(d.AB_Speed, 3), " pips/min");
-        Print("  Suggestion: Decrease speed weight by ", DoubleToString(MathAbs(freqDiffPercent) * 0.01, 3));
-        
-        // تنظیم وزن سرعت
-        g_weights.speedConsistencyWeight -= MathAbs(freqDiffPercent) * 0.001;
-        if(g_weights.speedConsistencyWeight < 0.05) g_weights.speedConsistencyWeight = 0.05;
+        // کاربر فرکانس پایین‌تر خواست → موج باید کندتر باشه
+        double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
+        Print("   → Should be SLOWER: ~", DoubleToString(targetSpeed, 3), " pips/min");
+        Print("   → Decrease: ", DoubleToString((targetSpeed - d.AB_Speed) / d.AB_Speed * 100, 1), "%");
     }
+    Print("");
     
-    // 2. تحلیل Consolidation
-    // اگر consolidation بالا بود و کاربر فرکانس بالاتر خواست → وزن consolidation رو کم کن
-    if(d.consolidationFactor > 0.3 && freqDiff > 0) {
-        Print("→ Consolidation weight should DECREASE (high consolidation but user wants higher freq)");
-        Print("  Current Consolidation: ", DoubleToString(d.consolidationFactor * 100, 1), "%");
-        
-        g_weights.consolidationWeight -= 0.01;
-        if(g_weights.consolidationWeight < 0.01) g_weights.consolidationWeight = 0.01;
+    // 2. تحلیل زاویه Gann (Gann Angle)
+    Print("2. GANN ANGLE:");
+    Print("   Current AB Angle: ", DoubleToString(d.AB_Angle, 2), " degrees");
+    if(freqDiff > 0) {
+        double targetAngle = d.AB_Angle * (1.0 + freqDiffPercent / 200.0); // کمتر حساس
+        Print("   → Should be STEEPER: ~", DoubleToString(targetAngle, 2), " degrees");
+    } else if(freqDiff < 0) {
+        double targetAngle = d.AB_Angle * (1.0 + freqDiffPercent / 200.0);
+        Print("   → Should be FLATTER: ~", DoubleToString(targetAngle, 2), " degrees");
     }
-    else if(d.consolidationFactor < 0.2 && freqDiff < 0) {
-        Print("→ Consolidation weight should INCREASE (low consolidation but user wants lower freq)");
-        Print("  Current Consolidation: ", DoubleToString(d.consolidationFactor * 100, 1), "%");
-        
-        g_weights.consolidationWeight += 0.01;
-        if(g_weights.consolidationWeight > 0.15) g_weights.consolidationWeight = 0.15;
-    }
+    Print("");
     
-    // 3. تحلیل Step Priority
-    // اگر کاربر به Step دیگه‌ای رفت، اولویت اون Step رو تنظیم کن
+    // 3. تحلیل Consolidation (انرژی جمع شده)
+    Print("3. CONSOLIDATION FACTOR:");
+    Print("   Current: ", DoubleToString(d.consolidationFactor * 100, 1), "%");
+    if(freqDiff > 0 && d.consolidationFactor < 0.5) {
+        // فرکانس بالاتر → consolidation بیشتر نیاز داره
+        double targetConsolidation = d.consolidationFactor + (freqDiffPercent / 100.0 * 0.3);
+        if(targetConsolidation > 1.0) targetConsolidation = 1.0;
+        Print("   → Should be HIGHER: ~", DoubleToString(targetConsolidation * 100, 1), "%");
+        Print("   → More energy buildup needed for higher frequency");
+    } else if(freqDiff < 0 && d.consolidationFactor > 0.3) {
+        // فرکانس پایین‌تر → consolidation کمتر
+        double targetConsolidation = d.consolidationFactor + (freqDiffPercent / 100.0 * 0.3);
+        if(targetConsolidation < 0) targetConsolidation = 0;
+        Print("   → Should be LOWER: ~", DoubleToString(targetConsolidation * 100, 1), "%");
+        Print("   → Less consolidation for lower frequency");
+    } else {
+        Print("   → Current level is appropriate");
+    }
+    Print("");
+    
+    // 4. تحلیل نسبت Fibonacci
+    Print("4. FIBONACCI RATIOS:");
+    Print("   Current AB/XA: ", DoubleToString(d.AB_XA_Ratio, 3));
+    Print("   Current BC/AB: ", DoubleToString(d.BC_AB_Ratio, 3));
+    
+    // محاسبه نسبت ایده‌آل بر اساس فرکانس کاربر
+    double idealAB_XA = 1.0 + (d.userSelectedFrequency / 100.0); // تقریبی
+    Print("   → Ideal AB/XA for ", DoubleToString(d.userSelectedFrequency, 1), "%: ~", DoubleToString(idealAB_XA, 3));
+    
+    if(MathAbs(d.AB_XA_Ratio - idealAB_XA) > 0.2) {
+        if(d.AB_XA_Ratio < idealAB_XA) {
+            Print("   → AB should be LONGER relative to XA");
+        } else {
+            Print("   → AB should be SHORTER relative to XA");
+        }
+    } else {
+        Print("   → Current ratio is close to ideal");
+    }
+    Print("");
+    
+    // 5. تحلیل تقارن زمانی (Time Symmetry)
+    Print("5. TIME SYMMETRY:");
+    Print("   Current: ", DoubleToString(d.timeSymmetry * 100, 1), "%");
+    if(d.timeSymmetry < 0.7) {
+        Print("   → Should be HIGHER for better prediction");
+        Print("   → BC time should match AB time more closely");
+    } else {
+        Print("   → Good time symmetry");
+    }
+    Print("");
+    
+    // 6. تحلیل Step (گام هدف)
+    Print("6. TARGET STEP:");
+    Print("   System suggested: Step ", d.targetStep, " (", DoubleToString(d.suggestedFrequency, 3), "%)");
+    Print("   User selected: Step ", d.userSelectedStep, " (", DoubleToString(d.userSelectedFrequency, 3), "%)");
+    
     if(d.userSelectedStep != d.targetStep) {
-        Print("→ Step priority adjustment needed");
-        Print("  Original Step: ", d.targetStep);
-        Print("  User Selected Step: ", d.userSelectedStep);
-        
-        // اولویت Step انتخابی کاربر رو بالا ببر
-        if(d.userSelectedStep == 5) {
-            g_weights.step5Priority -= 0.05;
-            if(g_weights.step5Priority < 0.3) g_weights.step5Priority = 0.3;
+        int stepDiff = d.userSelectedStep - d.targetStep;
+        if(stepDiff > 0) {
+            Print("   → User prefers LARGER steps (", stepDiff, " steps more)");
+            Print("   → Pattern should show stronger momentum");
+        } else {
+            Print("   → User prefers SMALLER steps (", MathAbs(stepDiff), " steps less)");
+            Print("   → Pattern should show more conservative movement");
         }
-        else if(d.userSelectedStep == 3 || d.userSelectedStep == 7) {
-            g_weights.step3_7Priority -= 0.05;
-            if(g_weights.step3_7Priority < 0.5) g_weights.step3_7Priority = 0.5;
-        }
+    } else {
+        Print("   → Step selection matches (frequency adjustment only)");
+    }
+    Print("");
+    
+    // ========================================
+    // خلاصه و توصیه‌ها
+    // Summary & Recommendations
+    // ========================================
+    Print("SUMMARY & RECOMMENDATIONS:");
+    Print("-------------------------");
+    
+    if(MathAbs(freqDiffPercent) < 5.0) {
+        Print("✅ Minor adjustment - system was close");
+        Print("   Fine-tune: Speed consistency and time symmetry");
+    }
+    else if(MathAbs(freqDiffPercent) < 15.0) {
+        Print("⚠️ Moderate adjustment needed");
+        Print("   Focus on: Wave speed and consolidation factor");
+    }
+    else {
+        Print("❌ Major adjustment required");
+        Print("   Review: All features - pattern type may be different");
     }
     
-    // 4. تحلیل Fibonacci Deviation
-    // اگر نسبت Fibonacci خوب بود ولی کاربر تغییر داد → وزن Fibonacci رو کم کن
-    double fibRatios[7] = {0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618};
-    double minFibDiff = 1000.0;
-    for(int i = 0; i < 7; i++) {
-        double diff = MathAbs(d.AB_XA_Ratio - fibRatios[i]);
-        if(diff < minFibDiff) minFibDiff = diff;
-    }
-    
-    if(minFibDiff < 0.1 && MathAbs(freqDiff) > 5.0) {
-        Print("→ Fibonacci weight should DECREASE (good Fib ratio but user changed freq significantly)");
-        Print("  AB/XA Ratio: ", DoubleToString(d.AB_XA_Ratio, 3));
-        Print("  Closest Fib: ", DoubleToString(minFibDiff, 3));
-        
-        g_weights.fibonacciWeight -= 0.02;
-        if(g_weights.fibonacciWeight < 0.05) g_weights.fibonacciWeight = 0.05;
+    Print("");
+    Print("For similar patterns in the future:");
+    if(freqDiff > 0) {
+        Print("→ Look for: Faster waves, steeper angles, more consolidation");
+        Print("→ Expect: Higher frequency (", DoubleToString(d.userSelectedFrequency, 1), "% range)");
+    } else {
+        Print("→ Look for: Slower waves, flatter angles, less consolidation");
+        Print("→ Expect: Lower frequency (", DoubleToString(d.userSelectedFrequency, 1), "% range)");
     }
     
     Print("========================================");
-    Print("UPDATED WEIGHTS:");
-    Print("  Speed Consistency: ", DoubleToString(g_weights.speedConsistencyWeight, 4));
-    Print("  Consolidation: ", DoubleToString(g_weights.consolidationWeight, 4));
-    Print("  Fibonacci: ", DoubleToString(g_weights.fibonacciWeight, 4));
-    Print("  Step 5 Priority: ", DoubleToString(g_weights.step5Priority, 4));
-    Print("  Step 3/7 Priority: ", DoubleToString(g_weights.step3_7Priority, 4));
-    Print("========================================");
-    
-    // ذخیره وزن‌های جدید
-    SaveLearnedWeights();
 }
 
 //+------------------------------------------------------------------+

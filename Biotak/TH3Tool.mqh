@@ -75,14 +75,8 @@ double CalculateOptimalDefaultFrequency()
     idealFrequencies[1] = 100.0 / 5.0;  // 20.0% for Step 5
     idealFrequencies[2] = 100.0 / 7.0;  // 14.286% for Step 7
     
-    int bestIndices[3];
-    double minErrors[3];
-    
-    // Initialize arrays
-    for(int i = 0; i < 3; i++) {
-        bestIndices[i] = -1;
-        minErrors[i] = 1000000.0;
-    }
+    int bestIndices[3] = {-1, -1, -1};
+    double minErrors[3] = {1000000.0, 1000000.0, 1000000.0};
     
     // پیدا کردن نزدیک‌ترین فرکانس برای هر گام
     for(int i = 0; i < 3; i++)
@@ -876,13 +870,70 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     #endif
     
     // ========================================
-    // مرحله 2: تعیین گام‌های هدف با اولویت‌بندی
+    // مرحله 2: شناسایی الگوی Impulsive با زاویه بالا
+    // ========================================
+    // محاسبه زاویه Gann از موج AB (استفاده از تابع استاندارد)
+    double gannAngle = CalculateWaveAngle(tA, pA, tB, pB);
+    
+    // محاسبه نسبت BC/AB برای تشخیص عمق اصلاح
+    double bcToAbRatio = 0.0;
+    if(waves.AB_Distance > 0) {
+        bcToAbRatio = waves.BC_Distance / waves.AB_Distance;
+    }
+    
+    // شناسایی الگوی Impulsive قوی و متوسط
+    bool isStrongImpulsive = (gannAngle > 75.0 && consolidationFactor < 0.1);
+    bool isMediumImpulsive = (gannAngle >= 50.0 && gannAngle <= 75.0 && consolidationFactor < 0.1);
+    bool hasDeepRetracement = (bcToAbRatio > 0.7);
+    bool hasGoodTimeSymmetry = (timeSymmetry > 0.8);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(isStrongImpulsive) {
+        Print("🚀 STRONG IMPULSIVE PATTERN DETECTED:");
+        Print("   Gann Angle: ", DoubleToString(gannAngle, 2), "° (>75°)");
+        Print("   Consolidation: ", DoubleToString(consolidationFactor * 100, 1), "% (<10%)");
+        Print("   BC/AB Ratio: ", DoubleToString(bcToAbRatio, 3));
+        if(hasDeepRetracement) {
+            Print("   Deep Retracement: YES - Expect strong continuation");
+        }
+        Print("   → Adjusting scoring: Prefer higher frequencies (50-70% range)");
+        Print("   → Reducing penalties for low consistency and time symmetry");
+    }
+    else if(isMediumImpulsive) {
+        Print("⚡ MEDIUM IMPULSIVE PATTERN DETECTED:");
+        Print("   Gann Angle: ", DoubleToString(gannAngle, 2), "° (50-75°)");
+        Print("   Consolidation: ", DoubleToString(consolidationFactor * 100, 1), "% (<10%)");
+        Print("   BC/AB Ratio: ", DoubleToString(bcToAbRatio, 3));
+        Print("   Time Symmetry: ", DoubleToString(timeSymmetry * 100, 1), "%");
+        if(hasGoodTimeSymmetry) {
+            Print("   Good Time Symmetry: Pattern is reliable");
+        }
+        Print("   → Adjusting scoring: Prefer frequencies (35-50% range)");
+        Print("   → Reducing penalties for low consistency");
+    }
+    #endif
+    
+    // ========================================
+    // مرحله 3: تعیین گام‌های هدف با اولویت‌بندی
     // ========================================
     int targetSteps[10] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
     int primarySteps[3] = {3, 5, 7}; // مهم‌ترین گام‌ها
     
+    // برای الگوی Impulsive قوی، اولویت به گام‌های 2-3-4 داده میشه
+    if(isStrongImpulsive) {
+        primarySteps[0] = 2;
+        primarySteps[1] = 3;
+        primarySteps[2] = 4;
+    }
+    // برای الگوی Impulsive متوسط، اولویت به گام‌های 2-3-5 داده میشه
+    else if(isMediumImpulsive) {
+        primarySteps[0] = 2;
+        primarySteps[1] = 3;
+        primarySteps[2] = 5;
+    }
+    
     // ========================================
-    // مرحله 3: جمع‌آوری فرکانس‌های candidate
+    // مرحله 4: جمع‌آوری فرکانس‌های candidate
     // ========================================
     bool candidateFreqs[63]; // TH3_FREQUENCY_COUNT = 63
     ArrayInitialize(candidateFreqs, false);
@@ -942,8 +993,29 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
         }
     }
     
+    // روش 3: برای الگوی Impulsive قوی، محدوده 50-70% رو هم اضافه کن
+    if(isStrongImpulsive) {
+        for(int i = 0; i < TH3_FREQUENCY_COUNT; i++)
+        {
+            if(TH3_TEST_FREQUENCIES[i] >= 50.0 && TH3_TEST_FREQUENCIES[i] <= 70.0)
+            {
+                candidateFreqs[i] = true;
+            }
+        }
+    }
+    // روش 4: برای الگوی Impulsive متوسط، محدوده 35-50% رو هم اضافه کن
+    else if(isMediumImpulsive) {
+        for(int i = 0; i < TH3_FREQUENCY_COUNT; i++)
+        {
+            if(TH3_TEST_FREQUENCIES[i] >= 35.0 && TH3_TEST_FREQUENCIES[i] <= 50.0)
+            {
+                candidateFreqs[i] = true;
+            }
+        }
+    }
+    
     // ========================================
-    // مرحله 4: تست و امتیازدهی چندبعدی
+    // مرحله 5: تست و امتیازدهی چندبعدی
     // ========================================
     for(int freqIdx = 0; freqIdx < TH3_FREQUENCY_COUNT; freqIdx++)
     {
@@ -961,41 +1033,62 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
             
             // ========================================
             // امتیازدهی چندبعدی (Multi-factor Scoring)
+            // با استفاده از وزن‌های یادگیری شده
             // ========================================
             
-            // 1. اولویت Step (50% وزن)
+            // دریافت وزن‌های یادگیری شده
+            LearnedWeights learnedWeights = GetLearnedWeights();
+            
+            // 1. اولویت Step (با وزن یادگیری شده)
             double stepPriority = 1.0;
             if(testStep == 5) {
-                stepPriority = 0.5;  // Step 5 مهم‌ترین (50% بهتر)
+                stepPriority = learnedWeights.step5Priority;  // یادگیری شده
             } else if(testStep == 3 || testStep == 7) {
-                stepPriority = 0.7;  // Step 3,7 خیلی مهم (30% بهتر)
+                stepPriority = learnedWeights.step3_7Priority;  // یادگیری شده
             } else if(testStep == 1) {
-                stepPriority = 0.9;  // Step 1 مهم (10% بهتر)
+                stepPriority = learnedWeights.step1Priority;  // یادگیری شده
             }
             
-            // 2. خطای ریاضی (40% وزن)
-            double errorScore = errorPercent * 0.40;
+            // 2. خطای ریاضی (با وزن یادگیری شده)
+            double errorScore = errorPercent * learnedWeights.errorWeight;
             
-            // 3. ثبات سرعت (20% وزن)
+            // 3. ثبات سرعت (با وزن یادگیری شده)
             // کم‌تر = بهتر، پس (1 - consistency) × 20
-            double speedScore = (1.0 - waves.speedConsistency) * 20.0 * 0.20;
+            // برای الگوی Impulsive قوی و متوسط، penalty کمتری بده
+            double speedConsistencyWeight = learnedWeights.speedConsistencyWeight;
+            if(isStrongImpulsive) {
+                speedConsistencyWeight *= 0.3;  // کاهش 70% penalty
+            }
+            else if(isMediumImpulsive) {
+                speedConsistencyWeight *= 0.5;  // کاهش 50% penalty
+            }
+            double speedScore = (1.0 - waves.speedConsistency) * 20.0 * speedConsistencyWeight;
             
-            // 4. تقارن زمانی (15% وزن)
+            // 4. تقارن زمانی (با وزن یادگیری شده)
             // کم‌تر = بهتر، پس (1 - symmetry) × 100
-            double timeScore = (1.0 - timeSymmetry) * 100.0 * 0.15;
+            // برای الگوی Impulsive با اصلاح عمیق، penalty کمتری بده
+            // برای الگوی متوسط با تقارن خوب، بونوس بده
+            double timeSymmetryWeight = learnedWeights.timeSymmetryWeight;
+            if(isStrongImpulsive && hasDeepRetracement) {
+                timeSymmetryWeight *= 0.2;  // کاهش 80% penalty
+            }
+            else if(isMediumImpulsive && hasGoodTimeSymmetry) {
+                timeSymmetryWeight *= 0.5;  // کاهش 50% penalty (تقارن خوب = الگو قابل اعتماد)
+            }
+            double timeScore = (1.0 - timeSymmetry) * 100.0 * timeSymmetryWeight;
             
-            // 5. انحراف از Fibonacci (15% وزن)
+            // 5. انحراف از Fibonacci (با وزن یادگیری شده)
             // کم‌تر = بهتر
-            double fibScore = fibDeviation * 100.0 * 0.15;
+            double fibScore = fibDeviation * 100.0 * learnedWeights.fibonacciWeight;
             
-            // 6. تطابق با suggested frequency (10% وزن)
+            // 6. تطابق با suggested frequency (با وزن یادگیری شده)
             double freqDeviation = 0.0;
             if(suggestedFreq > 0) {
                 freqDeviation = MathAbs(testFreq - suggestedFreq) / suggestedFreq;
             }
-            double freqScore = freqDeviation * 100.0 * 0.10;
+            double freqScore = freqDeviation * 100.0 * learnedWeights.freqDeviationWeight;
             
-            // 7. Consolidation factor (5% وزن)
+            // 7. Consolidation factor (با وزن یادگیری شده)
             // اگر consolidation بالا باشه، فرکانس بالاتر (گام بزرگتر) ترجیح داده میشه
             // پس فرکانس‌های پایین‌تر penalty می‌گیرن
             double consolidationPenalty = 0.0;
@@ -1003,12 +1096,44 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
                 // اگر فرکانس کمتر از suggested باشه، penalty بده
                 if(testFreq < suggestedFreq) {
                     double freqRatio = testFreq / suggestedFreq;
-                    consolidationPenalty = (1.0 - freqRatio) * consolidationFactor * 100.0 * 0.05;
+                    consolidationPenalty = (1.0 - freqRatio) * consolidationFactor * 100.0 * learnedWeights.consolidationWeight;
+                }
+            }
+            
+            // 8. اولویت Step Priority (با وزن یادگیری شده)
+            // این وزن کل امتیاز رو ضرب میکنه
+            double stepPriorityScore = stepPriority * learnedWeights.stepPriorityWeight;
+            
+            // 9. بونوس برای فرکانس‌های بالاتر در الگوی Impulsive
+            double impulsiveBonus = 0.0;
+            if(isStrongImpulsive) {
+                // اگر فرکانس در محدوده 50-70% باشه، بونوس بده (امتیاز کمتر = بهتر)
+                if(testFreq >= 50.0 && testFreq <= 70.0) {
+                    impulsiveBonus = -50.0;  // بونوس منفی = امتیاز بهتر
+                }
+                // اگر فرکانس خیلی پایین باشه، penalty بده
+                else if(testFreq < 30.0) {
+                    impulsiveBonus = 100.0;  // penalty برای فرکانس‌های پایین
+                }
+            }
+            else if(isMediumImpulsive) {
+                // اگر فرکانس در محدوده 35-50% باشه، بونوس بده
+                if(testFreq >= 35.0 && testFreq <= 50.0) {
+                    impulsiveBonus = -30.0;  // بونوس متوسط
+                }
+                // اگر فرکانس خیلی پایین باشه، penalty بده
+                else if(testFreq < 25.0) {
+                    impulsiveBonus = 80.0;  // penalty برای فرکانس‌های پایین
+                }
+                // اگر تقارن زمانی خوب باشه، بونوس اضافی بده
+                if(hasGoodTimeSymmetry && testFreq >= 40.0 && testFreq <= 45.0) {
+                    impulsiveBonus -= 20.0;  // بونوس اضافی برای تقارن خوب
                 }
             }
             
             // امتیاز کل (کمتر = بهتر)
-            double totalScore = (errorScore + speedScore + timeScore + fibScore + freqScore + consolidationPenalty) * stepPriority;
+            // فرمول جدید: (مجموع امتیازها) × (اولویت Step) × (وزن اولویت Step) + بونوس
+            double totalScore = (errorScore + speedScore + timeScore + fibScore + freqScore + consolidationPenalty) * stepPriority * (1.0 + stepPriorityScore) + impulsiveBonus;
             
             // ذخیره نتیجه
             int size = ArraySize(results);
@@ -1029,7 +1154,7 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     }
     
     // ========================================
-    // مرحله 5: مرتب‌سازی بر اساس امتیاز کل
+    // مرحله 6: مرتب‌سازی بر اساس امتیاز کل
     // ========================================
     int resultCount = ArraySize(results);
     for(int i = 0; i < resultCount - 1; i++)
@@ -1052,7 +1177,7 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     }
     
     // ========================================
-    // مرحله 6: فیلتر کردن نتایج
+    // مرحله 7: فیلتر کردن نتایج
     // ========================================
     int goodResults = 0;
     for(int i = 0; i < resultCount; i++)
