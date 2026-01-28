@@ -30,7 +30,7 @@ double GetCachedDailyATR()
     static double cachedATR = 0;
     static int cachedBar = -1;
     
-    int currentBar = iBars(NULL, PERIOD_D1, 0);
+    int currentBar = iBars(NULL, PERIOD_D1);  // MQL4: فقط 2 پارامتر
     
     // اگر کندل عوض شده، ATR رو دوباره محاسبه کن
     if(currentBar != cachedBar || cachedATR <= 0) {
