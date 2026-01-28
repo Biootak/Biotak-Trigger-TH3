@@ -27,6 +27,7 @@
 #include "Biotak\THCalculations.mqh"
 #include "Biotak\ATRCalculations.mqh"
 #include "Biotak\BasePriceManager.mqh"
+#include "Biotak\WaveAnalyzer.mqh"
 #include "Biotak\TH3Tool.mqh"
 #include "Biotak\ObjectFunctions.mqh"
 #include "Biotak\ExtendedDrawingFunctions.mqh"

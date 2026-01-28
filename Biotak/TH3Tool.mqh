@@ -5,6 +5,9 @@
 //+------------------------------------------------------------------+
 #property strict
 
+// Include Wave Analyzer for reverse engineering
+#include "WaveAnalyzer.mqh"
+
 // Constants for magic numbers
 #define ABCD_MIN_DISTANCE_POINTS 10
 #define ABCD_DEBOUNCE_MS 300
@@ -431,6 +434,9 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     Print("   Objects: Points(3:A,B,C) + Labels(3) + Lines(2) + Targets(4) + Zones(8) + Info(1)");
     Print("   Note: Point D not shown - target levels indicate D zone");
     #endif
+    
+    // Perform wave analysis (reverse engineering)
+    AnalyzeABCDWaves(tA, pA, tB, pB, tC, pC);
     
     ChartRedraw();
 }
