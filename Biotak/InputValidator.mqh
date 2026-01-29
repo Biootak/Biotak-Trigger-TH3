@@ -50,6 +50,71 @@ int ValidateInputs()
         return INIT_PARAMETERS_INCORRECT;
     }
     
+    // CRITICAL: Validate Harmonic Pattern inputs
+    if(inpEnableHarmonicPattern) {
+        // Validate Harmonic Ratio with strict bounds
+        if(inpHarmonicRatio < MIN_HARMONIC_RATIO || inpHarmonicRatio > MAX_HARMONIC_RATIO) {
+            Print("❌ ERROR: Invalid Harmonic Ratio (", DoubleToString(inpHarmonicRatio, 3), ")");
+            Print("   Must be between ", DoubleToString(MIN_HARMONIC_RATIO, 3), 
+                  " and ", DoubleToString(MAX_HARMONIC_RATIO, 1));
+            Print("   Recommended values: 1.333 (Golden), 1.5 (Medium), 2.0 (Max)");
+            return INIT_PARAMETERS_INCORRECT;
+        }
+        
+        // Warning if ratio is too close to 1.0 (subtle alternation)
+        if(inpHarmonicRatio < 1.05) {
+            Print("⚠️ WARNING: Harmonic Ratio (", DoubleToString(inpHarmonicRatio, 3), 
+                  ") is very close to 1.0");
+            Print("   Alternation will be subtle. Consider using 1.333 or higher for clearer pattern");
+        }
+        
+        // Validate Harmonic colors are different
+        if(inpHarmonicBaseColor == inpHarmonicLargeColor) {
+            Print("⚠️ WARNING: Base and Large step colors are identical");
+            Print("   Consider using different colors for better visual distinction");
+        }
+        
+        // Validate Harmonic widths
+        if(inpHarmonicBaseWidth <= 0 || inpHarmonicBaseWidth > 10) {
+            Print("❌ ERROR: Invalid Harmonic Base Width (", inpHarmonicBaseWidth, "). Must be between 1 and 10");
+            return INIT_PARAMETERS_INCORRECT;
+        }
+        if(inpHarmonicLargeWidth <= 0 || inpHarmonicLargeWidth > 10) {
+            Print("❌ ERROR: Invalid Harmonic Large Width (", inpHarmonicLargeWidth, "). Must be between 1 and 10");
+            return INIT_PARAMETERS_INCORRECT;
+        }
+        
+        // ═══════════════════════════════════════════════════════════════
+        // CHECK CONFLICTS WITH OTHER FEATURES
+        // ═══════════════════════════════════════════════════════════════
+        
+        // Conflict 1: Custom Price Mode
+        if(inpTHStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+            Print("⚠️ WARNING: Harmonic Pattern with Custom Price Mode");
+            Print("   Harmonic always uses Historical High/Low midpoint as center");
+            Print("   Custom Price will be ignored in Harmonic Mode");
+            Print("   Recommendation: Use Historical High/Low/Midpoint for best results");
+        }
+        
+        // Conflict 2: Structure/Trigger Levels
+        if(inpShowStructureTHLines || inpShowTriggerTHLevels) {
+            Print("ℹ️ INFO: Harmonic Pattern Priority");
+            Print("   Harmonic colors will override Structure/Trigger colors");
+            Print("   All levels will be drawn (no Structure filtering)");
+            Print("   This preserves the alternating pattern rhythm");
+        }
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("✅ Harmonic Pattern Validation: PASSED");
+        Print("   Ratio: ", DoubleToString(inpHarmonicRatio, 3), 
+              " (", DoubleToString((inpHarmonicRatio - 1.0) * 100, 1), "% larger)");
+        Print("   Base Color: ", IntegerToString(inpHarmonicBaseColor), 
+              " | Large Color: ", IntegerToString(inpHarmonicLargeColor));
+        Print("   Base Width: ", inpHarmonicBaseWidth, 
+              " | Large Width: ", inpHarmonicLargeWidth);
+        #endif
+    }
+    
     if(inpFontSize <= 0 || inpFontSize > 100) {
         Print("ValidateInputs: Invalid font size value (", inpFontSize, "). Must be between 1 and 100");
         return INIT_PARAMETERS_INCORRECT;

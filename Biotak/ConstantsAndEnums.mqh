@@ -77,6 +77,35 @@ enum ENUM_FACTOR_MODE {
     FACTOR_MODE_MANUAL = 1   // Manual (user-defined)
 };
 
+//+------------------------------------------------------------------+
+//| Factor Auto Basis - What to base the auto calculation on         |
+//| مبنای محاسبه خودکار Factor                                       |
+//|                                                                  |
+//| CONTROL: Average of SS and LS (TH×1.75) - Balanced [DEFAULT]    |
+//| SS: Short Step (TH×1.5) - Closer levels, more lines             |
+//| LS: Long Step (TH×2.0) - Wider levels, fewer lines              |
+//| TH: Pure TH (TH×1.0) - Standard spacing                         |
+//| TRIGGER: Current timeframe TH - Responsive to current TF        |
+//| PATTERN: 4x timeframe TH - Medium-term structure                |
+//| STRUCTURE: 16x timeframe TH - Long-term structure               |
+//| COMBO: Average of 2 components - Custom mix like Combo Mode     |
+//+------------------------------------------------------------------+
+enum ENUM_FACTOR_AUTO_BASIS {
+    FACTOR_BASIS_CONTROL = 0,      // Control: (SS+LS)/2 = TH×1.75 [Balanced]
+    FACTOR_BASIS_SS = 1,           // Short Step: TH×1.5 (More levels)
+    FACTOR_BASIS_LS = 2,           // Long Step: TH×2.0 (Fewer levels)
+    FACTOR_BASIS_TH = 3,           // Pure TH: TH×1.0 (Standard)
+    FACTOR_BASIS_TRIGGER = 4,      // Trigger: Current TF (Responsive)
+    FACTOR_BASIS_PATTERN = 5,      // Pattern: 4x TF (Medium-term)
+    FACTOR_BASIS_STRUCTURE = 6,    // Structure: 16x TF (Long-term)
+    FACTOR_BASIS_COMBO = 7         // Combo: 2 components (Custom)
+};
+
+// Harmonic Ratio validation constants
+#define MIN_HARMONIC_RATIO 1.01   // حداقل 1% تفاوت (meaningful alternation)
+#define MAX_HARMONIC_RATIO 2.0    // حداکثر 2x (maximum variation)
+#define DEFAULT_HARMONIC_RATIO 1.333  // Golden-like ratio (4/3)
+
 // SS/LS basis type
 enum ENUM_SSLS_BASIS_TYPE {
     SSLS_BASIS_STRUCTURE = 0,   // Based on Structure TH
@@ -102,8 +131,10 @@ enum ENUM_MSTEP_BASIS_TYPE {
     MSTEP_BASIS_M_EQUAL = 1     // Equal M spacing
 };
 
-// Shared Pattern component selection
+// DEPRECATED: Old Shared Pattern component selection
+// Use ENUM_COMBO_PRESET instead (new unified system)
 // هر سطح فراکتال (Structure, Pattern, Trigger) خودش TH, SS, LS داره
+// این enum فقط برای backward compatibility نگه داشته شده
 enum ENUM_SHARED_COMPONENT {
     // Trigger level components (current timeframe)
     COMP_TRIGGER_TH = 0,        // Trigger TH
@@ -117,6 +148,79 @@ enum ENUM_SHARED_COMPONENT {
     COMP_STRUCTURE_TH = 6,      // Structure TH
     COMP_STRUCTURE_SS = 7,      // Structure SS (1.5 × Structure)
     COMP_STRUCTURE_LS = 8       // Structure LS (2.0 × Structure)
+};
+
+//+------------------------------------------------------------------+
+//| Advanced Combo Operations for Factor Auto Basis                  |
+//| عملیات‌های پیشرفته Combo برای Factor Auto Basis                  |
+//+------------------------------------------------------------------+
+enum ENUM_COMBO_OPERATION {
+    COMBO_OP_AVERAGE = 0,       // Average: (A + B) / 2 [Default]
+    COMBO_OP_ADD = 1,           // Add: A + B
+    COMBO_OP_SUBTRACT = 2,      // Subtract: A - B (or |A - B|)
+    COMBO_OP_MULTIPLY = 3,      // Multiply: A × B
+    COMBO_OP_MIN = 4,           // Minimum: min(A, B)
+    COMBO_OP_MAX = 5,           // Maximum: max(A, B)
+    COMBO_OP_WEIGHTED = 6       // Weighted: A×W1 + B×W2 (W1+W2=1)
+};
+
+//+------------------------------------------------------------------+
+//| Timeframe Types for Advanced Combo                               |
+//| انواع تایم‌فریم برای Combo پیشرفته                               |
+//+------------------------------------------------------------------+
+enum ENUM_COMBO_TIMEFRAME_TYPE {
+    COMBO_TF_SUB = 0,           // Sub: 1/4 current (faster)
+    COMBO_TF_TRIGGER = 1,       // Trigger: Current timeframe
+    COMBO_TF_PATTERN = 2,       // Pattern: 4x current
+    COMBO_TF_STRUCTURE = 3      // Structure: 16x current
+};
+
+//+------------------------------------------------------------------+
+//| Step Size Type (TH, SS, LS)                                      |
+//| نوع اندازه گام                                                    |
+//+------------------------------------------------------------------+
+enum ENUM_COMBO_STEP_TYPE {
+    COMBO_STEP_TH = 0,          // TH: Base step (1.0×)
+    COMBO_STEP_SS = 1,          // SS: Short step (1.5×)
+    COMBO_STEP_LS = 2           // LS: Long step (2.0×)
+};
+
+//+------------------------------------------------------------------+
+//| Preset Combinations (Common Use Cases) - OPTIMIZED FOR UX        |
+//| ترکیب‌های از پیش تعریف شده - بهینه شده برای کاربر               |
+//|                                                                  |
+//| DESIGN PRINCIPLE: 80% users need 20% features                    |
+//| اصل طراحی: 80% کاربران فقط 20% قابلیت‌ها رو استفاده می‌کنن      |
+//+------------------------------------------------------------------+
+enum ENUM_COMBO_PRESET {
+    // ═══════════════════════════════════════════════════════════════
+    // CATEGORY 1: BALANCED (متعادل) - Most Common
+    // ═══════════════════════════════════════════════════════════════
+    COMBO_PRESET_BALANCED_MEDIUM = 0,       // ⚖️ Balanced Medium: (Pattern + Trigger) ÷ 2
+    COMBO_PRESET_BALANCED_LONG = 1,         // ⚖️ Balanced Long: (Structure + Pattern) ÷ 2
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CATEGORY 2: CONSERVATIVE (محافظه‌کار) - Fewer Levels
+    // ═══════════════════════════════════════════════════════════════
+    COMBO_PRESET_CONSERVATIVE = 2,          // 🛡️ Conservative: max(Structure, Pattern)
+    COMBO_PRESET_ULTRA_CONSERVATIVE = 3,    // 🛡️ Ultra Conservative: Structure TH
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CATEGORY 3: AGGRESSIVE (تهاجمی) - More Levels
+    // ═══════════════════════════════════════════════════════════════
+    COMBO_PRESET_AGGRESSIVE = 4,            // ⚡ Aggressive: min(Pattern, Trigger)
+    COMBO_PRESET_ULTRA_AGGRESSIVE = 5,      // ⚡ Ultra Aggressive: min(Trigger, Sub)
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CATEGORY 4: SPECIAL (ویژه) - Advanced Use Cases
+    // ═══════════════════════════════════════════════════════════════
+    COMBO_PRESET_TREND_FILTER = 6,          // 📈 Trend Filter: Structure - Sub
+    COMBO_PRESET_VOLATILITY_ADAPTIVE = 7,   // 📊 Volatility: (Structure + Sub) ÷ 2
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CATEGORY 5: CUSTOM (سفارشی) - For Advanced Users
+    // ═══════════════════════════════════════════════════════════════
+    COMBO_PRESET_CUSTOM = 99                // 🔧 Custom: User-defined (Advanced)
 };
 
 // Mode label duration options

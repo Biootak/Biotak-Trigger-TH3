@@ -143,12 +143,11 @@ input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style
 input int inpCLevelWidth = 1;  // C Level Width
 input int inpMLevelWidth = 1;  // M Level Width
 
-// Combo Step Settings (customizable component combination)
+// Combo Step Settings (UNIFIED with Factor Combo Basis)
 input string Group_Separator_ComboStep = "================ Combo Step Mode ================";
 input group "Combo Step"
-input string Info_Combo_Help = "--- Trigger=Current TF | Pattern=4x | Structure=16x ---";  // Help
-input ENUM_SHARED_COMPONENT inpSharedComponent1 = COMP_TRIGGER_SS;  // Component 1
-input ENUM_SHARED_COMPONENT inpSharedComponent2 = COMP_PATTERN_SS;  // Component 2
+input string Info_Combo_Help = "--- Uses same Preset/Operation system as Factor Combo Basis ---";  // Help
+input string Info_Combo_Unified = "--- Configure in 'Combo Basis' section below (shared settings) ---";  // Unified
 input color inpSharedLevelColor = clrMagenta;  // Combo Level Color
 input ENUM_LINE_STYLE inpSharedLevelStyle = STYLE_DOT;  // Combo Level Style
 input int inpSharedLevelWidth = 1;  // Combo Level Width
@@ -158,11 +157,71 @@ input string Group_Separator_FactorStep = "================ Factor Step Mode ===
 input group "Factor Step"
 input string Info_Factor_Help = "--- Formula: Step = (High - Low) ÷ (Factor × 2) ---";  // Help
 input ENUM_FACTOR_MODE inpFactorMode = FACTOR_MODE_AUTO;  // Factor Mode (Auto/Manual)
+input ENUM_FACTOR_AUTO_BASIS inpFactorAutoBasis = FACTOR_BASIS_CONTROL;  // Auto Basis
+input string Info_Basis_Examples = "--- Control=Balanced | SS=More | LS=Fewer | Trigger/Pattern/Structure=Multi-TF ---";
 input double inpFactorValue = 50.0;           // Manual Factor Value (used when Mode = Manual)
-input double inpFactorAdjustStep = 0.1;       // Factor Adjust Step (keys 1/2) - مقدار تغییر با کلید
-input color inpFactorLevelColor = clrDodgerBlue;    // Factor Level Color
+input double inpFactorAdjustStep = 0.1;       // Factor Adjust Step (keys 1/2)
+input color inpFactorLevelColor = C'0,100,0';       // Factor Level Color (DarkGreen)
 input ENUM_LINE_STYLE inpFactorLevelStyle = STYLE_DOT;  // Factor Level Style
 input int inpFactorLevelWidth = 1;            // Factor Level Width
+
+// Combo Basis Settings (SHARED by both Combo Step Mode and Factor Auto Basis)
+input string Group_Separator_ComboBasis = "-------- Combo Configuration (Shared) --------";
+input group "Combo Configuration"
+input string Info_Combo_Note = "--- Used by: Combo Step Mode + Factor Auto Basis (when = COMBO) ---";
+input ENUM_COMBO_PRESET inpComboPreset = COMBO_PRESET_BALANCED_MEDIUM;  // Preset
+input string Info_Preset_Categories = "--- ⚖️Balanced | 🛡️Conservative | ⚡Aggressive | 📈Special | 🔧Custom ---";
+
+// Advanced Combo Settings (only when Preset = CUSTOM)
+input string Group_Separator_ComboAdvanced = "-------- Advanced (Custom Only) --------";
+input group "Advanced Combo"
+input string Info_Advanced_Warning = "--- ⚠️ Only for advanced users! Use Presets for simplicity ---";
+input ENUM_COMBO_TIMEFRAME_TYPE inpComboTimeframe1 = COMBO_TF_TRIGGER;  // Timeframe 1
+input ENUM_COMBO_STEP_TYPE inpComboStepType1 = COMBO_STEP_SS;  // Step Type 1
+input ENUM_COMBO_TIMEFRAME_TYPE inpComboTimeframe2 = COMBO_TF_PATTERN;  // Timeframe 2
+input ENUM_COMBO_STEP_TYPE inpComboStepType2 = COMBO_STEP_TH;  // Step Type 2
+input ENUM_COMBO_OPERATION inpComboOperation = COMBO_OP_AVERAGE;  // Operation
+input double inpComboWeight1 = 0.5;  // Weight 1 (for WEIGHTED, 0.0-1.0)
+input double inpComboWeight2 = 0.5;  // Weight 2 (for WEIGHTED, 0.0-1.0)
+
+// Harmonic Alternating Pattern (within Factor Mode)
+input string Group_Separator_Harmonic = "-------- Harmonic Alternating Pattern --------";
+input group "Harmonic Pattern"
+input bool inpEnableHarmonicPattern = false;  // Enable Harmonic Alternating Pattern
+input double inpHarmonicRatio = 1.333;        // Large/Base Step Ratio (1.01-2.0, default: 4/3)
+input string Info_Harmonic_Help = "--- Ratio: 1.01-2.0 | 1.333=Golden | 1.5=Medium | 2.0=Max ---";
+input string Info_Harmonic_Priority = "--- Note: Overrides Structure/Trigger colors when enabled ---";
+input string Info_Harmonic_Range = "--- Works best with Historical High/Low range ---";
+
+// Color Schemes (Optimized for Lavender Background):
+// ═══════════════════════════════════════════════════════════════════
+// Background: Lavender (230,230,250) - Light purple/blue
+//
+// SCHEME 1: Navy/Crimson (High Contrast - Default)
+//   Base:  C'0,0,128'     (Navy)           - Deep blue, excellent contrast
+//   Large: C'220,20,60'   (Crimson)        - Bold red, stands out
+//
+// SCHEME 2: DarkGreen/DarkOrange (Natural)
+//   Base:  C'0,100,0'     (DarkGreen)      - Forest green, clear
+//   Large: C'255,140,0'   (DarkOrange)     - Warm orange, visible
+//
+// SCHEME 3: Indigo/Gold (Elegant)
+//   Base:  C'75,0,130'    (Indigo)         - Deep purple, harmonious
+//   Large: C'255,215,0'   (Gold)           - Bright gold, premium
+//
+// SCHEME 4: Teal/Magenta (Vibrant)
+//   Base:  C'0,128,128'   (Teal)           - Dark cyan, professional
+//   Large: C'255,0,255'   (Magenta)        - Bright pink, eye-catching
+//
+// SCHEME 5: Black/Red (Maximum Contrast)
+//   Base:  C'0,0,0'       (Black)          - Ultimate contrast
+//   Large: C'255,0,0'     (Red)            - Pure red, alert
+// ═══════════════════════════════════════════════════════════════════
+
+input color inpHarmonicBaseColor = C'0,0,128';      // Base Step Color (Navy - smaller steps)
+input color inpHarmonicLargeColor = C'220,20,60';   // Large Step Color (Crimson - larger steps)
+input int inpHarmonicBaseWidth = 1;           // Base Step Width
+input int inpHarmonicLargeWidth = 2;          // Large Step Width
 
 // TP Step Mode Info (uses Structure/Trigger colors like TH mode)
 // TP = E × 3 = TH × 0.75 × 3 = TH × 2.25
@@ -190,8 +249,8 @@ input string Group_Separator_Historical = "================ Historical High/Low 
 input group "Historical"
 input string inpHighLineTooltip = "Historical High";  // High Line Tooltip
 input string inpLowLineTooltip = "Historical Low";  // Low Line Tooltip
-input color inpHighLineColor = C'240,128,128';  // High Line Color (LightCoral)
-input color inpLowLineColor = C'135,206,250';  // Low Line Color (LightSkyBlue)
+input color inpHighLineColor = C'220,20,60';  // High Line Color (Crimson - optimized for Lavender)
+input color inpLowLineColor = C'0,0,128';  // Low Line Color (Navy - optimized for Lavender)
 input ENUM_LINE_STYLE inpHighLineStyle = STYLE_DASHDOT;  // High Line Style
 input ENUM_LINE_STYLE inpLowLineStyle = STYLE_DASHDOT;  // Low Line Style
 input int inpHighLineWidth = 1;  // High Line Width

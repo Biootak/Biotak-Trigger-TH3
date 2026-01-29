@@ -129,10 +129,35 @@ string GetStepModeName(ENUM_STEP_CALCULATION_MODE mode) {
 }
 
 //+------------------------------------------------------------------+
-//| Get component value based on selection                          |
-//| هر سطح فراکتال (Structure, Pattern, Trigger) خودش TH, SS, LS داره|
+//| Get Preset name for display (user-friendly)                     |
+//| دریافت نام Preset برای نمایش (کاربرپسند)                        |
+//+------------------------------------------------------------------+
+string GetComboPresetName(const ENUM_COMBO_PRESET preset) {
+    switch(preset) {
+        case COMBO_PRESET_BALANCED_MEDIUM:      return "⚖️ Balanced Medium";
+        case COMBO_PRESET_BALANCED_LONG:        return "⚖️ Balanced Long";
+        case COMBO_PRESET_CONSERVATIVE:         return "🛡️ Conservative";
+        case COMBO_PRESET_ULTRA_CONSERVATIVE:   return "🛡️ Ultra Conservative";
+        case COMBO_PRESET_AGGRESSIVE:           return "⚡ Aggressive";
+        case COMBO_PRESET_ULTRA_AGGRESSIVE:     return "⚡ Ultra Aggressive";
+        case COMBO_PRESET_TREND_FILTER:         return "📈 Trend Filter";
+        case COMBO_PRESET_VOLATILITY_ADAPTIVE:  return "📊 Volatility Adaptive";
+        case COMBO_PRESET_CUSTOM:               return "🔧 Custom";
+        default:                                return "Unknown";
+    }
+}
+
+//+------------------------------------------------------------------+
+//| DEPRECATED: Old Combo Step component system                     |
+//| Use CalculateComboStepSize() with Preset system instead         |
+//|                                                                  |
+//| This function is kept for backward compatibility only           |
 //+------------------------------------------------------------------+
 double GetSharedComponentValue(ENUM_SHARED_COMPONENT component, double structure, double pattern, double trigger) {
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("⚠️ DEPRECATED: GetSharedComponentValue called - use CalculateComboStepSize instead");
+    #endif
+    
     switch(component) {
         // Trigger components
         case COMP_TRIGGER_TH:      return trigger;                    // Trigger TH
@@ -151,9 +176,14 @@ double GetSharedComponentValue(ENUM_SHARED_COMPONENT component, double structure
 }
 
 //+------------------------------------------------------------------+
-//| Get component name for display                                  |
+//| DEPRECATED: Get component name for display                      |
+//| Use Preset names instead                                        |
 //+------------------------------------------------------------------+
 string GetSharedComponentName(ENUM_SHARED_COMPONENT component) {
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("⚠️ DEPRECATED: GetSharedComponentName called - use Preset system instead");
+    #endif
+    
     switch(component) {
         case COMP_TRIGGER_TH:      return "Trigger-TH";
         case COMP_TRIGGER_SS:      return "Trigger-SS";
@@ -195,6 +225,7 @@ void ClearAllModeLabels() {
 //| Duration: inpModeLabelDuration (0=permanent, >0=seconds)        |
 //+------------------------------------------------------------------+
 void UpdateStepModeLabel() {
+void UpdateStepModeLabel() {
     // Check if mode label display is enabled
     if(!inpShowModeChangeLabel) return;
     
@@ -203,11 +234,22 @@ void UpdateStepModeLabel() {
     ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
     string basisName = (currentBasis == CALC_BASIS_TH) ? "TH" : "ATR";
     
+    // For Combo mode, add Preset name for clarity
+    // THREAD-SAFE: Read preset value once to avoid race conditions
+    if(currentMode == COMBO_STEP) {
+        ENUM_COMBO_PRESET currentPreset = inpComboPreset;  // Atomic read
+        string presetName = GetComboPresetName(currentPreset);
+        modeName = modeName + " (" + presetName + ")";
+    }
+    
     // Clear ALL temporary labels first (prevents overlap)
+    // CRITICAL: Must be done BEFORE creating new label
     ClearAllModeLabels();
     
     // Create label object for better control over font size and position
-    ObjectCreate(0, g_stepModeLabelName, OBJ_LABEL, 0, 0, 0);
+    if(ObjectFind(0, g_stepModeLabelName) < 0) {
+        ObjectCreate(0, g_stepModeLabelName, OBJ_LABEL, 0, 0, 0);
+    }
     
     // Set text with basis AND mode name: "TH | SS/LS"
     ObjectSetString(0, g_stepModeLabelName, OBJPROP_TEXT, "[ " + basisName + " | " + modeName + " ]");

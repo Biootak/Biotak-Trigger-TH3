@@ -15,6 +15,9 @@
 //| We want: Step = Control = (SS + LS) / 2 = TH × 1.75              |
 //| So: TH × 1.75 = Range / (Factor × 2)                             |
 //| Therefore: Factor = Range / (TH × 1.75 × 2)                      |
+//|                                                                  |
+//| NOW SUPPORTS MULTIPLE BASIS TYPES:                               |
+//| - Control, SS, LS, TH, Trigger, Pattern, Structure, Combo       |
 //+------------------------------------------------------------------+
 double GetDefaultFactorValue(const double basePrice) {
     // Validate input
@@ -33,35 +36,20 @@ double GetDefaultFactorValue(const double basePrice) {
         return 50.0;  // Fallback
     }
     
-    // Get TH percentage for CURRENT timeframe
-    double thPercentage = GetTimeframeTH();
-    if(thPercentage <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("GetDefaultFactorValue: Invalid TH percentage (", thPercentage, "), using fallback");
-        #endif
-        return 50.0;  // Fallback
-    }
-    
-    // Calculate TH in price units
-    double thPriceUnits = (basePrice * thPercentage) / 100.0;
-    if(thPriceUnits <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("GetDefaultFactorValue: Invalid TH price units, using fallback");
-        #endif
-        return 50.0;  // Fallback
-    }
-    
-    // Calculate step size for Factor Auto mode
-    // User requested: Step = (SS + LS) / 2 = Control (C)
-    // SS = TH × 1.5, LS = TH × 2.0
-    // Control = (1.5×TH + 2.0×TH) / 2 = 3.5×TH / 2 = TH × 1.75
-    double stepSize = thPriceUnits * 1.75;  // Step = TH × 1.75 (Control)
-    
     // Calculate range
     double range = g_highestHigh - g_lowestLow;
     if(range <= 0) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("GetDefaultFactorValue: Invalid range (", range, "), using fallback");
+        #endif
+        return 50.0;
+    }
+    
+    // Get step size based on selected basis
+    double stepSize = GetStepSizeForFactorBasis(basePrice, inpFactorAutoBasis);
+    if(stepSize <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("GetDefaultFactorValue: Invalid step size, using fallback");
         #endif
         return 50.0;
     }
@@ -85,8 +73,7 @@ double GetDefaultFactorValue(const double basePrice) {
         return 1000.0;
     }
     
-    // Calculate Factor so that step size equals Control (C)
-    // Formula: Factor = Range / (Control × 2)
+    // Calculate Factor: Factor = Range / (StepSize × 2)
     double factor = range / denominator;
     
     // Range validation with intelligent clamping
@@ -108,11 +95,437 @@ double GetDefaultFactorValue(const double basePrice) {
     double result = NormalizeDouble(MathMax(0.01, MathMin(10000, factor)), 2);
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("GetDefaultFactorValue: basePrice=", DoubleToString(basePrice, Digits), 
-          ", TH%=", DoubleToString(thPercentage, 4),
-          ", TH(price)=", DoubleToString(thPriceUnits, Digits),
+    Print("GetDefaultFactorValue: Basis=", EnumToString(inpFactorAutoBasis),
+          ", basePrice=", DoubleToString(basePrice, Digits), 
           ", Range=", DoubleToString(range, Digits),
+          ", StepSize=", DoubleToString(stepSize, Digits),
           ", Factor=", DoubleToString(result, 2));
+    #endif
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Get step size based on Factor Auto Basis selection               |
+//| دریافت اندازه گام براساس مبنای انتخاب شده                        |
+//| GOLD VERSION: Complete validation and error handling             |
+//+------------------------------------------------------------------+
+double GetStepSizeForFactorBasis(const double basePrice, const ENUM_FACTOR_AUTO_BASIS basis) {
+    // CRITICAL: Validate base price
+    if(basePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetStepSizeForFactorBasis: Invalid basePrice=", basePrice);
+        #endif
+        return 0;
+    }
+    
+    double stepSize = 0;
+    
+    switch(basis) {
+        case FACTOR_BASIS_CONTROL:
+            // Control = (SS + LS) / 2 = TH × 1.75
+            stepSize = GetStepSizeForBasisType(basePrice, 1.75, PERIOD_CURRENT);
+            break;
+            
+        case FACTOR_BASIS_SS:
+            // Short Step = TH × 1.5
+            stepSize = GetStepSizeForBasisType(basePrice, 1.5, PERIOD_CURRENT);
+            break;
+            
+        case FACTOR_BASIS_LS:
+            // Long Step = TH × 2.0
+            stepSize = GetStepSizeForBasisType(basePrice, 2.0, PERIOD_CURRENT);
+            break;
+            
+        case FACTOR_BASIS_TH:
+            // Pure TH = TH × 1.0
+            stepSize = GetStepSizeForBasisType(basePrice, 1.0, PERIOD_CURRENT);
+            break;
+            
+        case FACTOR_BASIS_TRIGGER:
+            // Trigger TH (current timeframe) - same as TH
+            stepSize = GetStepSizeForBasisType(basePrice, 1.0, PERIOD_CURRENT);
+            break;
+            
+        case FACTOR_BASIS_PATTERN:
+            // Pattern TH (4x timeframe)
+            stepSize = GetStepSizeForBasisType(basePrice, 1.0, GetPatternTimeframe());
+            break;
+            
+        case FACTOR_BASIS_STRUCTURE:
+            // Structure TH (16x timeframe)
+            stepSize = GetStepSizeForBasisType(basePrice, 1.0, GetStructureTimeframe());
+            break;
+            
+        case FACTOR_BASIS_COMBO:
+            // Combo (average of 2 components, like Combo Mode)
+            stepSize = GetComboStepSizeForFactor(basePrice);
+            break;
+            
+        default:
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ GetStepSizeForFactorBasis: Unknown basis=", basis, ", using Control");
+            #endif
+            // Fallback to Control
+            stepSize = GetStepSizeForBasisType(basePrice, 1.75, PERIOD_CURRENT);
+            break;
+    }
+    
+    // CRITICAL: Validate result
+    if(stepSize <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetStepSizeForFactorBasis: Failed to calculate step for basis=", 
+              EnumToString(basis));
+        #endif
+        return 0;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ GetStepSizeForFactorBasis: Basis=", EnumToString(basis), 
+          ", Step=", DoubleToString(stepSize, Digits));
+    #endif
+    
+    return stepSize;
+}
+
+//+------------------------------------------------------------------+
+//| Get step size for specific multiplier and timeframe              |
+//| دریافت اندازه گام برای ضریب و تایم‌فریم مشخص                     |
+//| FIXED: Comprehensive error handling and validation               |
+//+------------------------------------------------------------------+
+double GetStepSizeForBasisType(const double basePrice, const double multiplier, 
+                                const ENUM_TIMEFRAMES timeframe) {
+    // CRITICAL: Validate inputs
+    if(basePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetStepSizeForBasisType: Invalid basePrice=", basePrice);
+        #endif
+        return 0;
+    }
+    
+    if(multiplier <= 0 || multiplier > 10.0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetStepSizeForBasisType: Invalid multiplier=", multiplier);
+        #endif
+        return 0;
+    }
+    
+    // Get TH percentage for specified timeframe
+    double thPercentage = GetTimeframeTHForPeriod(timeframe);
+    if(thPercentage <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetStepSizeForBasisType: Invalid TH%=", thPercentage, " for TF=", timeframe);
+        #endif
+        return 0;
+    }
+    
+    // Calculate TH in price units
+    double thPriceUnits = (basePrice * thPercentage) / 100.0;
+    if(thPriceUnits <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetStepSizeForBasisType: Invalid TH price units=", thPriceUnits);
+        #endif
+        return 0;
+    }
+    
+    // Apply multiplier (1.0=TH, 1.5=SS, 1.75=Control, 2.0=LS)
+    double stepSize = thPriceUnits * multiplier;
+    
+    // SAFETY: Validate result
+    if(stepSize <= 0 || stepSize > basePrice) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ GetStepSizeForBasisType: Suspicious stepSize=", stepSize, 
+              " (basePrice=", basePrice, ")");
+        #endif
+        return 0;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ GetStepSizeForBasisType: TF=", timeframe, ", Mult=", multiplier, 
+          ", TH%=", DoubleToString(thPercentage, 4), ", Step=", DoubleToString(stepSize, Digits));
+    #endif
+    
+    return stepSize;
+}
+
+//+------------------------------------------------------------------+
+//| UNIFIED Combo Step Calculation (used by both modes)              |
+//| محاسبه گام ترکیبی یکپارچه (برای هر دو حالت)                      |
+//|                                                                  |
+//| Used by:                                                         |
+//| 1. Combo Step Mode (COMBO_STEP) - for drawing TH levels         |
+//| 2. Factor Auto Basis = COMBO - for calculating Factor           |
+//|                                                                  |
+//| @param basePrice Base price for TH calculation (must be > 0)    |
+//| @return Calculated combo step size (> 0), or 0 on error         |
+//|                                                                  |
+//| GOLD VERSION: Single source of truth, no code duplication       |
+//| - Full input validation                                         |
+//| - Comprehensive error handling                                  |
+//| - Thread-safe (no global state modification)                    |
+//| - Performance optimized with early returns                      |
+//+------------------------------------------------------------------+
+double CalculateComboStepSize(const double basePrice) {
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL INPUT VALIDATION
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(basePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid basePrice=", basePrice);
+        #endif
+        Alert("ERROR: Invalid base price for Combo calculation");
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // GET CONFIGURATION (with validation)
+    // ═══════════════════════════════════════════════════════════════
+    
+    ENUM_COMBO_TIMEFRAME_TYPE tf1, tf2;
+    ENUM_COMBO_STEP_TYPE step1Type, step2Type;
+    ENUM_COMBO_OPERATION operation;
+    
+    GetPresetConfiguration(inpComboPreset, tf1, step1Type, tf2, step2Type, operation);
+    
+    // CRITICAL: Validate preset configuration
+    if(tf1 < COMBO_TF_SUB || tf1 > COMBO_TF_STRUCTURE) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid tf1=", tf1);
+        #endif
+        Alert("ERROR: Invalid Combo timeframe 1 configuration");
+        return 0;
+    }
+    
+    if(tf2 < COMBO_TF_SUB || tf2 > COMBO_TF_STRUCTURE) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid tf2=", tf2);
+        #endif
+        Alert("ERROR: Invalid Combo timeframe 2 configuration");
+        return 0;
+    }
+    
+    if(step1Type < COMBO_STEP_TH || step1Type > COMBO_STEP_LS) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid step1Type=", step1Type);
+        #endif
+        Alert("ERROR: Invalid Combo step type 1 configuration");
+        return 0;
+    }
+    
+    if(step2Type < COMBO_STEP_TH || step2Type > COMBO_STEP_LS) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid step2Type=", step2Type);
+        #endif
+        Alert("ERROR: Invalid Combo step type 2 configuration");
+        return 0;
+    }
+    
+    if(operation < COMBO_OP_AVERAGE || operation > COMBO_OP_WEIGHTED) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid operation=", operation);
+        #endif
+        Alert("ERROR: Invalid Combo operation configuration");
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE TIMEFRAMES AND MULTIPLIERS
+    // ═══════════════════════════════════════════════════════════════
+    
+    ENUM_TIMEFRAMES timeframe1 = GetTimeframeByType(tf1);
+    ENUM_TIMEFRAMES timeframe2 = GetTimeframeByType(tf2);
+    
+    // SAFETY: Validate timeframes
+    if(timeframe1 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid timeframe1 from tf1=", tf1);
+        #endif
+        Alert("ERROR: Failed to calculate timeframe 1");
+        return 0;
+    }
+    
+    if(timeframe2 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid timeframe2 from tf2=", tf2);
+        #endif
+        Alert("ERROR: Failed to calculate timeframe 2");
+        return 0;
+    }
+    
+    double multiplier1 = GetStepMultiplier(step1Type);
+    double multiplier2 = GetStepMultiplier(step2Type);
+    
+    // SAFETY: Validate multipliers
+    if(multiplier1 <= 0 || multiplier1 > 10.0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid multiplier1=", multiplier1);
+        #endif
+        Alert("ERROR: Invalid step multiplier 1");
+        return 0;
+    }
+    
+    if(multiplier2 <= 0 || multiplier2 > 10.0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid multiplier2=", multiplier2);
+        #endif
+        Alert("ERROR: Invalid step multiplier 2");
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE STEP SIZES
+    // ═══════════════════════════════════════════════════════════════
+    
+    double step1 = GetStepSizeForBasisType(basePrice, multiplier1, timeframe1);
+    double step2 = GetStepSizeForBasisType(basePrice, multiplier2, timeframe2);
+    
+    // CRITICAL: Validate both steps
+    if(step1 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid step1=", step1, 
+              " for TF=", EnumToString(tf1), ", StepType=", EnumToString(step1Type));
+        #endif
+        Alert("ERROR: Failed to calculate step size 1\nTimeframe: " + EnumToString(tf1) + 
+              "\nStep Type: " + EnumToString(step1Type));
+        return 0;
+    }
+    
+    if(step2 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid step2=", step2, 
+              " for TF=", EnumToString(tf2), ", StepType=", EnumToString(step2Type));
+        #endif
+        Alert("ERROR: Failed to calculate step size 2\nTimeframe: " + EnumToString(tf2) + 
+              "\nStep Type: " + EnumToString(step2Type));
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // APPLY OPERATION
+    // ═══════════════════════════════════════════════════════════════
+    
+    double comboStep = ApplyComboOperation(step1, step2, operation, 
+                                           inpComboWeight1, inpComboWeight2);
+    
+    // SAFETY: Validate result
+    if(comboStep <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateComboStepSize: Invalid comboStep=", comboStep, 
+              " after operation=", EnumToString(operation));
+        #endif
+        Alert("ERROR: Invalid result after Combo operation\nOperation: " + EnumToString(operation) +
+              "\nStep1: " + DoubleToString(step1, Digits) + 
+              "\nStep2: " + DoubleToString(step2, Digits));
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // SUCCESS: Log and return
+    // ═══════════════════════════════════════════════════════════════
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ CalculateComboStepSize: SUCCESS");
+    Print("   Preset=", EnumToString(inpComboPreset));
+    Print("   TF1=", EnumToString(tf1), " (", timeframe1, "), Step1Type=", EnumToString(step1Type), 
+          " (×", multiplier1, "), Value=", DoubleToString(step1, Digits));
+    Print("   TF2=", EnumToString(tf2), " (", timeframe2, "), Step2Type=", EnumToString(step2Type), 
+          " (×", multiplier2, "), Value=", DoubleToString(step2, Digits));
+    Print("   Operation=", EnumToString(operation), ", Result=", DoubleToString(comboStep, Digits));
+    #endif
+    
+    return comboStep;
+}
+
+//+------------------------------------------------------------------+
+//| DEPRECATED: Legacy wrapper for Factor mode (backward compat)    |
+//| Use CalculateComboStepSize() instead                            |
+//+------------------------------------------------------------------+
+double GetComboStepSizeForFactor(const double basePrice) {
+    return CalculateComboStepSize(basePrice);
+}
+
+//+------------------------------------------------------------------+
+//| DEPRECATED: Old Combo Step component system                     |
+//| Use CalculateComboStepSize() with Preset system instead         |
+//|                                                                  |
+//| This function is kept for backward compatibility only           |
+//| It maps old ENUM_SHARED_COMPONENT to new Preset system          |
+//+------------------------------------------------------------------+
+double GetStepSizeForSharedComponent(const double basePrice, 
+                                      const ENUM_SHARED_COMPONENT component) {
+    // CRITICAL: Validate base price
+    if(basePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetStepSizeForSharedComponent: Invalid basePrice=", basePrice);
+        #endif
+        return 0;
+    }
+    
+    ENUM_TIMEFRAMES timeframe;
+    double multiplier;
+    
+    switch(component) {
+        // Trigger components (current timeframe)
+        case COMP_TRIGGER_TH:
+            timeframe = PERIOD_CURRENT;
+            multiplier = 1.0;
+            break;
+        case COMP_TRIGGER_SS:
+            timeframe = PERIOD_CURRENT;
+            multiplier = 1.5;
+            break;
+        case COMP_TRIGGER_LS:
+            timeframe = PERIOD_CURRENT;
+            multiplier = 2.0;
+            break;
+            
+        // Pattern components (4x timeframe)
+        case COMP_PATTERN_TH:
+            timeframe = GetPatternTimeframe();
+            multiplier = 1.0;
+            break;
+        case COMP_PATTERN_SS:
+            timeframe = GetPatternTimeframe();
+            multiplier = 1.5;
+            break;
+        case COMP_PATTERN_LS:
+            timeframe = GetPatternTimeframe();
+            multiplier = 2.0;
+            break;
+            
+        // Structure components (16x timeframe)
+        case COMP_STRUCTURE_TH:
+            timeframe = GetStructureTimeframe();
+            multiplier = 1.0;
+            break;
+        case COMP_STRUCTURE_SS:
+            timeframe = GetStructureTimeframe();
+            multiplier = 1.5;
+            break;
+        case COMP_STRUCTURE_LS:
+            timeframe = GetStructureTimeframe();
+            multiplier = 2.0;
+            break;
+            
+        default:
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ GetStepSizeForSharedComponent: Unknown component=", component, 
+                  ", using Trigger TH");
+            #endif
+            timeframe = PERIOD_CURRENT;
+            multiplier = 1.0;
+            break;
+    }
+    
+    double result = GetStepSizeForBasisType(basePrice, multiplier, timeframe);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(result > 0) {
+        Print("⚠️ DEPRECATED: GetStepSizeForSharedComponent called - use CalculateComboStepSize instead");
+        Print("   Component=", EnumToString(component), 
+              ", TF=", timeframe, ", Mult=", multiplier, ", Step=", DoubleToString(result, Digits));
+    }
     #endif
     
     return result;
@@ -123,11 +536,483 @@ double GetDefaultFactorValue(const double basePrice) {
 //| Runtime toggle (hotkey T) can override input parameter          |
 //+------------------------------------------------------------------+
 bool IsTriggerLevelsEnabled() {
-    // FIX: Runtime toggle (g_triggerLevelsEnabled) works independently
-    // - If input parameter is ON: use runtime toggle state
-    // - If input parameter is OFF: runtime toggle can still enable it
-    // This allows hotkey T to work even when input parameter is disabled
     return g_triggerLevelsEnabled;
+}
+
+//+------------------------------------------------------------------+
+//| Get current timeframe as fractal string                          |
+//| دریافت تایم‌فریم جاری به صورت رشته فراکتال                       |
+//+------------------------------------------------------------------+
+string GetCurrentFractalTimeframe() {
+    int minutes = Period();
+    
+    // Map standard timeframes to fractal strings
+    if(minutes == 1) return "M1";
+    else if(minutes == 5) return "M4";  // Closest
+    else if(minutes == 15) return "M16"; // Closest
+    else if(minutes == 30) return "M16"; // Closest
+    else if(minutes == 60) return "H1+M4";
+    else if(minutes == 240) return "H4+M16";
+    else if(minutes == 1440) return "D2+H20+M16"; // Closest
+    else if(minutes == 10080) return "D11+H9+M4"; // Closest
+    else if(minutes == 43200) return "D45+H12+M16"; // Closest
+    else return "M1"; // Fallback
+}
+
+//+------------------------------------------------------------------+
+//| Get TH percentage for specific timeframe period                  |
+//| دریافت درصد TH برای تایم‌فریم مشخص                               |
+//| FIXED: No recursion, proper error handling                       |
+//+------------------------------------------------------------------+
+double GetTimeframeTHForPeriod(const ENUM_TIMEFRAMES period) {
+    // CRITICAL FIX: Handle PERIOD_CURRENT without recursion
+    if(period == PERIOD_CURRENT || period == 0) {
+        string currentFractal = GetCurrentFractalTimeframe();
+        double th = CalculateTimeframeTH(currentFractal);
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("GetTimeframeTHForPeriod: CURRENT (", Period(), "min) -> ", 
+              currentFractal, " = ", DoubleToString(th, 4), "%");
+        #endif
+        
+        return th;
+    }
+    
+    // Convert period to fractal timeframe string
+    string timeframeStr = "";
+    int minutes = PeriodSeconds(period) / 60;
+    
+    if(minutes == 1) timeframeStr = "M1";
+    else if(minutes <= 5) timeframeStr = "M4";
+    else if(minutes <= 15) timeframeStr = "M16";
+    else if(minutes <= 30) timeframeStr = "M16";
+    else if(minutes <= 60) timeframeStr = "H1+M4";
+    else if(minutes <= 240) timeframeStr = "H4+M16";
+    else if(minutes <= 1440) timeframeStr = "D2+H20+M16";
+    else if(minutes <= 10080) timeframeStr = "D11+H9+M4";
+    else timeframeStr = "D45+H12+M16";
+    
+    // Calculate TH for the timeframe
+    double th = CalculateTimeframeTH(timeframeStr);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("GetTimeframeTHForPeriod: ", period, " (", minutes, "min) -> ", 
+          timeframeStr, " = ", DoubleToString(th, 4), "%");
+    #endif
+    
+    return th;
+}
+
+//+------------------------------------------------------------------+
+//| Get Sub timeframe (1/4 current - faster than current)            |
+//| دریافت تایم‌فریم Sub (1/4 جاری - سریع‌تر از جاری)                |
+//+------------------------------------------------------------------+
+ENUM_TIMEFRAMES GetSubTimeframe() {
+    int currentMinutes = Period();
+    int subMinutes = currentMinutes / 4;
+    
+    // SAFETY: Minimum is M1
+    if(subMinutes < 1) subMinutes = 1;
+    
+    // Map to closest standard timeframe
+    ENUM_TIMEFRAMES result;
+    if(subMinutes <= 1) result = PERIOD_M1;
+    else if(subMinutes <= 5) result = PERIOD_M5;
+    else if(subMinutes <= 15) result = PERIOD_M15;
+    else if(subMinutes <= 30) result = PERIOD_M30;
+    else if(subMinutes <= 60) result = PERIOD_H1;
+    else if(subMinutes <= 240) result = PERIOD_H4;
+    else if(subMinutes <= 1440) result = PERIOD_D1;
+    else if(subMinutes <= 10080) result = PERIOD_W1;
+    else result = PERIOD_MN1;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("GetSubTimeframe: Current=", currentMinutes, "min, Sub=", 
+          subMinutes, "min (÷4) -> ", result);
+    #endif
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Get timeframe based on type                                       |
+//| دریافت تایم‌فریم براساس نوع                                       |
+//+------------------------------------------------------------------+
+ENUM_TIMEFRAMES GetTimeframeByType(const ENUM_COMBO_TIMEFRAME_TYPE tfType) {
+    switch(tfType) {
+        case COMBO_TF_SUB:
+            return GetSubTimeframe();
+        case COMBO_TF_TRIGGER:
+            return PERIOD_CURRENT;
+        case COMBO_TF_PATTERN:
+            return GetPatternTimeframe();
+        case COMBO_TF_STRUCTURE:
+            return GetStructureTimeframe();
+        default:
+            return PERIOD_CURRENT;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Get step multiplier based on step type                           |
+//| دریافت ضریب گام براساس نوع گام                                   |
+//+------------------------------------------------------------------+
+double GetStepMultiplier(const ENUM_COMBO_STEP_TYPE stepType) {
+    switch(stepType) {
+        case COMBO_STEP_TH:
+            return 1.0;   // TH
+        case COMBO_STEP_SS:
+            return 1.5;   // SS
+        case COMBO_STEP_LS:
+            return 2.0;   // LS
+        default:
+            return 1.0;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Apply operation on two values (GOLD VERSION)                     |
+//| اعمال عملیات روی دو مقدار (نسخه طلایی)                           |
+//|                                                                  |
+//| @param value1 First value (must be > 0)                         |
+//| @param value2 Second value (must be > 0)                        |
+//| @param operation Operation type to apply                        |
+//| @param weight1 Weight for value1 (0.0-1.0, for WEIGHTED only)   |
+//| @param weight2 Weight for value2 (0.0-1.0, for WEIGHTED only)   |
+//| @return Result of operation (> 0), or 0 on error                |
+//|                                                                  |
+//| FIXES:                                                           |
+//| - Normalized weighted operation (handles any weight sum)        |
+//| - Comprehensive validation                                      |
+//| - Better error messages                                         |
+//+------------------------------------------------------------------+
+double ApplyComboOperation(const double value1, const double value2, 
+                           const ENUM_COMBO_OPERATION operation,
+                           const double weight1 = 0.5, const double weight2 = 0.5) {
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL INPUT VALIDATION
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(value1 <= 0 || value2 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ApplyComboOperation: Invalid values - v1=", value1, ", v2=", value2);
+        #endif
+        return 0;
+    }
+    
+    double result = 0;
+    
+    // ═══════════════════════════════════════════════════════════════
+    // APPLY OPERATION
+    // ═══════════════════════════════════════════════════════════════
+    
+    switch(operation) {
+        case COMBO_OP_AVERAGE:
+            // Average: (A + B) / 2
+            result = (value1 + value2) / 2.0;
+            break;
+            
+        case COMBO_OP_ADD:
+            // Add: A + B
+            result = value1 + value2;
+            break;
+            
+        case COMBO_OP_SUBTRACT:
+            // Subtract: |A - B| (absolute value to avoid negative)
+            result = MathAbs(value1 - value2);
+            // SAFETY: If result is too small, use minimum of the two
+            if(result < Point) {
+                result = MathMin(value1, value2);
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ ApplyComboOperation: Subtract result too small, using min");
+                #endif
+            }
+            break;
+            
+        case COMBO_OP_MULTIPLY:
+            // Multiply: A × B
+            result = value1 * value2;
+            // SAFETY: Check for overflow
+            if(result > 1000000) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ ApplyComboOperation: Multiply result too large, clamping");
+                #endif
+                result = MathMax(value1, value2);
+            }
+            break;
+            
+        case COMBO_OP_MIN:
+            // Minimum: min(A, B)
+            result = MathMin(value1, value2);
+            break;
+            
+        case COMBO_OP_MAX:
+            // Maximum: max(A, B)
+            result = MathMax(value1, value2);
+            break;
+            
+        case COMBO_OP_WEIGHTED:
+            // Weighted: (A×W1 + B×W2) / (W1+W2)
+            // CRITICAL FIX: Normalize weights to handle any sum
+            
+            // Validate weights
+            if(weight1 < 0 || weight2 < 0) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ ApplyComboOperation: Negative weights - w1=", weight1, ", w2=", weight2);
+                #endif
+                // Fallback to average
+                result = (value1 + value2) / 2.0;
+                break;
+            }
+            
+            // Calculate weight sum
+            double weightSum = weight1 + weight2;
+            
+            // CRITICAL: Check for zero sum
+            if(weightSum <= 0) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ ApplyComboOperation: Zero weight sum - w1=", weight1, ", w2=", weight2);
+                #endif
+                // Fallback to average
+                result = (value1 + value2) / 2.0;
+                break;
+            }
+            
+            // GOLD VERSION: Normalized weighted average
+            // Works correctly regardless of weight sum
+            result = (value1 * weight1 + value2 * weight2) / weightSum;
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ ApplyComboOperation: Weighted - w1=", weight1, ", w2=", weight2, 
+                  ", sum=", weightSum, ", normalized result=", result);
+            #endif
+            break;
+            
+        default:
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ ApplyComboOperation: Unknown operation=", operation);
+            #endif
+            // Fallback to average
+            result = (value1 + value2) / 2.0;
+            break;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // FINAL VALIDATION
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(result <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ApplyComboOperation: Invalid result=", result, 
+              " for op=", EnumToString(operation));
+        #endif
+        return 0;
+    }
+    
+    // SAFETY: Sanity check - result should be reasonable
+    if(result > value1 * 1000 && result > value2 * 1000) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ ApplyComboOperation: Result suspiciously large, clamping");
+        #endif
+        result = MathMax(value1, value2);
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ ApplyComboOperation: v1=", DoubleToString(value1, Digits), 
+          ", v2=", DoubleToString(value2, Digits), 
+          ", op=", EnumToString(operation), 
+          ", result=", DoubleToString(result, Digits));
+    #endif
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Get preset configuration (OPTIMIZED VERSION with all presets)    |
+//| دریافت تنظیمات از پیش تعریف شده (نسخه بهینه با همه preset ها)    |
+//+------------------------------------------------------------------+
+void GetPresetConfiguration(const ENUM_COMBO_PRESET preset,
+                            ENUM_COMBO_TIMEFRAME_TYPE &tf1,
+                            ENUM_COMBO_STEP_TYPE &step1,
+                            ENUM_COMBO_TIMEFRAME_TYPE &tf2,
+                            ENUM_COMBO_STEP_TYPE &step2,
+                            ENUM_COMBO_OPERATION &operation) {
+    switch(preset) {
+        // ═══════════════════════════════════════════════════════════
+        // CATEGORY 1: BALANCED (متعادل)
+        // ═══════════════════════════════════════════════════════════
+        
+        case COMBO_PRESET_BALANCED_MEDIUM:
+            // ⚖️ Balanced Medium: (Pattern + Trigger) / 2
+            // میانگین میان‌مدت - برای اکثر کاربران
+            tf1 = COMBO_TF_PATTERN;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_TRIGGER;
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_AVERAGE;
+            break;
+            
+        case COMBO_PRESET_BALANCED_LONG:
+            // ⚖️ Balanced Long: (Structure + Pattern) / 2
+            // میانگین بلندمدت - برای تایم‌فریم‌های بالاتر
+            tf1 = COMBO_TF_STRUCTURE;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_PATTERN;
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_AVERAGE;
+            break;
+        
+        // ═══════════════════════════════════════════════════════════
+        // CATEGORY 2: CONSERVATIVE (محافظه‌کار)
+        // ═══════════════════════════════════════════════════════════
+        
+        case COMBO_PRESET_CONSERVATIVE:
+            // 🛡️ Conservative: max(Structure, Pattern)
+            // بزرگترین گام - سطوح کمتر و دورتر
+            tf1 = COMBO_TF_STRUCTURE;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_PATTERN;
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_MAX;
+            break;
+            
+        case COMBO_PRESET_ULTRA_CONSERVATIVE:
+            // 🛡️ Ultra Conservative: Structure TH only
+            // فقط ساختار - خیلی محافظه‌کارانه
+            tf1 = COMBO_TF_STRUCTURE;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_STRUCTURE;  // Same as tf1
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_AVERAGE;  // Result = Structure TH
+            break;
+        
+        // ═══════════════════════════════════════════════════════════
+        // CATEGORY 3: AGGRESSIVE (تهاجمی)
+        // ═══════════════════════════════════════════════════════════
+        
+        case COMBO_PRESET_AGGRESSIVE:
+            // ⚡ Aggressive: min(Pattern, Trigger)
+            // کوچکترین گام - سطوح بیشتر و نزدیک‌تر
+            tf1 = COMBO_TF_PATTERN;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_TRIGGER;
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_MIN;
+            break;
+            
+        case COMBO_PRESET_ULTRA_AGGRESSIVE:
+            // ⚡ Ultra Aggressive: min(Trigger, Sub)
+            // خیلی تهاجمی - سطوح خیلی زیاد
+            tf1 = COMBO_TF_TRIGGER;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_SUB;
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_MIN;
+            break;
+        
+        // ═══════════════════════════════════════════════════════════
+        // CATEGORY 4: SPECIAL (ویژه)
+        // ═══════════════════════════════════════════════════════════
+        
+        case COMBO_PRESET_TREND_FILTER:
+            // 📈 Trend Filter: Structure - Sub
+            // فیلتر ترند - تفاوت بلندمدت و کوتاه‌مدت
+            tf1 = COMBO_TF_STRUCTURE;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_SUB;
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_SUBTRACT;
+            break;
+            
+        case COMBO_PRESET_VOLATILITY_ADAPTIVE:
+            // 📊 Volatility Adaptive: (Structure + Sub) / 2
+            // سازگار با نوسان - ترکیب سریع و کند
+            tf1 = COMBO_TF_STRUCTURE;
+            step1 = COMBO_STEP_TH;
+            tf2 = COMBO_TF_SUB;
+            step2 = COMBO_STEP_TH;
+            operation = COMBO_OP_AVERAGE;
+            break;
+        
+        // ═══════════════════════════════════════════════════════════
+        // CATEGORY 5: CUSTOM (سفارشی)
+        // ═══════════════════════════════════════════════════════════
+        
+        default: // COMBO_PRESET_CUSTOM
+            // 🔧 Custom: Use user-defined settings
+            // سفارشی - برای کاربران حرفه‌ای
+            tf1 = inpComboTimeframe1;
+            step1 = inpComboStepType1;
+            tf2 = inpComboTimeframe2;
+            step2 = inpComboStepType2;
+            operation = inpComboOperation;
+            break;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ GetPresetConfiguration: Preset=", EnumToString(preset));
+    Print("   TF1=", EnumToString(tf1), ", Step1=", EnumToString(step1));
+    Print("   TF2=", EnumToString(tf2), ", Step2=", EnumToString(step2));
+    Print("   Operation=", EnumToString(operation));
+    #endif
+}
+ENUM_TIMEFRAMES GetPatternTimeframe() {
+    int currentMinutes = Period();
+    int patternMinutes = currentMinutes * 4;
+    
+    // SAFETY: Clamp to valid range
+    if(patternMinutes > 43200) patternMinutes = 43200; // Max = MN1
+    
+    // Map to closest standard timeframe
+    ENUM_TIMEFRAMES result;
+    if(patternMinutes <= 1) result = PERIOD_M1;
+    else if(patternMinutes <= 5) result = PERIOD_M5;
+    else if(patternMinutes <= 15) result = PERIOD_M15;
+    else if(patternMinutes <= 30) result = PERIOD_M30;
+    else if(patternMinutes <= 60) result = PERIOD_H1;
+    else if(patternMinutes <= 240) result = PERIOD_H4;
+    else if(patternMinutes <= 1440) result = PERIOD_D1;
+    else if(patternMinutes <= 10080) result = PERIOD_W1;
+    else result = PERIOD_MN1;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("GetPatternTimeframe: Current=", currentMinutes, "min, Pattern=", 
+          patternMinutes, "min (4x) -> ", result);
+    #endif
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Get Structure timeframe (16x current)                            |
+//| دریافت تایم‌فریم Structure (16 برابر جاری)                       |
+//| FIXED: Proper bounds checking and logging                        |
+//+------------------------------------------------------------------+
+ENUM_TIMEFRAMES GetStructureTimeframe() {
+    int currentMinutes = Period();
+    int structureMinutes = currentMinutes * 16;
+    
+    // SAFETY: Clamp to valid range
+    if(structureMinutes > 43200) structureMinutes = 43200; // Max = MN1
+    
+    // Map to closest standard timeframe
+    ENUM_TIMEFRAMES result;
+    if(structureMinutes <= 1) result = PERIOD_M1;
+    else if(structureMinutes <= 5) result = PERIOD_M5;
+    else if(structureMinutes <= 15) result = PERIOD_M15;
+    else if(structureMinutes <= 30) result = PERIOD_M30;
+    else if(structureMinutes <= 60) result = PERIOD_H1;
+    else if(structureMinutes <= 240) result = PERIOD_H4;
+    else if(structureMinutes <= 1440) result = PERIOD_D1;
+    else if(structureMinutes <= 10080) result = PERIOD_W1;
+    else result = PERIOD_MN1;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("GetStructureTimeframe: Current=", currentMinutes, "min, Structure=", 
+          structureMinutes, "min (16x) -> ", result);
+    #endif
+    
+    return result;
 }
 
 //+------------------------------------------------------------------+
@@ -977,9 +1862,9 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
         ObjectCreate(0, highLineName, OBJ_HLINE, 0, 0, highPrice);
     }
     ObjectSetDouble(0, highLineName, OBJPROP_PRICE, highPrice);
-    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, clrRed);
-    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, STYLE_DASH);
-    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, 1);
+    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, inpHighLineColor);
+    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, inpHighLineStyle);
+    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, inpHighLineWidth);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, highLineName, OBJPROP_TOOLTIP, 
@@ -992,9 +1877,9 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
         ObjectCreate(0, lowLineName, OBJ_HLINE, 0, 0, lowPrice);
     }
     ObjectSetDouble(0, lowLineName, OBJPROP_PRICE, lowPrice);
-    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, clrRed);
-    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, STYLE_DASH);
-    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, 1);
+    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, inpLowLineColor);
+    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, inpLowLineStyle);
+    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, inpLowLineWidth);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, lowLineName, OBJPROP_TOOLTIP, 
@@ -1008,7 +1893,7 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, highLabelName, OBJPROP_PRICE, highPrice);
     ObjectSetInteger(0, highLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, inpHighLineColor);
     ObjectSetInteger(0, highLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, highLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
     ObjectSetString(0, highLabelName, OBJPROP_FONT, "Arial");
@@ -1024,7 +1909,7 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, lowLabelName, OBJPROP_PRICE, lowPrice);
     ObjectSetInteger(0, lowLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, inpLowLineColor);
     ObjectSetInteger(0, lowLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, lowLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     ObjectSetString(0, lowLabelName, OBJPROP_FONT, "Arial");
@@ -1038,6 +1923,313 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
 //| Draw Factor levels with perfect equal spacing (aligned)          |
 //| رسم سطوح فاکتور با فاصله‌گذاری کاملاً مساوی (تراز شده)            |
 //| Ensures all spacing is equal including at chart boundaries       |
+//+------------------------------------------------------------------+
+//| Draw Factor Levels with Harmonic Alternating Pattern             |
+//| رسم سطوح فاکتور با الگوی هارمونیک متناوب                          |
+//| Alternates between Base Step (÷2) and Large Step (÷ratio)        |
+//| Creates macro symmetry with micro variation                       |
+//+------------------------------------------------------------------+
+void DrawFactorLevelsHarmonic(const string objectPrefix, const double highPrice, 
+                              const double lowPrice, const double factor, 
+                              const double baseStepSize, const double harmonicRatio)
+{
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL INPUT VALIDATION
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Validate object prefix
+    if(StringLen(objectPrefix) == 0) {
+        Print("❌ DrawFactorLevelsHarmonic: Empty object prefix");
+        return;
+    }
+    
+    // Validate price range
+    if(highPrice <= 0 || lowPrice <= 0) {
+        Print("❌ DrawFactorLevelsHarmonic: Invalid prices - High=", highPrice, ", Low=", lowPrice);
+        return;
+    }
+    if(highPrice <= lowPrice) {
+        Print("❌ DrawFactorLevelsHarmonic: Invalid range - High must be > Low");
+        return;
+    }
+    
+    // Validate base step size
+    if(baseStepSize <= 0) {
+        Print("❌ DrawFactorLevelsHarmonic: Invalid base step size: ", baseStepSize);
+        return;
+    }
+    
+    // CRITICAL: Validate harmonic ratio with strict bounds
+    if(harmonicRatio < MIN_HARMONIC_RATIO) {
+        Print("❌ DrawFactorLevelsHarmonic: Ratio too small (", harmonicRatio, 
+              ") - must be >= ", MIN_HARMONIC_RATIO, " for meaningful alternation");
+        return;
+    }
+    if(harmonicRatio > MAX_HARMONIC_RATIO) {
+        Print("❌ DrawFactorLevelsHarmonic: Ratio too large (", harmonicRatio, 
+              ") - must be <= ", MAX_HARMONIC_RATIO);
+        return;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CLEANUP OLD OBJECTS (prevent visual clutter)
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Delete old harmonic objects before drawing new ones
+    ObjectsDeleteAll(0, objectPrefix + "Factor_Mid_", -1, -1);
+    ObjectsDeleteAll(0, objectPrefix + "Factor_Up_", -1, -1);
+    ObjectsDeleteAll(0, objectPrefix + "Factor_Down_", -1, -1);
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE STEP SIZES
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Calculate large step size
+    double largeStepSize = baseStepSize * harmonicRatio;
+    
+    // Validate large step doesn't exceed range
+    double range = highPrice - lowPrice;
+    if(largeStepSize > range) {
+        Print("⚠️ DrawFactorLevelsHarmonic: Large step (", largeStepSize, 
+              ") exceeds range (", range, ") - adjusting");
+        largeStepSize = range * 0.5;  // Max 50% of range
+    }
+    
+    // Calculate midpoint (center of range)
+    double midpoint = NormalizeDouble((highPrice + lowPrice) / 2.0, Digits);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("═══ DrawFactorLevelsHarmonic ═══");
+    Print("High=", highPrice, ", Low=", lowPrice, ", Range=", range);
+    Print("Midpoint=", midpoint, ", Factor=", factor);
+    Print("BaseStep=", baseStepSize, ", LargeStep=", largeStepSize);
+    Print("Ratio=", harmonicRatio, " (", DoubleToString((harmonicRatio - 1.0) * 100, 1), "% larger)");
+    #endif
+    
+    // ═══════════════════════════════════════════════════════════════
+    // DRAW MIDPOINT LEVEL
+    // ═══════════════════════════════════════════════════════════════
+    
+    string midName = objectPrefix + "Factor_Mid_0";
+    if(ObjectFind(0, midName) < 0) {
+        if(!ObjectCreate(0, midName, OBJ_HLINE, 0, 0, midpoint)) {
+            Print("❌ Failed to create midpoint level. Error: ", GetLastError());
+            return;
+        }
+    }
+    
+    ObjectSetDouble(0, midName, OBJPROP_PRICE, midpoint);
+    ObjectSetInteger(0, midName, OBJPROP_COLOR, C'255,140,0');  // DarkOrange - visible on Lavender
+    ObjectSetInteger(0, midName, OBJPROP_STYLE, STYLE_SOLID);
+    ObjectSetInteger(0, midName, OBJPROP_WIDTH, 2);
+    ObjectSetInteger(0, midName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, midName, OBJPROP_SELECTED, false);
+    ObjectSetInteger(0, midName, OBJPROP_BACK, false);
+    ObjectSetString(0, midName, OBJPROP_TOOLTIP, 
+        StringFormat("🎯 Harmonic Center | %s | F=%.2f | R=%.3f", 
+            DoubleToString(midpoint, Digits), factor, harmonicRatio));
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PREPARE PATTERN ARRAY (optimization)
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Pattern: [baseStep, largeStep, baseStep, largeStep, ...]
+    double stepPattern[2];
+    stepPattern[0] = baseStepSize;   // Smaller step (÷2)
+    stepPattern[1] = largeStepSize;  // Larger step (÷ratio)
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE MAX LEVELS (with safety limits)
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Calculate approximate max levels per side
+    double halfRange = range / 2.0;
+    double avgStep = (baseStepSize + largeStepSize) / 2.0;
+    int maxLevelsPerSide = (int)MathCeil(halfRange / avgStep);
+    
+    // Safety limit to prevent infinite loops or MT4 hang
+    const int MAX_HARMONIC_LEVELS = 2500;
+    if(maxLevelsPerSide > MAX_HARMONIC_LEVELS) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Clamping levels from ", maxLevelsPerSide, " to ", MAX_HARMONIC_LEVELS);
+        #endif
+        maxLevelsPerSide = MAX_HARMONIC_LEVELS;
+    }
+    
+    // Additional safety: minimum step size check
+    if(baseStepSize < Point * 2) {
+        Print("❌ DrawFactorLevelsHarmonic: Base step too small (", baseStepSize, 
+              ") - must be >= ", Point * 2);
+        return;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CACHE TRIGGER STATE (optimization)
+    // ═══════════════════════════════════════════════════════════════
+    
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    bool structureEnabled = inpShowStructureTHLines;
+    int baseMultiplier = inpStructureBaseMultiplier;
+    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3;
+    
+    // ═══════════════════════════════════════════════════════════════
+    // DRAW LEVELS ABOVE MIDPOINT
+    // ═══════════════════════════════════════════════════════════════
+    
+    double cumulative = 0;
+    int levelsAbove = 0;
+    int iterationCount = 0;  // Safety counter
+    
+    for(int i = 0; i < maxLevelsPerSide && iterationCount < MAX_HARMONIC_LEVELS * 2; i++, iterationCount++) {
+        // Get step size for this iteration (alternating pattern)
+        double step = stepPattern[i % 2];
+        cumulative += step;
+        double priceLevel = midpoint + cumulative;
+        
+        // CRITICAL: Stop if we exceed high price
+        if(priceLevel > highPrice) {
+            #ifdef ENABLE_DEBUG_LOGS
+            if(i == 0) Print("⚠️ First level above midpoint exceeds high - step too large");
+            #endif
+            break;
+        }
+        
+        // Normalize price
+        priceLevel = NormalizeDouble(priceLevel, Digits);
+        
+        // Determine if this is base or large step
+        bool isBase = (i % 2 == 0);
+        
+        // ═══════════════════════════════════════════════════════════════
+        // PRIORITY SYSTEM FOR COLORS AND STYLES
+        // ═══════════════════════════════════════════════════════════════
+        // PRIORITY 1: Harmonic Pattern (always takes precedence)
+        //   - Preserves alternating rhythm
+        //   - No filtering (all levels drawn)
+        // PRIORITY 2: Structure/Trigger (if Harmonic disabled)
+        //   - Applies filtering based on baseMultiplier
+        // PRIORITY 3: Default Factor colors
+        // ═══════════════════════════════════════════════════════════════
+        
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        bool shouldDraw = true;  // Default: draw all levels
+        
+        int logicalStep = i + 1;  // Step count for Structure levels
+        
+        // PRIORITY 1: Harmonic colors always take precedence
+        levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
+        levelStyle = inpFactorLevelStyle;
+        levelWidth = isBase ? inpHarmonicBaseWidth : inpHarmonicLargeWidth;
+        
+        // NO FILTERING in Harmonic Mode - draw all levels to preserve pattern
+        // (Structure/Trigger filtering would break the alternating rhythm)
+        
+        // Create level name
+        string levelName = objectPrefix + "Factor_Up_" + IntegerToString(i + 1);
+        
+        // Create or update level
+        if(ObjectFind(0, levelName) < 0) {
+            if(!ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, priceLevel)) {
+                Print("⚠️ Failed to create level above ", i + 1, ". Error: ", GetLastError());
+                continue;
+            }
+        }
+        
+        ObjectSetDouble(0, levelName, OBJPROP_PRICE, priceLevel);
+        ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+        ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+        ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+        ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+        ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
+            StringFormat("%s Step %d | %s | F=%.2f | Δ=%.1f", 
+                (isBase ? "📏 Base" : "📐 Large"), i + 1, 
+                DoubleToString(priceLevel, Digits), factor, step / Point));
+        
+        levelsAbove++;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // DRAW LEVELS BELOW MIDPOINT
+    // ═══════════════════════════════════════════════════════════════
+    
+    cumulative = 0;
+    int levelsBelow = 0;
+    iterationCount = 0;  // Reset safety counter
+    
+    for(int i = 0; i < maxLevelsPerSide && iterationCount < MAX_HARMONIC_LEVELS * 2; i++, iterationCount++) {
+        double step = stepPattern[i % 2];
+        cumulative += step;
+        double priceLevel = midpoint - cumulative;
+        
+        // CRITICAL: Stop if we go below low price
+        if(priceLevel < lowPrice) {
+            #ifdef ENABLE_DEBUG_LOGS
+            if(i == 0) Print("⚠️ First level below midpoint goes below low - step too large");
+            #endif
+            break;
+        }
+        
+        // Normalize price
+        priceLevel = NormalizeDouble(priceLevel, Digits);
+        
+        bool isBase = (i % 2 == 0);
+        
+        // ═══════════════════════════════════════════════════════════════
+        // PRIORITY SYSTEM FOR COLORS AND STYLES (same as above)
+        // ═══════════════════════════════════════════════════════════════
+        
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        
+        int logicalStep = i + 1;
+        
+        // PRIORITY 1: Harmonic colors always take precedence
+        levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
+        levelStyle = inpFactorLevelStyle;
+        levelWidth = isBase ? inpHarmonicBaseWidth : inpHarmonicLargeWidth;
+        
+        // NO FILTERING in Harmonic Mode - draw all levels to preserve pattern
+        
+        string levelName = objectPrefix + "Factor_Down_" + IntegerToString(i + 1);
+        
+        if(ObjectFind(0, levelName) < 0) {
+            if(!ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, priceLevel)) {
+                Print("⚠️ Failed to create level below ", i + 1, ". Error: ", GetLastError());
+                continue;
+            }
+        }
+        
+        ObjectSetDouble(0, levelName, OBJPROP_PRICE, priceLevel);
+        ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+        ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+        ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+        ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+        ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
+            StringFormat("%s Step %d | %s | F=%.2f | Δ=%.1f", 
+                (isBase ? "📏 Base" : "📐 Large"), i + 1, 
+                DoubleToString(priceLevel, Digits), factor, step / Point));
+        
+        levelsBelow++;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // FINAL REPORT
+    // ═══════════════════════════════════════════════════════════════
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ DrawFactorLevelsHarmonic: Drew ", levelsAbove, " levels above, ", 
+          levelsBelow, " levels below midpoint");
+    Print("Total: ", (levelsAbove + levelsBelow + 1), " levels (including midpoint)");
+    #endif
+}
+
 //+------------------------------------------------------------------+
 void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice, 
                              const double lowPrice, const double factor, const double stepSize)
@@ -1277,9 +2469,9 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
         ObjectCreate(0, highLineName, OBJ_HLINE, 0, 0, highPrice);
     }
     ObjectSetDouble(0, highLineName, OBJPROP_PRICE, highPrice);
-    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, clrRed);
-    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, STYLE_DASH);
-    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, 1);
+    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, inpHighLineColor);
+    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, inpHighLineStyle);
+    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, inpHighLineWidth);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, highLineName, OBJPROP_TOOLTIP, 
@@ -1292,9 +2484,9 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
         ObjectCreate(0, lowLineName, OBJ_HLINE, 0, 0, lowPrice);
     }
     ObjectSetDouble(0, lowLineName, OBJPROP_PRICE, lowPrice);
-    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, clrRed);
-    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, STYLE_DASH);
-    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, 1);
+    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, inpLowLineColor);
+    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, inpLowLineStyle);
+    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, inpLowLineWidth);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, lowLineName, OBJPROP_TOOLTIP, 
@@ -1308,7 +2500,7 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, highLabelName, OBJPROP_PRICE, highPrice);
     ObjectSetInteger(0, highLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, inpHighLineColor);
     ObjectSetInteger(0, highLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, highLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
     ObjectSetString(0, highLabelName, OBJPROP_FONT, "Arial");
@@ -1324,7 +2516,7 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, lowLabelName, OBJPROP_PRICE, lowPrice);
     ObjectSetInteger(0, lowLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, clrRed);
+    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, inpLowLineColor);
     ObjectSetInteger(0, lowLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, lowLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     ObjectSetString(0, lowLabelName, OBJPROP_FONT, "Arial");

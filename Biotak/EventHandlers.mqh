@@ -741,23 +741,33 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // Get component values based on user selection
-            // همه مقادیر از تایم‌فریم فعلی:
-            // Trigger = تایم‌فریم فعلی (0.25 × TH)
-            // Pattern = 4x تایم‌فریم فعلی (0.5 × TH)
-            // Structure = 16x تایم‌فریم فعلی (1.0 × TH)
-            double component1 = GetSharedComponentValue(inpSharedComponent1, 
-                data.structureValue, data.patternValue, data.triggerValue);
-            double component2 = GetSharedComponentValue(inpSharedComponent2, 
-                data.structureValue, data.patternValue, data.triggerValue);
+            // ═══════════════════════════════════════════════════════════════
+            // UNIFIED COMBO SYSTEM: Uses Preset/Operation configuration
+            // سیستم یکپارچه کامبو: از تنظیمات Preset/Operation استفاده می‌کند
+            // ═══════════════════════════════════════════════════════════════
             
-            // Calculate Combo Step = Component1 + Component2
-            double comboStep = component1 + component2;
+            // Calculate combo step using unified function (shared with Factor mode)
+            // محاسبه گام کامبو با تابع یکپارچه (مشترک با حالت Factor)
+            double comboStep = CalculateComboStepSize(dailyClosePrice);
             
+            // CRITICAL: Check for errors with user-friendly message
             if(comboStep <= 0) {
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("ERROR: Invalid Combo Step value: ", comboStep);
+                Print("❌ COMBO_STEP: Failed to calculate combo step");
+                Print("   Base Price: ", dailyClosePrice);
+                Print("   Preset: ", EnumToString(inpComboPreset));
                 #endif
+                
+                // Show error to user
+                string errorMsg = "Failed to calculate Combo Step!\n\n";
+                errorMsg += "Preset: " + EnumToString(inpComboPreset) + "\n";
+                errorMsg += "Base Price: " + DoubleToString(dailyClosePrice, Digits) + "\n\n";
+                errorMsg += "Please check:\n";
+                errorMsg += "1. Preset configuration is valid\n";
+                errorMsg += "2. Base price is positive\n";
+                errorMsg += "3. Timeframe settings are correct";
+                Alert(errorMsg);
+                
                 return;
             }
             
@@ -766,15 +776,14 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             static double s_lastLoggedComboStep = 0;
             if(MathAbs(comboStep - s_lastLoggedComboStep) > 0.0000001) {
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("========== COMBO STEP ==========");
+                Print("========== COMBO STEP (UNIFIED) ==========");
                 Print("TF: ", GetCurrentTimeframe(), " | TH: ", DoubleToString(data.thValue, Digits));
+                Print("Preset: ", EnumToString(inpComboPreset));
+                Print("Combo Step = ", DoubleToString(comboStep, Digits));
                 Print("Structure: ", DoubleToString(data.structureValue, Digits), 
                       " | Pattern: ", DoubleToString(data.patternValue, Digits),
                       " | Trigger: ", DoubleToString(data.triggerValue, Digits));
-                Print("Component1 [", GetSharedComponentName(inpSharedComponent1), "]: ", DoubleToString(component1, Digits));
-                Print("Component2 [", GetSharedComponentName(inpSharedComponent2), "]: ", DoubleToString(component2, Digits));
-                Print("Combo Step = ", DoubleToString(component1, Digits), " + ", DoubleToString(component2, Digits), " = ", DoubleToString(comboStep, Digits));
-                Print("=================================");
+                Print("==========================================");
                 #endif
                 s_lastLoggedComboStep = comboStep;
             }
@@ -822,20 +831,100 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             // FIX: Show Factor label when entering Factor mode (not just on keyboard change)
             UpdateFactorLabel(factorValue);
             
-            // Calculate step size for Factor mode
-            double factorStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
-            if(factorStepSize <= 0) {
+            // Check if Harmonic Alternating Pattern is enabled
+            if(inpEnableHarmonicPattern) {
+                // ═══════════════════════════════════════════════════════════
+                // HARMONIC MODE: Alternating pattern with base and large steps
+                // ═══════════════════════════════════════════════════════════
+                
+                // Runtime conflict check: Custom Price Mode
+                if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("⚠️ HARMONIC MODE: Custom Price detected");
+                    Print("   Using Historical High/Low midpoint instead");
+                    Print("   Custom Price is ignored in Harmonic Mode");
+                    #endif
+                }
+                
+                // Validate harmonic ratio with strict bounds
+                double harmonicRatio = inpHarmonicRatio;
+                if(harmonicRatio < MIN_HARMONIC_RATIO) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("⚠️ FACTOR_STEP: Harmonic ratio too small (", harmonicRatio, 
+                          "), clamping to ", MIN_HARMONIC_RATIO);
+                    #endif
+                    harmonicRatio = MIN_HARMONIC_RATIO;
+                } else if(harmonicRatio > MAX_HARMONIC_RATIO) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("⚠️ FACTOR_STEP: Harmonic ratio too large (", harmonicRatio, 
+                          "), clamping to ", MAX_HARMONIC_RATIO);
+                    #endif
+                    harmonicRatio = MAX_HARMONIC_RATIO;
+                }
+                
+                // Normalize to 3 decimal places
+                harmonicRatio = NormalizeDouble(harmonicRatio, 3);
+                
+                // Calculate base step size (using Factor × 2 for symmetry)
+                double baseStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
+                if(baseStepSize <= 0) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("❌ FACTOR_STEP: Invalid base step size calculated");
+                    #endif
+                    return;
+                }
+                
+                // Validate base step is not too small
+                if(baseStepSize < Point * 2) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("❌ FACTOR_STEP: Base step too small (", baseStepSize, 
+                          ") - Factor too large or range too small");
+                    #endif
+                    return;
+                }
+                
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("FACTOR_STEP: Invalid step size calculated");
+                Print("🎵 FACTOR_STEP: Harmonic Mode");
+                Print("   BaseStep=", DoubleToString(baseStepSize, Digits), 
+                      " (", DoubleToString(baseStepSize / Point, 1), " pips)");
+                Print("   Ratio=", harmonicRatio, 
+                      " (", DoubleToString((harmonicRatio - 1.0) * 100, 1), "% larger)");
+                Print("   LargeStep=", DoubleToString(baseStepSize * harmonicRatio, Digits),
+                      " (", DoubleToString(baseStepSize * harmonicRatio / Point, 1), " pips)");
                 #endif
-                return;
+                
+                // Draw Harmonic Alternating levels
+                DrawFactorLevelsHarmonic(objectPrefix, g_highestHigh, g_lowestLow, 
+                                        factorValue, baseStepSize, harmonicRatio);
+                
+            } else {
+                // ═══════════════════════════════════════════════════════════
+                // STANDARD MODE: Equal spacing
+                // ═══════════════════════════════════════════════════════════
+                
+                // Calculate step size for Factor mode
+                double factorStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
+                if(factorStepSize <= 0) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("❌ FACTOR_STEP: Invalid step size calculated");
+                    #endif
+                    return;
+                }
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("📏 FACTOR_STEP: Standard Mode");
+                Print("   StepSize=", DoubleToString(factorStepSize, Digits),
+                      " (", DoubleToString(factorStepSize / Point, 1), " pips)");
+                #endif
+                
+                // Draw Factor levels with perfect equal spacing (aligned to boundaries)
+                DrawFactorLevelsAligned(objectPrefix, g_highestHigh, g_lowestLow, factorValue, factorStepSize);
             }
             
-            // Draw Factor levels with perfect equal spacing (aligned to boundaries)
-            DrawFactorLevelsAligned(objectPrefix, g_highestHigh, g_lowestLow, factorValue, factorStepSize);
-            
             // Also draw Historical High/Low reference lines
-            DrawFactorBoundaryLines(objectPrefix, g_highestHigh, g_lowestLow, factorValue, factorStepSize);
+            // FIX: Pass correct step size (not 0)
+            double referenceStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
+            DrawFactorBoundaryLines(objectPrefix, g_highestHigh, g_lowestLow, factorValue, referenceStepSize);
             break;
         }
         
