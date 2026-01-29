@@ -6,16 +6,16 @@
 #property strict
 
 //+------------------------------------------------------------------+
-//| ⚡ BUILD MODE SWITCH                                              |
+//| BUILD MODE SWITCH                                                |
 //| ═══════════════════════════════════════════════════════════════  |
 //|                                                                  |
-//|   🚀 PRODUCTION: Comment out DEBUG_BUILD (default)               |
-//|   🔧 DEBUG:      Uncomment DEBUG_BUILD                           |
+//|   PRODUCTION: Comment out DEBUG_BUILD (default)                  |
+//|   DEBUG:      Uncomment DEBUG_BUILD                              |
 //|                                                                  |
 //+------------------------------------------------------------------+
 
 // ══════════════════════════════════════════════════════════════════
-// 🔧 برای حالت DEBUG این خط رو از کامنت دربیار:
+// برای حالت DEBUG این خط رو از کامنت دربیار:
 // ══════════════════════════════════════════════════════════════════
 //#define DEBUG_BUILD
 
@@ -31,10 +31,10 @@
     #define ENABLE_VERBOSE_ERRORS
     #define ENABLE_ASSERTIONS
     #define BUILD_MODE_STR "DEBUG"
-    #define BUILD_MODE_EMOJI "🔧"
+    #define BUILD_MODE_EMOJI "[D]"
 #else
     #define BUILD_MODE_STR "PRODUCTION"
-    #define BUILD_MODE_EMOJI "🚀"
+    #define BUILD_MODE_EMOJI "[P]"
 #endif
 
 //+------------------------------------------------------------------+

@@ -134,15 +134,21 @@ string GetStepModeName(ENUM_STEP_CALCULATION_MODE mode) {
 //+------------------------------------------------------------------+
 string GetComboPresetName(const ENUM_COMBO_PRESET preset) {
     switch(preset) {
-        case COMBO_PRESET_BALANCED_MEDIUM:      return "⚖️ Balanced Medium";
-        case COMBO_PRESET_BALANCED_LONG:        return "⚖️ Balanced Long";
-        case COMBO_PRESET_CONSERVATIVE:         return "🛡️ Conservative";
-        case COMBO_PRESET_ULTRA_CONSERVATIVE:   return "🛡️ Ultra Conservative";
-        case COMBO_PRESET_AGGRESSIVE:           return "⚡ Aggressive";
-        case COMBO_PRESET_ULTRA_AGGRESSIVE:     return "⚡ Ultra Aggressive";
-        case COMBO_PRESET_TREND_FILTER:         return "📈 Trend Filter";
-        case COMBO_PRESET_VOLATILITY_ADAPTIVE:  return "📊 Volatility Adaptive";
-        case COMBO_PRESET_CUSTOM:               return "🔧 Custom";
+        case COMBO_PRESET_LEGACY_ADD:           return "Legacy (Trigger SS + Pattern SS)";
+        case COMBO_PRESET_BALANCED_MEDIUM:      return "Balanced Medium";
+        case COMBO_PRESET_BALANCED_LONG:        return "Balanced Long";
+        case COMBO_PRESET_BALANCED_TRIPLE:      return "Triple Balanced";
+        case COMBO_PRESET_BALANCED_MIN:         return "Balanced Min";
+        case COMBO_PRESET_CONSERVATIVE:         return "Conservative";
+        case COMBO_PRESET_ULTRA_CONSERVATIVE:   return "Ultra Conservative";
+        case COMBO_PRESET_TRIPLE_CONSERVATIVE:  return "Triple Conservative";
+        case COMBO_PRESET_AGGRESSIVE:           return "Aggressive";
+        case COMBO_PRESET_ULTRA_AGGRESSIVE:     return "Ultra Aggressive";
+        case COMBO_PRESET_TRIPLE_AGGRESSIVE:    return "Triple Aggressive";
+        case COMBO_PRESET_TREND_FILTER:         return "Trend Filter";
+        case COMBO_PRESET_VOLATILITY_ADAPTIVE:  return "Volatility Adaptive";
+        case COMBO_PRESET_MANUAL_DUAL:          return "Manual Dual";
+        case COMBO_PRESET_MANUAL_TRIPLE:        return "Manual Triple";
         default:                                return "Unknown";
     }
 }
@@ -225,7 +231,6 @@ void ClearAllModeLabels() {
 //| Duration: inpModeLabelDuration (0=permanent, >0=seconds)        |
 //+------------------------------------------------------------------+
 void UpdateStepModeLabel() {
-void UpdateStepModeLabel() {
     // Check if mode label display is enabled
     if(!inpShowModeChangeLabel) return;
     
@@ -234,19 +239,39 @@ void UpdateStepModeLabel() {
     ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
     string basisName = (currentBasis == CALC_BASIS_TH) ? "TH" : "ATR";
     
-    // For Combo mode, add Preset name for clarity
-    // THREAD-SAFE: Read preset value once to avoid race conditions
+    // For Combo mode, add Mode and Preset/Operation info
+    // THREAD-SAFE: Read values once to avoid race conditions
     if(currentMode == COMBO_STEP) {
-        ENUM_COMBO_PRESET currentPreset = inpComboPreset;  // Atomic read
-        string presetName = GetComboPresetName(currentPreset);
-        modeName = modeName + " (" + presetName + ")";
+        ENUM_COMBO_MODE currentComboMode = inpComboMode;  // Atomic read
+        
+        if(currentComboMode == COMBO_MODE_PRESET) {
+            // Preset Mode: Show preset name
+            ENUM_COMBO_PRESET currentPreset = inpComboPreset;  // Atomic read
+            string presetName = GetComboPresetName(currentPreset);
+            modeName = modeName + " [" + presetName + "]";
+        } else {
+            // Manual Mode: Show operation
+            ENUM_COMBO_OPERATION currentOp = inpComboOperation;  // Atomic read
+            string opName = "";
+            switch(currentOp) {
+                case COMBO_OP_AVERAGE:   opName = "AVG"; break;
+                case COMBO_OP_ADD:       opName = "ADD"; break;
+                case COMBO_OP_SUBTRACT:  opName = "SUB"; break;
+                case COMBO_OP_MULTIPLY:  opName = "MUL"; break;
+                case COMBO_OP_MIN:       opName = "MIN"; break;
+                case COMBO_OP_MAX:       opName = "MAX"; break;
+                case COMBO_OP_WEIGHTED:  opName = "WGT"; break;
+                default:                 opName = "???"; break;
+            }
+            modeName = modeName + " [Manual:" + opName + "]";
+        }
     }
     
     // Clear ALL temporary labels first (prevents overlap)
     // CRITICAL: Must be done BEFORE creating new label
     ClearAllModeLabels();
     
-    // Create label object for better control over font size and position
+    // GOLD FIX: Check if object exists before creating
     if(ObjectFind(0, g_stepModeLabelName) < 0) {
         ObjectCreate(0, g_stepModeLabelName, OBJ_LABEL, 0, 0, 0);
     }
@@ -293,8 +318,10 @@ void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
     // Clear ALL temporary labels first (prevents overlap)
     ClearAllModeLabels();
     
-    // Create label object for better control over font size and position
-    ObjectCreate(0, g_basisModeLabelName, OBJ_LABEL, 0, 0, 0);
+    // GOLD FIX: Check if object exists before creating
+    if(ObjectFind(0, g_basisModeLabelName) < 0) {
+        ObjectCreate(0, g_basisModeLabelName, OBJ_LABEL, 0, 0, 0);
+    }
     
     // Set text with basis name AND step mode: "ATR | SS/LS"
     ObjectSetString(0, g_basisModeLabelName, OBJPROP_TEXT, "[ " + basisName + " | " + modeName + " ]");
@@ -349,8 +376,10 @@ void UpdateFactorLabel(double factorValue) {
         }
     }
     
-    // Create label object for better control over font size and position
-    ObjectCreate(0, g_factorLabelName, OBJ_LABEL, 0, 0, 0);
+    // GOLD FIX: Check if object exists before creating
+    if(ObjectFind(0, g_factorLabelName) < 0) {
+        ObjectCreate(0, g_factorLabelName, OBJ_LABEL, 0, 0, 0);
+    }
     
     // Set text with Factor value and Step: "F: 2.50 | Step: 12.5 pips"
     ObjectSetString(0, g_factorLabelName, OBJPROP_TEXT, 
@@ -427,8 +456,10 @@ void UpdateTH3FrequencyLabel(double frequency) {
         }
     }
     
-    // Create label object
-    ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
+    // GOLD FIX: Check if object exists before creating
+    if(ObjectFind(0, g_frequencyLabelName) < 0) {
+        ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
+    }
     
     // Set text with frequency value and step info
     ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, 

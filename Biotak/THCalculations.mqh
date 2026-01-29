@@ -86,13 +86,16 @@ double CalculateTimeframeTH(const string timeframe) {
     s_lastTimeframe = timeframe;
     int totalTimeframes = ArraySize(FRACTAL_TIMEFRAMES);
     
+    // GOLD FIX: Use exact string comparison instead of StringFind
+    // StringFind can cause false matches (e.g., "M1" matches "H1+M4")
     for(int i = 0; i < totalTimeframes; i++) {
-        if(StringFind(FRACTAL_TIMEFRAMES[i], timeframe) != -1) {
+        if(FRACTAL_TIMEFRAMES[i] == timeframe) {
             s_lastTimeframeTH = MODIFIED_FRACTAL_PERCENTAGES[i];
             return s_lastTimeframeTH;
         }
     }
     
+    // Fallback: return 1.0% for unknown timeframes
     s_lastTimeframeTH = 1.0;
     return s_lastTimeframeTH;
 }
