@@ -110,6 +110,9 @@ input ENUM_LINE_STYLE inpCLevelStyle = STYLE_DOT;  // C Level Style
 input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style
 input int inpCLevelWidth = 1;  // C Level Width
 input int inpMLevelWidth = 1;  // M Level Width
+input bool inpShowMMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
+input color inpMMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
+input int inpMZoneTransparency = 85;  // Zone Transparency (0-100)
 
 // 3.2 SS/LS Step Mode
 input string Group_Separator_SSLS = "──── 3.2 SS/LS Step Mode ────";
@@ -122,18 +125,32 @@ input ENUM_LINE_STYLE inpSSLevelStyle = STYLE_DOT;  // SS Level Style
 input ENUM_LINE_STYLE inpLSLevelStyle = STYLE_DOT;  // LS Level Style
 input int inpSSLevelWidth = 1;  // SS Level Width
 input int inpLSLevelWidth = 1;  // LS Level Width
+input bool inpShowSSLSMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
+input color inpSSLSMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
+input int inpSSLSZoneTransparency = 85;  // Zone Transparency (0-100)
 
-// 3.3 Combo Step Mode
-input string Group_Separator_ComboStep = "──── 3.3 Combo Step Mode ────";
-input group "3.3 Combo Mode"
+// 3.3 TP Step Mode
+input string Group_Separator_TPStep = "──── 3.3 TP Step Mode ────";
+input group "3.3 TP Mode"
+input string Info_TP_Help = "Formula: TP = TH × 2.25 (E × 3, where E = TH × 0.75)";
+input bool inpShowTPMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
+input color inpTPMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
+input int inpTPZoneTransparency = 85;  // Zone Transparency (0-100)
+
+// 3.4 Combo Step Mode
+input string Group_Separator_ComboStep = "──── 3.4 Combo Step Mode ────";
+input group "3.4 Combo Mode"
 input string Info_Combo_Help = "Uses Preset/Operation system (shared with Factor Auto Basis)";
 input color inpSharedLevelColor = clrMagenta;  // Combo Level Color
 input ENUM_LINE_STYLE inpSharedLevelStyle = STYLE_DOT;  // Combo Level Style
 input int inpSharedLevelWidth = 1;  // Combo Level Width
+input bool inpShowComboMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
+input color inpComboMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
+input int inpComboZoneTransparency = 85;  // Zone Transparency (0-100)
 
-// 3.4 Factor Step Mode
-input string Group_Separator_FactorStep = "──── 3.4 Factor Step Mode ────";
-input group "3.4 Factor Mode"
+// 3.5 Factor Step Mode
+input string Group_Separator_FactorStep = "──── 3.5 Factor Step Mode ────";
+input group "3.5 Factor Mode"
 input string Info_Factor_Help = "Formula: Step = (High - Low) ÷ (Factor × 2)";
 input ENUM_FACTOR_MODE inpFactorMode = FACTOR_MODE_AUTO;  // Factor Mode (Auto/Manual)
 input ENUM_FACTOR_AUTO_BASIS inpFactorAutoBasis = FACTOR_BASIS_CONTROL;  // Auto Basis
@@ -147,9 +164,9 @@ input ENUM_FACTOR_ZONE_STYLE inpFactorZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Zo
 input color inpFactorMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
 input int inpFactorZoneTransparency = 85;  // Zone Transparency (0-100)
 
-// 3.5 Harmonic Alternating Pattern
-input string Group_Separator_Harmonic = "──── 3.5 Harmonic Pattern ────";
-input group "3.5 Harmonic"
+// 3.6 Harmonic Alternating Pattern
+input string Group_Separator_Harmonic = "──── 3.6 Harmonic Pattern ────";
+input group "3.6 Harmonic"
 input bool inpEnableHarmonicPattern = false;  // Enable Harmonic Pattern
 input double inpHarmonicRatio = 1.333;  // Large/Base Ratio (1.01-2.0, 1.333=Golden)
 input string Info_Harmonic_Help = "Ratio: 1.01-2.0 | 1.333=Golden | 1.5=Medium | 2.0=Max";
@@ -158,9 +175,9 @@ input color inpHarmonicLargeColor = C'220,20,60';  // Large Step Color (Crimson)
 input int inpHarmonicBaseWidth = 1;  // Base Step Width
 input int inpHarmonicLargeWidth = 2;  // Large Step Width
 
-// 3.6 Combo Configuration (Shared)
-input string Group_Separator_ComboBasis = "──── 3.6 Combo Configuration ────";
-input group "3.6 Combo Config"
+// 3.7 Combo Configuration (Shared)
+input string Group_Separator_ComboBasis = "──── 3.7 Combo Configuration ────";
+input group "3.7 Combo Config"
 input string Info_Combo_Note = "Used by: Combo Step Mode + Factor Auto Basis (when = COMBO)";
 input ENUM_COMBO_MODE inpComboMode = COMBO_MODE_PRESET;  // Mode (Preset | Manual)
 input ENUM_COMBO_PRESET inpComboPreset = COMBO_PRESET_BALANCED_MEDIUM;  // Preset

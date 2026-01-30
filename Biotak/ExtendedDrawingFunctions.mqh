@@ -2184,9 +2184,26 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     
     // Note: ClearAllLevels is called in DrawLevelsBasedOnMode before this function
     
+    // ═══════════════════════════════════════════════════════════════
+    // CLEANUP OLD ZONES
+    // پاکسازی محدوده‌های قدیمی
+    // ═══════════════════════════════════════════════════════════════
+    if(inpShowSSLSMidZones) {
+        ObjectsDeleteAll(0, objectPrefix + "SSLS_Zone_", -1, -1);
+    }
+    
     double stepDistances[2];
     stepDistances[0] = lsFirst ? lsValue : ssValue;  // First step
     stepDistances[1] = lsFirst ? ssValue : lsValue;  // Second step
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE zoneHeight for each step type (matching Factor Mode)
+    // محاسبه zoneHeight برای هر نوع گام (مطابق Factor Mode)
+    // Zone height = 12.5% of halfStep = (stepDistance / 2.0) * 0.125
+    // ═══════════════════════════════════════════════════════════════
+    double zoneHeights[2];
+    zoneHeights[0] = (stepDistances[0] / 2.0) * 0.125;  // For first step type
+    zoneHeights[1] = (stepDistances[1] / 2.0) * 0.125;  // For second step type
     
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -2228,8 +2245,11 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     int drawnAbove = 0;
     int logicalStep = 0;
     double cumulative = 0;
+    int zoneCountAbove = 0;  // Track zones drawn above
     
     // Draw levels above midpoint
+    double lastDrawnPriceAbove = midpointPrice;  // Track last actually drawn level
+    
     while(drawnAbove < effectiveMaxAbove) {
         double dist = stepDistances[logicalStep % 2];
         cumulative += dist;
@@ -2301,12 +2321,41 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
                        " (" + DoubleToString(priceLevel, Digits) + ")");
         
         drawnAbove++;
+        
+        // ═══════════════════════════════════════════════════════════
+        // DRAW MID-RANGE ZONE (AFTER drawing this level)
+        // رسم محدوده میانی (بعد از رسم این سطح)
+        // 
+        // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
+        // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+        // This ensures zones only appear between actually visible levels
+        // این تضمین می‌کنه که zone ها فقط بین سطوح قابل مشاهده ظاهر بشن
+        // ═══════════════════════════════════════════════════════════
+        if(inpShowSSLSMidZones) {
+            // Get zone height for this step type
+            // logicalStep starts at 1, so (logicalStep-1) % 2 gives us the step type index
+            int stepTypeIndex = (logicalStep - 1) % 2;
+            double zoneHeight = zoneHeights[stepTypeIndex];
+            
+            // Draw zone between last drawn level and current level
+            string zoneName = objectPrefix + "SSLS_Zone_Above_" + IntegerToString(drawnAbove);
+            
+            if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceLevel, zoneHeight,
+                                   inpSSLSMidZoneColor, inpSSLSZoneTransparency)) {
+                zoneCountAbove++;
+            }
+        }
+        
+        // Update last drawn price for next zone
+        lastDrawnPriceAbove = priceLevel;
     }
     
     // Draw levels below midpoint
     int drawnBelow = 0;
     logicalStep = 0;
     cumulative = 0;
+    int zoneCountBelow = 0;  // Track zones drawn below
+    double lastDrawnPriceBelow = midpointPrice;  // Track last actually drawn level
     
     while(drawnBelow < effectiveMaxBelow) {
         double dist = stepDistances[logicalStep % 2];
@@ -2366,7 +2415,38 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
                        " (" + DoubleToString(priceLevel, Digits) + ")");
         
         drawnBelow++;
+        
+        // ═══════════════════════════════════════════════════════════
+        // DRAW MID-RANGE ZONE (AFTER drawing this level)
+        // رسم محدوده میانی (بعد از رسم این سطح)
+        // 
+        // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
+        // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+        // ═══════════════════════════════════════════════════════════
+        if(inpShowSSLSMidZones) {
+            // Get zone height for this step type
+            int stepTypeIndex = (logicalStep - 1) % 2;
+            double zoneHeight = zoneHeights[stepTypeIndex];
+            
+            // Draw zone between last drawn level and current level
+            string zoneName = objectPrefix + "SSLS_Zone_Below_" + IntegerToString(drawnBelow);
+            
+            if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceLevel, zoneHeight,
+                                   inpSSLSMidZoneColor, inpSSLSZoneTransparency)) {
+                zoneCountBelow++;
+            }
+        }
+        
+        // Update last drawn price for next zone
+        lastDrawnPriceBelow = priceLevel;
     }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(inpShowSSLSMidZones) {
+        Print("✅ DrawSSLSLevels: Drew ", zoneCountAbove, " zones above, ", 
+              zoneCountBelow, " zones below");
+    }
+    #endif
 }
 
 //+------------------------------------------------------------------+
@@ -2381,6 +2461,21 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     }
     
     // Note: ClearAllLevels is called in DrawLevelsBasedOnMode before this function
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CLEANUP OLD ZONES
+    // پاکسازی محدوده‌های قدیمی
+    // ═══════════════════════════════════════════════════════════════
+    if(inpShowMMidZones) {
+        ObjectsDeleteAll(0, objectPrefix + "M_Zone_", -1, -1);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE zoneHeight ONCE (matching Factor Mode)
+    // محاسبه zoneHeight یکبار (مطابق Factor Mode)
+    // Zone height = 12.5% of halfStep = (controlDistance / 2.0) * 0.125
+    // ═══════════════════════════════════════════════════════════════
+    double zoneHeight = (controlDistance / 2.0) * 0.125;
     
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -2422,7 +2517,9 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     // Draw levels above midpoint
     int logicalStep = 1; // Start with 1C
     int drawnAbove = 0;
+    int zoneCountAbove = 0;  // Track zones drawn above
     double priceAbove = midpointPrice + controlDistance;
+    double lastDrawnPriceAbove = midpointPrice;  // Track last actually drawn level
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical high boundary
@@ -2486,6 +2583,25 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                            " (" + DoubleToString(priceAbove, Digits) + ")");
             
             drawnAbove++;
+            
+            // ═══════════════════════════════════════════════════════════
+            // DRAW MID-RANGE ZONE (AFTER drawing this level)
+            // رسم محدوده میانی (بعد از رسم این سطح)
+            // 
+            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
+            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // ═══════════════════════════════════════════════════════════
+            if(inpShowMMidZones) {
+                // Draw zone between last drawn level and current level
+                string zoneName = objectPrefix + "M_Zone_Above_" + IntegerToString(drawnAbove);
+                if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceAbove, zoneHeight,
+                                       inpMMidZoneColor, inpMZoneTransparency)) {
+                    zoneCountAbove++;
+                }
+            }
+            
+            // Update last drawn price for next zone
+            lastDrawnPriceAbove = priceAbove;
         }
         
         // ALWAYS increment counters (matching Java line 285-286)
@@ -2496,7 +2612,9 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     // Draw levels below midpoint
     logicalStep = 1;
     int drawnBelow = 0;
+    int zoneCountBelow = 0;  // Track zones drawn below
     double priceBelow = midpointPrice - controlDistance;
+    double lastDrawnPriceBelow = midpointPrice;  // Track last actually drawn level
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical low boundary
@@ -2560,12 +2678,38 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                            " (" + DoubleToString(priceBelow, Digits) + ")");
             
             drawnBelow++;
+            
+            // ═══════════════════════════════════════════════════════════
+            // DRAW MID-RANGE ZONE (AFTER drawing this level)
+            // رسم محدوده میانی (بعد از رسم این سطح)
+            // 
+            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
+            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // ═══════════════════════════════════════════════════════════
+            if(inpShowMMidZones) {
+                // Draw zone between last drawn level and current level
+                string zoneName = objectPrefix + "M_Zone_Below_" + IntegerToString(drawnBelow);
+                if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceBelow, zoneHeight,
+                                       inpMMidZoneColor, inpMZoneTransparency)) {
+                    zoneCountBelow++;
+                }
+            }
+            
+            // Update last drawn price for next zone
+            lastDrawnPriceBelow = priceBelow;
         }
         
         // ALWAYS increment counters (matching Java line 313-314)
         logicalStep++;
         priceBelow -= controlDistance;
     }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(inpShowMMidZones) {
+        Print("✅ DrawMLevels: Drew ", zoneCountAbove, " zones above, ", 
+              zoneCountBelow, " zones below");
+    }
+    #endif
 }
 
 //+------------------------------------------------------------------+
@@ -2584,6 +2728,36 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     }
     
     // Note: ClearAllLevels is called in DrawLevelsBasedOnMode before this function
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CLEANUP OLD ZONES
+    // پاکسازی محدوده‌های قدیمی
+    // ═══════════════════════════════════════════════════════════════
+    // Determine which zone settings to use based on mode name
+    bool showZones = false;
+    color zoneColor = clrNONE;
+    int zoneTransparency = 85;
+    
+    if(modeName == "TP") {
+        showZones = inpShowTPMidZones;
+        zoneColor = inpTPMidZoneColor;
+        zoneTransparency = inpTPZoneTransparency;
+    } else if(modeName == "Combo") {
+        showZones = inpShowComboMidZones;
+        zoneColor = inpComboMidZoneColor;
+        zoneTransparency = inpComboZoneTransparency;
+    }
+    
+    if(showZones) {
+        ObjectsDeleteAll(0, objectPrefix + modeName + "_Zone_", -1, -1);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE zoneHeight ONCE (matching Factor Mode)
+    // محاسبه zoneHeight یکبار (مطابق Factor Mode)
+    // Zone height = 12.5% of halfStep = (stepSizePrice / 2.0) * 0.125
+    // ═══════════════════════════════════════════════════════════════
+    double zoneHeight = (stepSizePrice / 2.0) * 0.125;
     
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -2622,7 +2796,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // Draw levels above midpoint
     int stepCountAbove = 1;
     int levelCountAbove = 0;
+    int zoneCountAbove = 0;  // Track zones drawn above
     double priceAbove = midpointPrice + stepSizePrice;
+    double lastDrawnPriceAbove = midpointPrice;  // Track last actually drawn level
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical high boundary
@@ -2651,6 +2827,25 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
                            " (" + DoubleToString(priceAbove, Digits) + ")");
             
             levelCountAbove++;
+            
+            // ═══════════════════════════════════════════════════════════
+            // DRAW MID-RANGE ZONE (AFTER drawing this level)
+            // رسم محدوده میانی (بعد از رسم این سطح)
+            // 
+            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
+            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // ═══════════════════════════════════════════════════════════
+            if(showZones) {
+                // Draw zone between last drawn level and current level
+                string zoneName = objectPrefix + modeName + "_Zone_Above_" + IntegerToString(levelCountAbove);
+                if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceAbove, zoneHeight,
+                                       zoneColor, zoneTransparency)) {
+                    zoneCountAbove++;
+                }
+            }
+            
+            // Update last drawn price for next zone
+            lastDrawnPriceAbove = priceAbove;
         }
         
         priceAbove += stepSizePrice;
@@ -2660,7 +2855,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // Draw levels below midpoint
     int stepCountBelow = 1;
     int levelCountBelow = 0;
+    int zoneCountBelow = 0;  // Track zones drawn below
     double priceBelow = midpointPrice - stepSizePrice;
+    double lastDrawnPriceBelow = midpointPrice;  // Track last actually drawn level
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical low boundary
@@ -2689,11 +2886,37 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
                            " (" + DoubleToString(priceBelow, Digits) + ")");
             
             levelCountBelow++;
+            
+            // ═══════════════════════════════════════════════════════════
+            // DRAW MID-RANGE ZONE (AFTER drawing this level)
+            // رسم محدوده میانی (بعد از رسم این سطح)
+            // 
+            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
+            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // ═══════════════════════════════════════════════════════════
+            if(showZones) {
+                // Draw zone between last drawn level and current level
+                string zoneName = objectPrefix + modeName + "_Zone_Below_" + IntegerToString(levelCountBelow);
+                if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceBelow, zoneHeight,
+                                       zoneColor, zoneTransparency)) {
+                    zoneCountBelow++;
+                }
+            }
+            
+            // Update last drawn price for next zone
+            lastDrawnPriceBelow = priceBelow;
         }
         
         priceBelow -= stepSizePrice;
         stepCountBelow++;
     }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(showZones) {
+        Print("✅ DrawTHLevelsWithStep (", modeName, "): Drew ", zoneCountAbove, 
+              " zones above, ", zoneCountBelow, " zones below");
+    }
+    #endif
 }
 
 //+------------------------------------------------------------------+

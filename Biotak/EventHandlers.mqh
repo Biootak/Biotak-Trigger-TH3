@@ -470,6 +470,10 @@ void ClearAllLevels(const string objectPrefix)
     ObjectsDeleteAll(0, objectPrefix + "StructureLevel5_Down_", -1, -1); // Structure L5 below
     ObjectsDeleteAll(0, objectPrefix + "Mid", -1, -1);             // Midpoint line and label
     ObjectsDeleteAll(0, objectPrefix + "Factor_", -1, -1);         // Factor mode levels and zones
+    ObjectsDeleteAll(0, objectPrefix + "SSLS_Zone_", -1, -1);      // SS/LS mode zones
+    ObjectsDeleteAll(0, objectPrefix + "M_Zone_", -1, -1);         // M mode zones
+    ObjectsDeleteAll(0, objectPrefix + "TP_Zone_", -1, -1);        // TP mode zones
+    ObjectsDeleteAll(0, objectPrefix + "Combo_Zone_", -1, -1);     // Combo mode zones
 }
 
 //+------------------------------------------------------------------+

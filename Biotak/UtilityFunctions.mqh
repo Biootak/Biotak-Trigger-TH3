@@ -496,3 +496,160 @@ void UpdateTH3FrequencyLabel(double frequency) {
     // Set timer for auto-hide (5 seconds for frequency - longer than other labels)
     EventSetTimer(5);
 }
+
+
+//+------------------------------------------------------------------+
+//| Create Mid-Range Zone (Generic function for all modes)          |
+//| رسم محدوده میانی (تابع عمومی برای همه مودها)                     |
+//| Logic: Draw zone with specified height around midpoint          |
+//| Compatible with CreateFactorMidZone logic                        |
+//| @param zoneName - Unique name for zone object                   |
+//| @param prevPrice - Previous level price                         |
+//| @param currentPrice - Current level price                       |
+//| @param zoneHeight - Height of zone (±from midpoint)             |
+//| @param zoneColor - Color of zone                                |
+//| @param transparency - Transparency (0-100)                      |
+//+------------------------------------------------------------------+
+bool CreateGenericMidZone(const string zoneName, const double prevPrice, const double currentPrice,
+                          const double zoneHeight, const color zoneColor, const int transparency)
+{
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL: Input Validation
+    // ═══════════════════════════════════════════════════════════════
+    if(StringLen(zoneName) == 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("CreateGenericMidZone: Empty zone name");
+        #endif
+        return false;
+    }
+    
+    if(prevPrice <= 0 || currentPrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("CreateGenericMidZone: Invalid prices - Prev=", prevPrice, ", Current=", currentPrice);
+        #endif
+        return false;
+    }
+    
+    if(prevPrice == currentPrice) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("CreateGenericMidZone: Prices are equal - no zone needed");
+        #endif
+        return false;
+    }
+    
+    if(zoneHeight <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("CreateGenericMidZone: Invalid zone height: ", zoneHeight);
+        #endif
+        return false;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE ZONE BOUNDARIES (matching Factor Mode logic)
+    // محاسبه مرزهای zone (مطابق منطق Factor Mode)
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Calculate midpoint between previous and current
+    double midPoint = (prevPrice + currentPrice) / 2.0;
+    
+    // Calculate zone boundaries (±zoneHeight from midpoint)
+    double upperPrice = midPoint + zoneHeight;
+    double lowerPrice = midPoint - zoneHeight;
+    
+    // Normalize zone boundaries
+    upperPrice = NormalizeDouble(upperPrice, Digits);
+    lowerPrice = NormalizeDouble(lowerPrice, Digits);
+    
+    // Validate zone boundaries
+    if(upperPrice <= lowerPrice) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("CreateGenericMidZone: Invalid zone boundaries - Upper=", upperPrice, ", Lower=", lowerPrice);
+        #endif
+        return false;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // APPLY TRANSPARENCY (matching Factor Mode logic)
+    // اعمال شفافیت (مطابق منطق Factor Mode)
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Validate transparency range
+    int trans = transparency;
+    if(trans < 0) trans = 0;
+    if(trans > 100) trans = 100;
+    
+    // Apply transparency to color
+    color finalColor = zoneColor;
+    if(trans > 0) {
+        int r = (int)((finalColor >> 0) & 0xFF);
+        int g = (int)((finalColor >> 8) & 0xFF);
+        int b = (int)((finalColor >> 16) & 0xFF);
+        int alpha = (int)((100 - trans) * 255 / 100);
+        finalColor = (color)((alpha << 24) | (b << 16) | (g << 8) | r);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CREATE ZONE OBJECTS (using HLINE for boundaries)
+    // ایجاد اشیاء zone (استفاده از HLINE برای مرزها)
+    // ═══════════════════════════════════════════════════════════════
+    
+    string lineTop = zoneName + "_Top";
+    string lineBottom = zoneName + "_Bottom";
+    
+    // Delete old objects
+    if(ObjectFind(0, lineTop) >= 0) ObjectDelete(0, lineTop);
+    if(ObjectFind(0, lineBottom) >= 0) ObjectDelete(0, lineBottom);
+    if(ObjectFind(0, zoneName) >= 0) ObjectDelete(0, zoneName);
+    
+    // Create top line (solid)
+    if(ObjectCreate(0, lineTop, OBJ_HLINE, 0, 0, upperPrice)) {
+        ObjectSetInteger(0, lineTop, OBJPROP_COLOR, finalColor);
+        ObjectSetInteger(0, lineTop, OBJPROP_STYLE, STYLE_SOLID);
+        ObjectSetInteger(0, lineTop, OBJPROP_WIDTH, 1);
+        ObjectSetInteger(0, lineTop, OBJPROP_BACK, true);
+        ObjectSetInteger(0, lineTop, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, lineTop, OBJPROP_ZORDER, 0);
+    }
+    
+    // Create bottom line (solid)
+    if(ObjectCreate(0, lineBottom, OBJ_HLINE, 0, 0, lowerPrice)) {
+        ObjectSetInteger(0, lineBottom, OBJPROP_COLOR, finalColor);
+        ObjectSetInteger(0, lineBottom, OBJPROP_STYLE, STYLE_SOLID);
+        ObjectSetInteger(0, lineBottom, OBJPROP_WIDTH, 1);
+        ObjectSetInteger(0, lineBottom, OBJPROP_BACK, true);
+        ObjectSetInteger(0, lineBottom, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, lineBottom, OBJPROP_ZORDER, 0);
+    }
+    
+    // Create filled rectangle for the zone
+    if(Bars > 0) {
+        datetime timeStart = Time[Bars - 1];  // Oldest bar
+        datetime timeEnd = Time[0] + PeriodSeconds(Period()) * 100;  // Extended future
+        
+        // Validate times
+        if(timeStart > 0 && timeEnd > timeStart) {
+            if(ObjectCreate(0, zoneName, OBJ_RECTANGLE, 0, timeStart, upperPrice, timeEnd, lowerPrice)) {
+                ObjectSetInteger(0, zoneName, OBJPROP_COLOR, finalColor);
+                ObjectSetInteger(0, zoneName, OBJPROP_STYLE, STYLE_SOLID);
+                ObjectSetInteger(0, zoneName, OBJPROP_WIDTH, 1);
+                ObjectSetInteger(0, zoneName, OBJPROP_BACK, true);
+                ObjectSetInteger(0, zoneName, OBJPROP_FILL, true);
+                ObjectSetInteger(0, zoneName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, zoneName, OBJPROP_SELECTED, false);
+                ObjectSetInteger(0, zoneName, OBJPROP_RAY_RIGHT, true);
+                ObjectSetInteger(0, zoneName, OBJPROP_ZORDER, 0);
+            }
+        }
+    }
+    
+    // Set tooltip on top line
+    double pointValue = (Point > 0) ? Point : 0.0001;
+    double pipHeight = (upperPrice - lowerPrice) / pointValue;
+    
+    ObjectSetString(0, lineTop, OBJPROP_TOOLTIP,
+        StringFormat("📊 Mid-Zone | Center: %s | Height: %.1f pips",
+            DoubleToString(midPoint, Digits),
+            pipHeight));
+    
+    return true;
+}
