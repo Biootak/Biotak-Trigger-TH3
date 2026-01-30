@@ -177,12 +177,9 @@ input string Info_Preset_Categories = "--- Balanced | Conservative | Aggressive 
 input string Group_Separator_ComboAdvanced = "-------- Advanced (Custom Only) --------";
 input group "Advanced Combo"
 input string Info_Advanced_Warning = "--- Only for advanced users! Use Presets for simplicity ---";
-input ENUM_COMBO_TIMEFRAME_TYPE inpComboTimeframe1 = COMBO_TF_TRIGGER;  // Timeframe 1
-input ENUM_COMBO_STEP_TYPE inpComboStepType1 = COMBO_STEP_SS;  // Step Type 1
-input ENUM_COMBO_TIMEFRAME_TYPE inpComboTimeframe2 = COMBO_TF_PATTERN;  // Timeframe 2
-input ENUM_COMBO_STEP_TYPE inpComboStepType2 = COMBO_STEP_TH;  // Step Type 2
-input ENUM_COMBO_TIMEFRAME_TYPE inpComboTimeframe3 = COMBO_TF_STRUCTURE;  // Timeframe 3 (for Triple)
-input ENUM_COMBO_STEP_TYPE inpComboStepType3 = COMBO_STEP_TH;  // Step Type 3 (for Triple)
+input ENUM_COMBO_COMPONENT_ITEM inpComboComp1 = COMP_TRIGGER_SS;  // Component 1
+input ENUM_COMBO_COMPONENT_ITEM inpComboComp2 = COMP_PATTERN_TH;  // Component 2
+input ENUM_COMBO_COMPONENT_ITEM inpComboComp3 = COMP_IGNORE;      // Component 3 (Optional)
 input ENUM_COMBO_OPERATION inpComboOperation = COMBO_OP_AVERAGE;  // Operation
 input double inpComboWeight1 = 0.5;  // Weight 1 (for WEIGHTED, 0.0-1.0)
 input double inpComboWeight2 = 0.5;  // Weight 2 (for WEIGHTED, 0.0-1.0)

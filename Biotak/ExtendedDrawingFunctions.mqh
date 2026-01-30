@@ -479,6 +479,40 @@ double CalculateTripleComboStepSize(const double basePrice,
 }
 
 //+------------------------------------------------------------------+
+//| Helper to decode Smart Combo Component Item to TF and Step       |
+//| کمک برای تبدیل آیتم هوشمند به تایم‌فریم و گام                     |
+//+------------------------------------------------------------------+
+bool GetComboComponentParams(const ENUM_COMBO_COMPONENT_ITEM item, 
+                             ENUM_COMBO_TIMEFRAME_TYPE &outTF, 
+                             ENUM_COMBO_STEP_TYPE &outStep) {
+    if (item == COMP_IGNORE) return false;
+    
+    switch(item) {
+        // Sub
+        case COMP_SUB_TH: outTF = COMBO_TF_SUB; outStep = COMBO_STEP_TH; return true;
+        case COMP_SUB_SS: outTF = COMBO_TF_SUB; outStep = COMBO_STEP_SS; return true;
+        case COMP_SUB_LS: outTF = COMBO_TF_SUB; outStep = COMBO_STEP_LS; return true;
+        
+        // Trigger
+        case COMP_TRIGGER_TH: outTF = COMBO_TF_TRIGGER; outStep = COMBO_STEP_TH; return true;
+        case COMP_TRIGGER_SS: outTF = COMBO_TF_TRIGGER; outStep = COMBO_STEP_SS; return true;
+        case COMP_TRIGGER_LS: outTF = COMBO_TF_TRIGGER; outStep = COMBO_STEP_LS; return true;
+        
+        // Pattern
+        case COMP_PATTERN_TH: outTF = COMBO_TF_PATTERN; outStep = COMBO_STEP_TH; return true;
+        case COMP_PATTERN_SS: outTF = COMBO_TF_PATTERN; outStep = COMBO_STEP_SS; return true;
+        case COMP_PATTERN_LS: outTF = COMBO_TF_PATTERN; outStep = COMBO_STEP_LS; return true;
+        
+        // Structure
+        case COMP_STRUCTURE_TH: outTF = COMBO_TF_STRUCTURE; outStep = COMBO_STEP_TH; return true;
+        case COMP_STRUCTURE_SS: outTF = COMBO_TF_STRUCTURE; outStep = COMBO_STEP_SS; return true;
+        case COMP_STRUCTURE_LS: outTF = COMBO_TF_STRUCTURE; outStep = COMBO_STEP_LS; return true;
+        
+        default: return false;
+    }
+}
+
+//+------------------------------------------------------------------+
 //| UNIFIED Combo Step Calculation (used by both modes)              |
 //| محاسبه گام ترکیبی یکپارچه (برای هر دو حالت)                      |
 //|                                                                  |
@@ -514,138 +548,72 @@ double CalculateComboStepSize(const double basePrice) {
     // ═══════════════════════════════════════════════════════════════
     
     if(inpComboMode == COMBO_MODE_MANUAL) {
-        // Manual Mode: استفاده از input های کاربر
+        // Manual Mode: Use Smart Component Inputs (Simplified UX)
         
-        // ═══════════════════════════════════════════════════════════
-        // CRITICAL: Validate user inputs FIRST
-        // ═══════════════════════════════════════════════════════════
-        
-        if(inpComboTimeframe1 < COMBO_TF_SUB || inpComboTimeframe1 > COMBO_TF_STRUCTURE) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual TF1=", inpComboTimeframe1);
-            #endif
-            Alert("ERROR: Invalid Manual Mode Timeframe 1");
+        // Decode Component 1
+        ENUM_COMBO_TIMEFRAME_TYPE tf1;
+        ENUM_COMBO_STEP_TYPE step1;
+        if(!GetComboComponentParams(inpComboComp1, tf1, step1)) {
+            Alert("ERROR: Manual Mode Component 1 is invalid or None");
             return 0;
         }
         
-        if(inpComboTimeframe2 < COMBO_TF_SUB || inpComboTimeframe2 > COMBO_TF_STRUCTURE) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual TF2=", inpComboTimeframe2);
-            #endif
-            Alert("ERROR: Invalid Manual Mode Timeframe 2");
+        // Decode Component 2
+        ENUM_COMBO_TIMEFRAME_TYPE tf2;
+        ENUM_COMBO_STEP_TYPE step2;
+        if(!GetComboComponentParams(inpComboComp2, tf2, step2)) {
+            Alert("ERROR: Manual Mode Component 2 is invalid or None");
             return 0;
         }
         
-        if(inpComboStepType1 < COMBO_STEP_TH || inpComboStepType1 > COMBO_STEP_LS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual Step1=", inpComboStepType1);
-            #endif
-            Alert("ERROR: Invalid Manual Mode Step Type 1");
-            return 0;
-        }
+        // Check for Optional Component 3
+        ENUM_COMBO_TIMEFRAME_TYPE tf3;
+        ENUM_COMBO_STEP_TYPE step3;
+        bool hasComp3 = GetComboComponentParams(inpComboComp3, tf3, step3);
         
-        if(inpComboStepType2 < COMBO_STEP_TH || inpComboStepType2 > COMBO_STEP_LS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual Step2=", inpComboStepType2);
-            #endif
-            Alert("ERROR: Invalid Manual Mode Step Type 2");
-            return 0;
-        }
-        
-        if(inpComboOperation < COMBO_OP_AVERAGE || inpComboOperation > COMBO_OP_WEIGHTED) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual Operation=", inpComboOperation);
-            #endif
-            Alert("ERROR: Invalid Manual Mode Operation");
-            return 0;
-        }
-        
-        // ═══════════════════════════════════════════════════════════
-        // Check if Triple (valid TF3 + Triple-compatible operation)
-        // ═══════════════════════════════════════════════════════════
-        
-        bool hasValidTf3 = (inpComboTimeframe3 >= COMBO_TF_SUB && 
-                           inpComboTimeframe3 <= COMBO_TF_STRUCTURE);
-        
+        // Check Operation Compatibility for Triple
         bool isTripleOperation = (inpComboOperation == COMBO_OP_AVERAGE ||
                                  inpComboOperation == COMBO_OP_MIN ||
                                  inpComboOperation == COMBO_OP_MAX);
         
-        // GOLD LOGIC: اگر هر دو شرط برقرار باشد → Triple
-        if(hasValidTf3 && isTripleOperation) {
-            // Additional validation for TF3 and Step3
-            if(inpComboStepType3 < COMBO_STEP_TH || inpComboStepType3 > COMBO_STEP_LS) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("❌ CalculateComboStepSize: Invalid Manual Step3=", inpComboStepType3);
-                #endif
-                Alert("ERROR: Invalid Manual Mode Step Type 3");
-                return 0;
-            }
-            
+        // TRIPLE LOGIC
+        if(hasComp3 && isTripleOperation) {
             #ifdef ENABLE_DEBUG_LOGS
             Print("✅ CalculateComboStepSize: MANUAL TRIPLE detected");
             #endif
             
             return CalculateTripleComboStepSize(basePrice,
-                inpComboTimeframe1, inpComboStepType1,
-                inpComboTimeframe2, inpComboStepType2,
-                inpComboTimeframe3, inpComboStepType3,
+                tf1, step1,
+                tf2, step2,
+                tf3, step3,
                 inpComboOperation);
         }
         
-        // ═══════════════════════════════════════════════════════════
-        // Manual Dual - محاسبه مستقیم
-        // ═══════════════════════════════════════════════════════════
-        
+        // DUAL LOGIC
         #ifdef ENABLE_DEBUG_LOGS
         Print("✅ CalculateComboStepSize: MANUAL DUAL detected");
         #endif
         
-        // محاسبه مستقیم با input های کاربر
-        ENUM_TIMEFRAMES timeframe1 = GetTimeframeByType(inpComboTimeframe1);
-        ENUM_TIMEFRAMES timeframe2 = GetTimeframeByType(inpComboTimeframe2);
+        ENUM_TIMEFRAMES timeframe1 = GetTimeframeByType(tf1);
+        ENUM_TIMEFRAMES timeframe2 = GetTimeframeByType(tf2);
         
         if(timeframe1 <= 0 || timeframe2 <= 0) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual timeframes");
-            #endif
             Alert("ERROR: Invalid Manual Mode timeframes");
             return 0;
         }
         
-        double multiplier1 = GetStepMultiplier(inpComboStepType1);
-        double multiplier2 = GetStepMultiplier(inpComboStepType2);
+        double multiplier1 = GetStepMultiplier(step1);
+        double multiplier2 = GetStepMultiplier(step2);
         
-        double step1 = GetStepSizeForBasisType(basePrice, multiplier1, timeframe1);
-        double step2 = GetStepSizeForBasisType(basePrice, multiplier2, timeframe2);
+        double s1 = GetStepSizeForBasisType(basePrice, multiplier1, timeframe1);
+        double s2 = GetStepSizeForBasisType(basePrice, multiplier2, timeframe2);
         
-        if(step1 <= 0 || step2 <= 0) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual step sizes");
-            #endif
+        if(s1 <= 0 || s2 <= 0) {
             Alert("ERROR: Failed to calculate Manual Mode steps");
             return 0;
         }
         
-        double comboStep = ApplyComboOperation(step1, step2, inpComboOperation,
-                                               inpComboWeight1, inpComboWeight2);
-        
-        if(comboStep <= 0) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: Invalid Manual combo result");
-            #endif
-            Alert("ERROR: Invalid Manual Mode result");
-            return 0;
-        }
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("✅ CalculateComboStepSize: MANUAL DUAL SUCCESS");
-        Print("   TF1=", EnumToString(inpComboTimeframe1), ", Step1=", DoubleToString(step1, Digits));
-        Print("   TF2=", EnumToString(inpComboTimeframe2), ", Step2=", DoubleToString(step2, Digits));
-        Print("   Operation=", EnumToString(inpComboOperation), ", Result=", DoubleToString(comboStep, Digits));
-        #endif
-        
-        return comboStep;
+        return ApplyComboOperation(s1, s2, inpComboOperation, inpComboWeight1, inpComboWeight2);
     }
     
     // ═══════════════════════════════════════════════════════════════
@@ -690,140 +658,65 @@ double CalculateComboStepSize(const double basePrice) {
             COMBO_OP_MIN);
     }
     else if(inpComboPreset == COMBO_PRESET_MANUAL_TRIPLE) {
-        // Manual Triple Preset: از input های کاربر استفاده می‌کند
-        // این preset به کاربر اجازه می‌دهد 3 component دلخواه را ترکیب کند
+        // Manual Triple Preset: Use Smart Component Inputs
         
-        // Validate user inputs
-        if(inpComboTimeframe3 < COMBO_TF_SUB || inpComboTimeframe3 > COMBO_TF_STRUCTURE) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_TRIPLE invalid TF3=", inpComboTimeframe3);
-            #endif
-            Alert("ERROR: MANUAL_TRIPLE preset requires valid Timeframe 3");
+        // Decode Components
+        ENUM_COMBO_TIMEFRAME_TYPE tf1, tf2, tf3;
+        ENUM_COMBO_STEP_TYPE step1, step2, step3;
+        
+        if(!GetComboComponentParams(inpComboComp1, tf1, step1) ||
+           !GetComboComponentParams(inpComboComp2, tf2, step2) ||
+           !GetComboComponentParams(inpComboComp3, tf3, step3)) {
+            Alert("ERROR: MANUAL_TRIPLE preset requires 3 valid components (None is not allowed)");
             return 0;
         }
         
-        if(inpComboStepType3 < COMBO_STEP_TH || inpComboStepType3 > COMBO_STEP_LS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_TRIPLE invalid Step3=", inpComboStepType3);
-            #endif
-            Alert("ERROR: MANUAL_TRIPLE preset requires valid Step Type 3");
-            return 0;
-        }
-        
-        // بررسی اینکه آیا operation مناسب Triple است
         if(inpComboOperation == COMBO_OP_AVERAGE ||
            inpComboOperation == COMBO_OP_MIN ||
            inpComboOperation == COMBO_OP_MAX) {
             
             return CalculateTripleComboStepSize(basePrice,
-                inpComboTimeframe1, inpComboStepType1,
-                inpComboTimeframe2, inpComboStepType2,
-                inpComboTimeframe3, inpComboStepType3,
+                tf1, step1,
+                tf2, step2,
+                tf3, step3,
                 inpComboOperation);
         } else {
-            // اگر operation مناسب Triple نیست، به Dual fallback می‌کنیم
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ CalculateComboStepSize: MANUAL_TRIPLE with non-triple operation (", 
-                  EnumToString(inpComboOperation), "), falling back to Dual");
-            #endif
-            // ادامه به Dual logic
+            Alert("ERROR: Invalid Operation for Triple Combo (Use Average, Min, or Max)");
+            return 0;
         }
     }
     else if(inpComboPreset == COMBO_PRESET_MANUAL_DUAL) {
-        // Manual Dual Preset: از input های کاربر استفاده می‌کند
-        // این preset به کاربر اجازه می‌دهد 2 component دلخواه را ترکیب کند
-        // GOLD FIX: باید مستقیماً از input های کاربر استفاده کند (مثل Manual Mode)
+        // Manual Dual Preset: Use Smart Component Inputs
         
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("✅ CalculateComboStepSize: MANUAL_DUAL PRESET detected");
-        #endif
+        ENUM_COMBO_TIMEFRAME_TYPE tf1, tf2;
+        ENUM_COMBO_STEP_TYPE step1, step2;
         
-        // Validate user inputs (same as Manual Mode)
-        if(inpComboTimeframe1 < COMBO_TF_SUB || inpComboTimeframe1 > COMBO_TF_STRUCTURE) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid TF1=", inpComboTimeframe1);
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset requires valid Timeframe 1");
+        if(!GetComboComponentParams(inpComboComp1, tf1, step1) ||
+           !GetComboComponentParams(inpComboComp2, tf2, step2)) {
+            Alert("ERROR: MANUAL_DUAL preset requires 2 valid components");
             return 0;
         }
         
-        if(inpComboTimeframe2 < COMBO_TF_SUB || inpComboTimeframe2 > COMBO_TF_STRUCTURE) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid TF2=", inpComboTimeframe2);
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset requires valid Timeframe 2");
-            return 0;
-        }
-        
-        if(inpComboStepType1 < COMBO_STEP_TH || inpComboStepType1 > COMBO_STEP_LS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid Step1=", inpComboStepType1);
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset requires valid Step Type 1");
-            return 0;
-        }
-        
-        if(inpComboStepType2 < COMBO_STEP_TH || inpComboStepType2 > COMBO_STEP_LS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid Step2=", inpComboStepType2);
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset requires valid Step Type 2");
-            return 0;
-        }
-        
-        if(inpComboOperation < COMBO_OP_AVERAGE || inpComboOperation > COMBO_OP_WEIGHTED) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid Operation=", inpComboOperation);
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset requires valid Operation");
-            return 0;
-        }
-        
-        // محاسبه مستقیم با input های کاربر (same as Manual Mode)
-        ENUM_TIMEFRAMES timeframe1 = GetTimeframeByType(inpComboTimeframe1);
-        ENUM_TIMEFRAMES timeframe2 = GetTimeframeByType(inpComboTimeframe2);
+        ENUM_TIMEFRAMES timeframe1 = GetTimeframeByType(tf1);
+        ENUM_TIMEFRAMES timeframe2 = GetTimeframeByType(tf2);
         
         if(timeframe1 <= 0 || timeframe2 <= 0) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid timeframes");
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset failed to calculate timeframes");
+            Alert("ERROR: MANUAL_DUAL preset invalid timeframes");
             return 0;
         }
         
-        double multiplier1 = GetStepMultiplier(inpComboStepType1);
-        double multiplier2 = GetStepMultiplier(inpComboStepType2);
+        double multiplier1 = GetStepMultiplier(step1);
+        double multiplier2 = GetStepMultiplier(step2);
         
-        double step1 = GetStepSizeForBasisType(basePrice, multiplier1, timeframe1);
-        double step2 = GetStepSizeForBasisType(basePrice, multiplier2, timeframe2);
+        double s1 = GetStepSizeForBasisType(basePrice, multiplier1, timeframe1);
+        double s2 = GetStepSizeForBasisType(basePrice, multiplier2, timeframe2);
         
-        if(step1 <= 0 || step2 <= 0) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid step sizes");
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset failed to calculate steps");
+        if(s1 <= 0 || s2 <= 0) {
+            Alert("ERROR: MANUAL_DUAL preset calculation failed");
             return 0;
         }
         
-        double comboStep = ApplyComboOperation(step1, step2, inpComboOperation,
-                                               inpComboWeight1, inpComboWeight2);
-        
-        if(comboStep <= 0) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("❌ CalculateComboStepSize: MANUAL_DUAL invalid result");
-            #endif
-            Alert("ERROR: MANUAL_DUAL preset produced invalid result");
-            return 0;
-        }
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("✅ CalculateComboStepSize: MANUAL_DUAL PRESET SUCCESS");
-        Print("   TF1=", EnumToString(inpComboTimeframe1), ", Step1=", DoubleToString(step1, Digits));
-        Print("   TF2=", EnumToString(inpComboTimeframe2), ", Step2=", DoubleToString(step2, Digits));
-        Print("   Operation=", EnumToString(inpComboOperation), ", Result=", DoubleToString(comboStep, Digits));
-        #endif
-        
-        return comboStep;
+        return ApplyComboOperation(s1, s2, inpComboOperation, inpComboWeight1, inpComboWeight2);
     }
     
     // ═══════════════════════════════════════════════════════════════
@@ -1001,7 +894,7 @@ double GetComboStepSizeForFactor(const double basePrice) {
 //| It maps old ENUM_SHARED_COMPONENT to new Preset system          |
 //+------------------------------------------------------------------+
 double GetStepSizeForSharedComponent(const double basePrice, 
-                                      const ENUM_SHARED_COMPONENT component) {
+                                      const ENUM_COMBO_COMPONENT_ITEM component) {
     // CRITICAL: Validate base price
     if(basePrice <= 0) {
         #ifdef ENABLE_DEBUG_LOGS
@@ -1014,6 +907,20 @@ double GetStepSizeForSharedComponent(const double basePrice,
     double multiplier;
     
     switch(component) {
+        // Sub components (1/4x timeframe) - New
+        case COMP_SUB_TH:
+            timeframe = GetSubTimeframe();
+            multiplier = 1.0;
+            break;
+        case COMP_SUB_SS:
+            timeframe = GetSubTimeframe();
+            multiplier = 1.5;
+            break;
+        case COMP_SUB_LS:
+            timeframe = GetSubTimeframe();
+            multiplier = 2.0;
+            break;
+            
         // Trigger components (current timeframe)
         case COMP_TRIGGER_TH:
             timeframe = PERIOD_CURRENT;
@@ -1057,27 +964,12 @@ double GetStepSizeForSharedComponent(const double basePrice,
             break;
             
         default:
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ GetStepSizeForSharedComponent: Unknown component=", component, 
-                  ", using Trigger TH");
-            #endif
-            timeframe = PERIOD_CURRENT;
-            multiplier = 1.0;
-            break;
+            return 0;
     }
     
-    double result = GetStepSizeForBasisType(basePrice, multiplier, timeframe);
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    if(result > 0) {
-        Print("⚠️ DEPRECATED: GetStepSizeForSharedComponent called - use CalculateComboStepSize instead");
-        Print("   Component=", EnumToString(component), 
-              ", TF=", timeframe, ", Mult=", multiplier, ", Step=", DoubleToString(result, Digits));
-    }
-    #endif
-    
-    return result;
+    return GetStepSizeForBasisType(basePrice, multiplier, timeframe);
 }
+
 
 //+------------------------------------------------------------------+
 //| Helper function to check if Trigger Levels should be shown      |
@@ -1749,23 +1641,24 @@ void GetPresetConfiguration(const ENUM_COMBO_PRESET preset,
         // ═══════════════════════════════════════════════════════════
         
         case COMBO_PRESET_MANUAL_DUAL:
-            // 🔧 Manual Dual: User-defined (2 components)
-            // Same as MANUAL mode
-            tf1 = inpComboTimeframe1;
-            step1 = inpComboStepType1;
-            tf2 = inpComboTimeframe2;
-            step2 = inpComboStepType2;
-            operation = inpComboOperation;
-            break;
-        
         case COMBO_PRESET_MANUAL_TRIPLE:
-            // 🔧 Manual Triple: User-defined (3 components)
-            // NOTE: This is handled in CalculateComboStepSize()
-            tf1 = inpComboTimeframe1;
-            step1 = inpComboStepType1;
-            tf2 = inpComboTimeframe2;
-            step2 = inpComboStepType2;
-            operation = inpComboOperation;
+            // 🔧 Manual: Use Smart Component Inputs
+            {
+                ENUM_COMBO_TIMEFRAME_TYPE t1, t2;
+                ENUM_COMBO_STEP_TYPE s1, s2;
+                bool valid = GetComboComponentParams(inpComboComp1, t1, s1) && 
+                             GetComboComponentParams(inpComboComp2, t2, s2);
+                             
+                if (valid) {
+                    tf1 = t1; step1 = s1;
+                    tf2 = t2; step2 = s2;
+                } else {
+                    // Fallback if invalid
+                    tf1 = COMBO_TF_TRIGGER; step1 = COMBO_STEP_SS;
+                    tf2 = COMBO_TF_PATTERN; step2 = COMBO_STEP_SS;
+                }
+                operation = inpComboOperation;
+            }
             break;
         
         // ═══════════════════════════════════════════════════════════

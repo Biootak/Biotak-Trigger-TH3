@@ -159,24 +159,34 @@ string GetComboPresetName(const ENUM_COMBO_PRESET preset) {
 //|                                                                  |
 //| This function is kept for backward compatibility only           |
 //+------------------------------------------------------------------+
-double GetSharedComponentValue(ENUM_SHARED_COMPONENT component, double structure, double pattern, double trigger) {
+double GetSharedComponentValue(ENUM_COMBO_COMPONENT_ITEM component, double structure, double pattern, double trigger) {
     #ifdef ENABLE_DEBUG_LOGS
     Print("⚠️ DEPRECATED: GetSharedComponentValue called - use CalculateComboStepSize instead");
     #endif
     
     switch(component) {
+        // Sub components (1/4x - using trigger/4 approximation for legacy)
+        case COMP_SUB_TH:          return trigger * 0.25;             // Sub TH
+        case COMP_SUB_SS:          return trigger * 0.375;            // Sub SS (1.5/4)
+        case COMP_SUB_LS:          return trigger * 0.5;              // Sub LS (2.0/4)
+        
         // Trigger components
         case COMP_TRIGGER_TH:      return trigger;                    // Trigger TH
         case COMP_TRIGGER_SS:      return trigger * 1.5;              // Trigger SS
         case COMP_TRIGGER_LS:      return trigger * 2.0;              // Trigger LS
+        
         // Pattern components
         case COMP_PATTERN_TH:      return pattern;                    // Pattern TH
         case COMP_PATTERN_SS:      return pattern * 1.5;              // Pattern SS
         case COMP_PATTERN_LS:      return pattern * 2.0;              // Pattern LS
+        
         // Structure components
         case COMP_STRUCTURE_TH:    return structure;                  // Structure TH
         case COMP_STRUCTURE_SS:    return structure * 1.5;            // Structure SS
         case COMP_STRUCTURE_LS:    return structure * 2.0;            // Structure LS
+        
+        case COMP_IGNORE:          return 0.0;                        // Ignore
+        
         default:                   return trigger;                    // Default to Trigger TH
     }
 }
@@ -185,22 +195,31 @@ double GetSharedComponentValue(ENUM_SHARED_COMPONENT component, double structure
 //| DEPRECATED: Get component name for display                      |
 //| Use Preset names instead                                        |
 //+------------------------------------------------------------------+
-string GetSharedComponentName(ENUM_SHARED_COMPONENT component) {
+string GetSharedComponentName(ENUM_COMBO_COMPONENT_ITEM component) {
     #ifdef ENABLE_DEBUG_LOGS
     Print("⚠️ DEPRECATED: GetSharedComponentName called - use Preset system instead");
     #endif
     
     switch(component) {
+        case COMP_SUB_TH:          return "Sub-TH";
+        case COMP_SUB_SS:          return "Sub-SS";
+        case COMP_SUB_LS:          return "Sub-LS";
+        
         case COMP_TRIGGER_TH:      return "Trigger-TH";
         case COMP_TRIGGER_SS:      return "Trigger-SS";
         case COMP_TRIGGER_LS:      return "Trigger-LS";
+        
         case COMP_PATTERN_TH:      return "Pattern-TH";
         case COMP_PATTERN_SS:      return "Pattern-SS";
         case COMP_PATTERN_LS:      return "Pattern-LS";
+        
         case COMP_STRUCTURE_TH:    return "Structure-TH";
         case COMP_STRUCTURE_SS:    return "Structure-SS";
         case COMP_STRUCTURE_LS:    return "Structure-LS";
-        default:                   return "Trigger-TH";
+        
+        case COMP_IGNORE:          return "Ignore";
+        
+        default:                   return "Unknown";
     }
 }
 

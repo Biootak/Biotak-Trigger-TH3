@@ -131,23 +131,31 @@ enum ENUM_MSTEP_BASIS_TYPE {
     MSTEP_BASIS_M_EQUAL = 1     // Equal M spacing
 };
 
-// DEPRECATED: Old Shared Pattern component selection
-// Use ENUM_COMBO_PRESET instead (new unified system)
-// هر سطح فراکتال (Structure, Pattern, Trigger) خودش TH, SS, LS داره
-// این enum فقط برای backward compatibility نگه داشته شده
-enum ENUM_SHARED_COMPONENT {
-    // Trigger level components (current timeframe)
-    COMP_TRIGGER_TH = 0,        // Trigger TH
-    COMP_TRIGGER_SS = 1,        // Trigger SS (1.5 × Trigger)
-    COMP_TRIGGER_LS = 2,        // Trigger LS (2.0 × Trigger)
-    // Pattern level components (4x timeframe)
-    COMP_PATTERN_TH = 3,        // Pattern TH
-    COMP_PATTERN_SS = 4,        // Pattern SS (1.5 × Pattern)
-    COMP_PATTERN_LS = 5,        // Pattern LS (2.0 × Pattern)
-    // Structure level components (16x timeframe)
-    COMP_STRUCTURE_TH = 6,      // Structure TH
-    COMP_STRUCTURE_SS = 7,      // Structure SS (1.5 × Structure)
-    COMP_STRUCTURE_LS = 8       // Structure LS (2.0 × Structure)
+// Smart Combo Component Selection (Unified)
+// انتخاب هوشمند اجزای ترکیبی (یکپارچه)
+enum ENUM_COMBO_COMPONENT_ITEM {
+    // Sub Components (Fastest - 1/4x)
+    COMP_SUB_TH = 0,            // Sub TH
+    COMP_SUB_SS = 1,            // Sub SS
+    COMP_SUB_LS = 2,            // Sub LS
+    
+    // Trigger Components (Current - 1x)
+    COMP_TRIGGER_TH = 3,        // Trigger TH
+    COMP_TRIGGER_SS = 4,        // Trigger SS
+    COMP_TRIGGER_LS = 5,        // Trigger LS
+    
+    // Pattern Components (Medium - 4x)
+    COMP_PATTERN_TH = 6,        // Pattern TH
+    COMP_PATTERN_SS = 7,        // Pattern SS
+    COMP_PATTERN_LS = 8,        // Pattern LS
+    
+    // Structure Components (Slow - 16x)
+    COMP_STRUCTURE_TH = 9,      // Structure TH
+    COMP_STRUCTURE_SS = 10,     // Structure SS
+    COMP_STRUCTURE_LS = 11,     // Structure LS
+    
+    // Special
+    COMP_IGNORE = 12            // Ignore (None)
 };
 
 //+------------------------------------------------------------------+
