@@ -3319,7 +3319,8 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
     double direction = startFromHigh ? -1.0 : 1.0;  // -1 = downward, +1 = upward
     
     // ═══════════════════════════════════════════════════════════════
-    // CLEANUP OLD ZONES (if enabled)
+    // CLEANUP OLD ZONES
+    // پاکسازی محدوده‌های قدیمی
     // ═══════════════════════════════════════════════════════════════
     if(inpShowFactorMidZones) {
         ObjectsDeleteAll(0, objectPrefix + "Factor_Zone_", -1, -1);
@@ -3401,38 +3402,56 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
         // ═══════════════════════════════════════════════════════════
         // DRAW FACTOR LEVEL LINE
         // رسم خط سطح فاکتور
+        // 
+        // CRITICAL: Factor lines controlled by Trigger Levels (INVERTED)
+        // مهم: خطوط Factor توسط Trigger Levels کنترل می‌شوند (معکوس)
+        // Logic: Trigger OFF → Factor lines VISIBLE
+        //        Trigger ON  → Factor lines HIDDEN
+        // منطق: تریگر خاموش → خطوط Factor نمایش داده می‌شوند
+        //       تریگر روشن → خطوط Factor مخفی می‌شوند
         // ═══════════════════════════════════════════════════════════
         
         // Create level name
         string levelName = objectPrefix + "Factor_" + IntegerToString(i);
         
+        // Check if Factor lines should be shown (INVERTED: show when Trigger is OFF)
+        bool shouldShowLine = !IsTriggerLevelsEnabled();
+        
         // Check if object exists
         bool objectExists = (ObjectFind(0, levelName) >= 0);
         
-        // Create or update level
-        if(!objectExists) {
-            if(!ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
-                Print("DrawFactorLevelsAligned: Failed to create level ", i, ", Error: ", GetLastError());
-                continue;
+        if(shouldShowLine) {
+            // Trigger ON: Create or update level
+            if(!objectExists) {
+                if(!ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
+                    Print("DrawFactorLevelsAligned: Failed to create level ", i, ", Error: ", GetLastError());
+                    continue;
+                }
+            }
+            
+            // Set level properties
+            ObjectSetDouble(0, levelName, OBJPROP_PRICE, normalizedPrice);
+            ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
+            ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
+            ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+            ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+            ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+            ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+            ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 1);  // Draw above zones
+            ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);  // Show on all timeframes
+            
+            // Set tooltip
+            ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
+                StringFormat("Factor Level %d | %s | F=%.2f", 
+                    i, DoubleToString(normalizedPrice, Digits), factor));
+            
+            levelsDrawn++;
+        } else {
+            // Trigger OFF: Hide level if it exists
+            if(objectExists) {
+                ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);  // Hide on all timeframes
             }
         }
-        
-        // Set level properties
-        ObjectSetDouble(0, levelName, OBJPROP_PRICE, normalizedPrice);
-        ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
-        ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
-        ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
-        ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
-        ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 1);  // Draw above zones
-        
-        // Set tooltip
-        ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
-            StringFormat("Factor Level %d | %s | F=%.2f", 
-                i, DoubleToString(normalizedPrice, Digits), factor));
-        
-        levelsDrawn++;
     }
     
     #ifdef ENABLE_DEBUG_LOGS
