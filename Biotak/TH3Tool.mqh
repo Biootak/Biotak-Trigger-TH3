@@ -180,8 +180,8 @@ double CalculateOptimalDefaultFrequency()
 double GetCurrentTH3Frequency() {
     if(g_th3FrequencyOverride > 0.0) return g_th3FrequencyOverride;
     
-    // Validate input parameter
-    if(inpTH3BaseStepPercent > 0.0 && inpTH3BaseStepPercent <= 100.0) {
+    // Validate input parameter (extended to 120%)
+    if(inpTH3BaseStepPercent > 0.0 && inpTH3BaseStepPercent <= 120.0) {
         return inpTH3BaseStepPercent;
     }
     
@@ -630,7 +630,7 @@ double CalculateFrequencyFromWaves(WaveAnalysis &waves)
     // مرحله 5: محدود کردن به بازه معتبر
     // ========================================
     if(baseFrequency < 3.125) baseFrequency = 3.125;
-    if(baseFrequency > 100.0) baseFrequency = 100.0;
+    if(baseFrequency > 120.0) baseFrequency = 120.0; // Extended to 120%
     
     return baseFrequency;
 }
@@ -970,7 +970,7 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     // ========================================
     // مرحله 4: جمع‌آوری فرکانس‌های candidate
     // ========================================
-    bool candidateFreqs[63]; // TH3_FREQUENCY_COUNT = 63
+    bool candidateFreqs[76]; // TH3_FREQUENCY_COUNT = 76 (extended to 120%)
     ArrayInitialize(candidateFreqs, false);
     
     // روش 1: بر اساس فرمول ریاضی (100/N)

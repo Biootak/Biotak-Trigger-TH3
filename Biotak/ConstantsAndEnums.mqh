@@ -327,11 +327,12 @@ enum ENUM_TH3_DRAWING_MODE {
 // فرکانس‌های پایه: مضرب 3.125% (1/32) - 32 فرکانس
 // به علاوه: میانگین هندسی و هارمونیک بین فرکانس‌های مجاور
 // جمع: حدود 94 فرکانس که کل بازه 0-100% را پوشش می‌دهند
-// TH3 Frequency Test Array - BALANCED (Base + Key means)
-// آرایه فرکانس‌های تست TH3 - متعادل (Base + میانگین‌های کلیدی)
-// Includes all 32 base frequencies + geometric means between them
-// شامل همه 32 فرکانس base + میانگین هندسی بین اونها
+// TH3 Frequency Test Array - EXTENDED (Base + Key means up to 120%)
+// آرایه فرکانس‌های تست TH3 - گسترش یافته (Base + میانگین‌های کلیدی تا 120%)
+// Includes all base frequencies + geometric means between them (3.125% to 120%)
+// شامل همه فرکانس‌های base + میانگین هندسی بین اونها (3.125% تا 120%)
 const double TH3_TEST_FREQUENCIES[] = {
+    // Original range: 3.125% to 100% (63 frequencies)
     3.125,   // 1/32
     4.419,   // √(3.125 × 6.25)
     6.25,    // 2/32
@@ -394,7 +395,23 @@ const double TH3_TEST_FREQUENCIES[] = {
     95.299,  // √(93.75 × 96.875)
     96.875,  // 31/32
     98.425,  // √(96.875 × 100)
-    100.0    // 32/32 - Full range
+    100.0,   // 32/32 - Full range
+    
+    // Extended range: 100% to 120% (13 additional frequencies)
+    101.491, // √(100 × 103.125)
+    103.125, // 33/32
+    105.176, // √(103.125 × 106.25)
+    106.25,  // 34/32
+    107.795, // √(106.25 × 109.375)
+    109.375, // 35/32
+    110.825, // √(109.375 × 112.5)
+    112.5,   // 36/32
+    114.024, // √(112.5 × 115.625)
+    115.625, // 37/32
+    117.176, // √(115.625 × 118.75)
+    118.75,  // 38/32
+    119.372, // √(118.75 × 120)
+    120.0    // 38.4/32 - Extended maximum
 };
 
-const int TH3_FREQUENCY_COUNT = 63; // 32 base + 31 geometric means
+const int TH3_FREQUENCY_COUNT = 76; // 38 base + 38 geometric means (extended to 120%)

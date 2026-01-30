@@ -245,9 +245,9 @@ int ValidateInputs()
     // TH3 TOOL VALIDATIONS
     // ═══════════════════════════════════════════════════════════════
     
-    if(inpTH3BaseStepPercent < 0.1 || inpTH3BaseStepPercent > 100.0) {
+    if(inpTH3BaseStepPercent < 0.1 || inpTH3BaseStepPercent > 120.0) {
         Print("❌ ERROR: TH3 Base Step Percent (", DoubleToString(inpTH3BaseStepPercent, 3), ") out of range");
-        Print("   Valid range: 0.1 - 100.0");
+        Print("   Valid range: 0.1 - 120.0 (extended range)");
         Print("   Recommended: 28.125 (default)");
         return INIT_PARAMETERS_INCORRECT;
     }
