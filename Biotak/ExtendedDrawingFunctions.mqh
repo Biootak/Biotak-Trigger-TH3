@@ -574,35 +574,123 @@ double ApplyCalculatorOperator(const double value1, const double value2,
 }
 
 //+------------------------------------------------------------------+
-//| Helper to calculate a group result (CompA [Op] CompB)            |
+//| Calculator Mode Logic - DUAL GROUP Topology - GOLDEN VERSION     |
+//| Formula: (Comp1 Op1 Comp2) [Op2] (Comp3 Op3 Comp4)               |
+//| Refactored: Uses shared helper for consistency                   |
 //+------------------------------------------------------------------+
-double CalculateGroupResult(const double basePrice, 
-                           const ENUM_COMBO_COMPONENT_ITEM compA,
-                           const ENUM_COMBO_OPERATOR op,
-                           const ENUM_COMBO_COMPONENT_ITEM compB) {
+double CalculateDualGroupTopology(const double basePrice) {
+    // ═══════════════════════════════════════════════════════════════
+    // GROUP 1: (Comp1 Op1 Comp2)
+    // ═══════════════════════════════════════════════════════════════
     
-    // 1. Validate A (Must be valid)
-    if(compA == COMP_IGNORE) return 0;
-    
-    double valA = GetStepSizeFromComponent(basePrice, compA);
-    if(valA <= 0) return 0;
-    
-    // 2. If Op is NONE or B is IGNORE, return A
-    if(op == OP_NONE || compB == COMP_IGNORE) {
-        return valA;
+    // 1. Start with Component 1
+    if(inpComboComp1 == COMP_IGNORE) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ Calculator Mode (Dual): Component 1 cannot be IGNORE");
+        #endif
+        return 0;
     }
     
-    // 3. Calculate B
-    double valB = GetStepSizeFromComponent(basePrice, compB);
-    if(valB <= 0) return valA; // Fallback to A if B fails
+    double valG1 = GetStepSizeFromComponent(basePrice, inpComboComp1);
+    if(valG1 <= 0) return 0;
     
-    // 4. Apply Operation
-    return ApplyCalculatorOperator(valA, valB, op);
+    // 2. Apply Op1 with Component 2
+    valG1 = ApplyOperationWithComponent(valG1, inpComboOp1, inpComboComp2, basePrice);
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CHECK MAIN OPERATOR
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(inpComboOp2 == OP_NONE || inpComboComp3 == COMP_IGNORE) {
+        return valG1;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // GROUP 2: (Comp3 Op3 Comp4)
+    // ═══════════════════════════════════════════════════════════════
+    
+    double valG2 = GetStepSizeFromComponent(basePrice, inpComboComp3);
+    
+    // Only calculate G2 if valid
+    if(valG2 > 0) {
+        // Apply Op3 with Component 4
+        valG2 = ApplyOperationWithComponent(valG2, inpComboOp3, inpComboComp4, basePrice);
+        
+        // ═══════════════════════════════════════════════════════════════
+        // FINAL COMBINATION: Group1 Op2 Group2
+        // ═══════════════════════════════════════════════════════════════
+        
+        double finalResult = ApplyCalculatorOperator(valG1, valG2, inpComboOp2);
+        
+        // Safety check
+        if(finalResult > 0) return finalResult;
+    }
+    
+    // Fallback to Group 1 if G2 fails or final result invalid
+    return valG1;
 }
 
 //+------------------------------------------------------------------+
-//| Calculator Mode Logic (Dual Group: G1 [MainOp] G2) - GOLDEN      |
-//| منطق ماشین حساب (دو گروه + عملگر اصلی) - نسخه نهایی و امن        |
+//| Helper: Apply Operation with Component (Sequential Logic)        |
+//| Applies an operator and a next component to the current value.   |
+//| Handles validation, IGNORE status, and errors gracefully.        |
+//+------------------------------------------------------------------+
+double ApplyOperationWithComponent(const double currentVal, 
+                                  const ENUM_COMBO_OPERATOR op, 
+                                  const ENUM_COMBO_COMPONENT_ITEM nextComp, 
+                                  const double basePrice) {
+    // 1. Skip if Operator is NONE or Component is IGNORE
+    //    Logic: Effectively "skip" this step, preserving currentVal
+    if (op == OP_NONE || nextComp == COMP_IGNORE) return currentVal;
+    
+    // 2. Calculate Next Component Value
+    double nextVal = GetStepSizeFromComponent(basePrice, nextComp);
+    
+    // 3. Validation: If next component is invalid (e.g., 0), skip operation
+    if (nextVal <= 0) return currentVal;
+    
+    // 4. Apply Operator safely
+    double result = ApplyCalculatorOperator(currentVal, nextVal, op);
+    
+    // 5. Final Safety Check
+    if (result <= 0) return currentVal; // Fallback to previous valid value
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Calculator Mode Logic - LINEAR Topology - DIAMOND VERSION        |
+//| Formula: ((Comp1 Op1 Comp2) Op2 Comp3) Op3 Comp4                 |
+//| Refactored: Pure sequential logic (No loops, No arrays)          |
+//| Benefits: Maximum readability, fastest execution (unrolled)      |
+//+------------------------------------------------------------------+
+double CalculateLinearTopology(const double basePrice) {
+    // 1. Start with Component 1 (Foundation)
+    if(inpComboComp1 == COMP_IGNORE) return 0;
+
+    double result = GetStepSizeFromComponent(basePrice, inpComboComp1);
+    if(result <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ Calculator Mode (Linear): Component 1 calculation failed");
+        #endif
+        return 0;
+    }
+    
+    // 2. Apply Step 2: (Result Op1 Comp2)
+    result = ApplyOperationWithComponent(result, inpComboOp1, inpComboComp2, basePrice);
+    
+    // 3. Apply Step 3: (Result Op2 Comp3)
+    result = ApplyOperationWithComponent(result, inpComboOp2, inpComboComp3, basePrice);
+    
+    // 4. Apply Step 4: (Result Op3 Comp4)
+    result = ApplyOperationWithComponent(result, inpComboOp3, inpComboComp4, basePrice);
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Calculator Mode Logic (Unified Entry Point) - GOLDEN VERSION     |
+//| منطق ماشین حساب (ورودی اصلی) - نسخه طلایی (بدون باگ و بهینه)     |
 //+------------------------------------------------------------------+
 double CalculateCalculatorModeStepSize(const double basePrice) {
     // 1. Security & Validation Check
@@ -613,52 +701,30 @@ double CalculateCalculatorModeStepSize(const double basePrice) {
         return 0;
     }
 
-    // 2. Calculate Group 1 (Foundation)
-    // Formula: G1 = (G1_A [G1_Op] G1_B)
-    if(inpComboG1CompA == COMP_IGNORE) {
-        Alert("ERROR: Calculator Mode - Group 1 Component A cannot be IGNORE");
-        return 0;
+    double finalResult = 0;
+
+    // 2. Dispatch based on Topology
+    if(inpComboTopology == TOPOLOGY_LINEAR) {
+        finalResult = CalculateLinearTopology(basePrice);
+    }
+    else {
+        finalResult = CalculateDualGroupTopology(basePrice);
     }
     
-    double valG1 = CalculateGroupResult(basePrice, inpComboG1CompA, inpComboG1Op, inpComboG1CompB);
-    if(valG1 <= 0) {
-        Alert("ERROR: Calculator Mode - Group 1 calculation failed");
-        return 0;
-    }
-    
-    // 3. Check Main Operator & Group 2
-    // Formula: Final = G1 [MainOp] G2
-    if(inpComboMainOp == OP_NONE || inpComboG2CompA == COMP_IGNORE) {
-        // Single Group Mode (G1 only)
-        return valG1;
-    }
-    
-    // 4. Calculate Group 2
-    // Formula: G2 = (G2_A [G2_Op] G2_B)
-    double valG2 = CalculateGroupResult(basePrice, inpComboG2CompA, inpComboG2Op, inpComboG2CompB);
-    
-    // If G2 is invalid but we expected it (MainOp != NONE), what to do?
-    // Safety: If G2 fails, return G1 (better than 0)
-    if(valG2 <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ CalculateCalculatorModeStepSize: Group 2 invalid, returning Group 1");
-        #endif
-        return valG1;
-    }
-    
-    // 5. Final Operation
-    double finalResult = ApplyCalculatorOperator(valG1, valG2, inpComboMainOp);
-    
-    // 6. Final Validation
+    // 3. Final Validation
     if(finalResult <= 0) {
-        Alert("ERROR: Calculator Mode Result is <= 0");
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ Calculator Mode Result is <= 0");
+        #endif
         return 0;
     }
+    
+    // 4. Optimization: Normalize Result
+    finalResult = NormalizeDouble(finalResult, Digits);
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ Calculator Mode: G1=", DoubleToString(valG1, Digits), 
-          " [", EnumToString(inpComboMainOp), "] G2=", DoubleToString(valG2, Digits),
-          " -> Result=", DoubleToString(finalResult, Digits));
+    string topoName = (inpComboTopology == TOPOLOGY_LINEAR) ? "LINEAR" : "DUAL_GROUP";
+    Print("✅ Calculator Mode [", topoName, "]: Result=", DoubleToString(finalResult, Digits));
     #endif
     
     return finalResult;
@@ -691,7 +757,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid basePrice=", basePrice);
         #endif
-        Alert("ERROR: Invalid base price for Combo calculation");
+        // Alert("ERROR: Invalid base price for Combo calculation"); // Removed for Golden Version
         return 0;
     }
     
@@ -718,7 +784,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid mode=", inpComboMode, " (expected PRESET)");
         #endif
-        Alert("ERROR: Invalid Combo Mode configuration");
+        // Alert("ERROR: Invalid Combo Mode configuration"); // Removed for Golden Version
         return 0;
     }
     
@@ -774,7 +840,6 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid tf1=", tf1);
         #endif
-        Alert("ERROR: Invalid Combo timeframe 1 configuration");
         return 0;
     }
     
@@ -782,7 +847,6 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid tf2=", tf2);
         #endif
-        Alert("ERROR: Invalid Combo timeframe 2 configuration");
         return 0;
     }
     
@@ -790,7 +854,6 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid step1Type=", step1Type);
         #endif
-        Alert("ERROR: Invalid Combo step type 1 configuration");
         return 0;
     }
     
@@ -798,7 +861,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid step2Type=", step2Type);
         #endif
-        Alert("ERROR: Invalid Combo step type 2 configuration");
+        // Alert("ERROR: Invalid Combo step type 2 configuration"); // Removed for Golden Version
         return 0;
     }
     
@@ -806,7 +869,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid operation=", operation);
         #endif
-        Alert("ERROR: Invalid Combo operation configuration");
+        // Alert("ERROR: Invalid Combo operation configuration"); // Removed for Golden Version
         return 0;
     }
     
@@ -822,7 +885,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid timeframe1 from tf1=", tf1);
         #endif
-        Alert("ERROR: Failed to calculate timeframe 1");
+        // Alert("ERROR: Failed to calculate timeframe 1"); // Removed for Golden Version
         return 0;
     }
     
@@ -830,7 +893,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid timeframe2 from tf2=", tf2);
         #endif
-        Alert("ERROR: Failed to calculate timeframe 2");
+        // Alert("ERROR: Failed to calculate timeframe 2"); // Removed for Golden Version
         return 0;
     }
     
@@ -842,7 +905,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid multiplier1=", multiplier1);
         #endif
-        Alert("ERROR: Invalid step multiplier 1");
+        // Alert("ERROR: Invalid step multiplier 1"); // Removed for Golden Version
         return 0;
     }
     
@@ -850,7 +913,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid multiplier2=", multiplier2);
         #endif
-        Alert("ERROR: Invalid step multiplier 2");
+        // Alert("ERROR: Invalid step multiplier 2"); // Removed for Golden Version
         return 0;
     }
     
@@ -867,8 +930,8 @@ double CalculateComboStepSize(const double basePrice) {
         Print("❌ CalculateComboStepSize: Invalid step1=", step1, 
               " for TF=", EnumToString(tf1), ", StepType=", EnumToString(step1Type));
         #endif
-        Alert("ERROR: Failed to calculate step size 1\nTimeframe: " + EnumToString(tf1) + 
-              "\nStep Type: " + EnumToString(step1Type));
+        // Alert("ERROR: Failed to calculate step size 1\nTimeframe: " + EnumToString(tf1) + 
+        //       "\nStep Type: " + EnumToString(step1Type)); // Removed for Golden Version
         return 0;
     }
     
@@ -877,8 +940,8 @@ double CalculateComboStepSize(const double basePrice) {
         Print("❌ CalculateComboStepSize: Invalid step2=", step2, 
               " for TF=", EnumToString(tf2), ", StepType=", EnumToString(step2Type));
         #endif
-        Alert("ERROR: Failed to calculate step size 2\nTimeframe: " + EnumToString(tf2) + 
-              "\nStep Type: " + EnumToString(step2Type));
+        // Alert("ERROR: Failed to calculate step size 2\nTimeframe: " + EnumToString(tf2) + 
+        //       "\nStep Type: " + EnumToString(step2Type)); // Removed for Golden Version
         return 0;
     }
     
@@ -895,9 +958,9 @@ double CalculateComboStepSize(const double basePrice) {
         Print("❌ CalculateComboStepSize: Invalid comboStep=", comboStep, 
               " after operation=", EnumToString(operation));
         #endif
-        Alert("ERROR: Invalid result after Combo operation\nOperation: " + EnumToString(operation) +
-              "\nStep1: " + DoubleToString(step1, Digits) + 
-              "\nStep2: " + DoubleToString(step2, Digits));
+        // Alert("ERROR: Invalid result after Combo operation\nOperation: " + EnumToString(operation) +
+        //       "\nStep1: " + DoubleToString(step1, Digits) + 
+        //       "\nStep2: " + DoubleToString(step2, Digits)); // Removed for Golden Version
         return 0;
     }
     
@@ -1699,7 +1762,9 @@ void GetPresetConfiguration(const ENUM_COMBO_PRESET preset,
                     tf1 = COMBO_TF_TRIGGER; step1 = COMBO_STEP_SS;
                     tf2 = COMBO_TF_PATTERN; step2 = COMBO_STEP_SS;
                 }
-                operation = inpComboOperation;
+                // NOTE: Manual Mode is now redirected to Calculator Mode in CalculateComboStepSize
+                // This assignment is kept for legacy compatibility if GetPresetConfiguration is called elsewhere
+                operation = COMBO_OP_ADD; 
             }
             break;
         

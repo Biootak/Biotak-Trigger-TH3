@@ -176,19 +176,24 @@ input string Info_Preset_Categories = "--- Balanced | Conservative | Aggressive 
 // Advanced Combo Settings (only when Preset = CUSTOM)
 input string Group_Separator_ComboAdvanced = "-------- Advanced (Custom Only) --------";
 input group "Advanced Combo (Calculator Mode)"
-input string Info_Advanced_Warning = "--- Formula: (G1_A [Op1] G1_B) [MainOp] (G2_A [Op2] G2_B) ---";
-// Group 1
-input ENUM_COMBO_COMPONENT_ITEM inpComboG1CompA = COMP_TRIGGER_SS;  // Group 1 - Component A
-input ENUM_COMBO_OPERATOR       inpComboG1Op    = OP_PLUS;          // Group 1 - Operator
-input ENUM_COMBO_COMPONENT_ITEM inpComboG1CompB = COMP_PATTERN_TH;  // Group 1 - Component B
+input ENUM_CALCULATOR_TOPOLOGY inpComboTopology = TOPOLOGY_DUAL_GROUP; // Calculation Topology (Structure)
+input string Info_Topology_Help = "--- Linear: ((A+B)+C)+D | Dual: (A+B) + (C+D) ---";
 
-// Main Operator
-input ENUM_COMBO_OPERATOR       inpComboMainOp  = OP_AVERAGE;       // Main Operator (Connects Groups)
+// Component 1
+input ENUM_COMBO_COMPONENT_ITEM inpComboComp1 = COMP_TRIGGER_SS;    // Component 1 (Linear: Start | Dual: G1_A)
+input ENUM_COMBO_OPERATOR       inpComboOp1   = OP_PLUS;            // Operator 1  (Linear: Op1   | Dual: G1_Op)
 
-// Group 2
-input ENUM_COMBO_COMPONENT_ITEM inpComboG2CompA = COMP_STRUCTURE_TH;// Group 2 - Component A
-input ENUM_COMBO_OPERATOR       inpComboG2Op    = OP_NONE;          // Group 2 - Operator
-input ENUM_COMBO_COMPONENT_ITEM inpComboG2CompB = COMP_IGNORE;      // Group 2 - Component B
+// Component 2
+input ENUM_COMBO_COMPONENT_ITEM inpComboComp2 = COMP_PATTERN_TH;    // Component 2 (Linear: 2nd   | Dual: G1_B)
+input ENUM_COMBO_OPERATOR       inpComboOp2   = OP_AVERAGE;         // Operator 2  (Linear: Op2   | Dual: MainOp)
+
+// Component 3
+input ENUM_COMBO_COMPONENT_ITEM inpComboComp3 = COMP_STRUCTURE_TH;  // Component 3 (Linear: 3rd   | Dual: G2_A)
+input ENUM_COMBO_OPERATOR       inpComboOp3   = OP_NONE;            // Operator 3  (Linear: Op3   | Dual: G2_Op)
+
+// Component 4
+input ENUM_COMBO_COMPONENT_ITEM inpComboComp4 = COMP_IGNORE;        // Component 4 (Linear: End   | Dual: G2_B)
+
 
 // Legacy inputs (Internal use for Presets, not shown in inputs if possible, but MQL4 doesn't support hidden inputs well)
 // We remove them to force using the new system.

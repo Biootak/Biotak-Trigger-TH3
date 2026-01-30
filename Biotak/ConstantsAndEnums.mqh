@@ -174,6 +174,15 @@ enum ENUM_COMBO_OPERATOR {
 };
 
 //+------------------------------------------------------------------+
+//| Calculator Topology (Architecture of Calculation)                |
+//| معماری محاسبات ماشین حساب (ساختار فرمول)                         |
+//+------------------------------------------------------------------+
+enum ENUM_CALCULATOR_TOPOLOGY {
+    TOPOLOGY_LINEAR = 0,        // Linear: ((A op B) op C) op D [Sequential]
+    TOPOLOGY_DUAL_GROUP = 1     // Dual Group: (A op B) MainOp (C op D) [Structural]
+};
+
+//+------------------------------------------------------------------+
 //| Advanced Combo Operations for Factor Auto Basis                  |
 //| عملیات‌های پیشرفته Combo برای Factor Auto Basis                  |
 //+------------------------------------------------------------------+

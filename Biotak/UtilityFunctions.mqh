@@ -269,20 +269,8 @@ void UpdateStepModeLabel() {
             string presetName = GetComboPresetName(currentPreset);
             modeName = modeName + " [" + presetName + "]";
         } else {
-            // Manual Mode: Show operation
-            ENUM_COMBO_OPERATION currentOp = inpComboOperation;  // Atomic read
-            string opName = "";
-            switch(currentOp) {
-                case COMBO_OP_AVERAGE:   opName = "AVG"; break;
-                case COMBO_OP_ADD:       opName = "ADD"; break;
-                case COMBO_OP_SUBTRACT:  opName = "SUB"; break;
-                case COMBO_OP_MULTIPLY:  opName = "MUL"; break;
-                case COMBO_OP_MIN:       opName = "MIN"; break;
-                case COMBO_OP_MAX:       opName = "MAX"; break;
-                case COMBO_OP_WEIGHTED:  opName = "WGT"; break;
-                default:                 opName = "???"; break;
-            }
-            modeName = modeName + " [Manual:" + opName + "]";
+            // Manual Mode: Calculator Mode
+            modeName = modeName + " [Calculator]";
         }
     }
     
