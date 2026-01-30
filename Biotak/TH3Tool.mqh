@@ -1656,9 +1656,9 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
             ENUM_ANCHOR_POINT anchor = ANCHOR_CENTER;
             
             // Get candle High/Low for this point
-            int barIndex = iBarShift(NULL, 0, pointTimes[i]);
-            double candleHigh = (barIndex >= 0) ? iHigh(NULL, 0, barIndex) : pointPrices[i];
-            double candleLow = (barIndex >= 0) ? iLow(NULL, 0, barIndex) : pointPrices[i];
+            int labelBarIndex = iBarShift(NULL, 0, pointTimes[i]);
+            double candleHigh = (labelBarIndex >= 0) ? iHigh(NULL, 0, labelBarIndex) : pointPrices[i];
+            double candleLow = (labelBarIndex >= 0) ? iLow(NULL, 0, labelBarIndex) : pointPrices[i];
             
             // Position label relative to candle High/Low (not point price)
             // قرار دادن لیبل نسبت به High/Low کندل (نه قیمت نقطه)
