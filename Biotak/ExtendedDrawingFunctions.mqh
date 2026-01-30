@@ -1957,41 +1957,41 @@ bool GetPathForLevelOptimized(const int stepCount, color &outColor, ENUM_LINE_ST
         
         // Level 5: base^5
         if(intervals[4] > 0 && stepCount % intervals[4] == 0 && inpShowStructureTHLineLevel5) {
-            outColor = inpQuintupleStructureTHLineColor;
-            outStyle = inpQuintupleStructureTHLineStyle;
-            outWidth = inpQuintupleStructureTHLineWidth;
+            outColor = inpStructureTHLineLevel5Color;
+            outStyle = inpStructureTHLineLevel5Style;
+            outWidth = inpStructureTHLineLevel5Width;
             return true;
         }
         
         // Level 4: base^4
         if(intervals[3] > 0 && stepCount % intervals[3] == 0 && inpShowStructureTHLineLevel4) {
-            outColor = inpQuadrupleStructureTHLineColor;
-            outStyle = inpQuadrupleStructureTHLineStyle;
-            outWidth = inpQuadrupleStructureTHLineWidth;
+            outColor = inpStructureTHLineLevel4Color;
+            outStyle = inpStructureTHLineLevel4Style;
+            outWidth = inpStructureTHLineLevel4Width;
             return true;
         }
         
         // Level 3: base^3
         if(intervals[2] > 0 && stepCount % intervals[2] == 0 && inpShowStructureTHLineLevel3) {
-            outColor = inpTripleStructureTHLineColor;
-            outStyle = inpTripleStructureTHLineStyle;
-            outWidth = inpTripleStructureTHLineWidth;
+            outColor = inpStructureTHLineLevel3Color;
+            outStyle = inpStructureTHLineLevel3Style;
+            outWidth = inpStructureTHLineLevel3Width;
             return true;
         }
         
         // Level 2: base^2
         if(intervals[1] > 0 && stepCount % intervals[1] == 0 && inpShowStructureTHLineLevel2) {
-            outColor = inpDoubleStructureTHLineColor;
-            outStyle = inpDoubleStructureTHLineStyle;
-            outWidth = inpDoubleStructureTHLineWidth;
+            outColor = inpStructureTHLineLevel2Color;
+            outStyle = inpStructureTHLineLevel2Style;
+            outWidth = inpStructureTHLineLevel2Width;
             return true;
         }
         
         // Level 1: base^1
         if(intervals[0] > 0 && stepCount % intervals[0] == 0 && inpShowStructureTHLineLevel1) {
-            outColor = inpStructureTHLineColor;
-            outStyle = inpStructureTHLineStyle;
-            outWidth = inpStructureTHLineWidth;
+            outColor = inpStructureTHLineLevel1Color;
+            outStyle = inpStructureTHLineLevel1Style;
+            outWidth = inpStructureTHLineLevel1Width;
             return true;
         }
     }
@@ -2442,9 +2442,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
         // Use structure/trigger path if available
     } else {
         // Use default structure L1 style
-        midpointColor = inpStructureTHLineColor;
-        midpointStyle = inpStructureTHLineStyle;
-        midpointWidth = inpStructureTHLineWidth;
+        midpointColor = inpStructureTHLineLevel1Color;
+        midpointStyle = inpStructureTHLineLevel1Style;
+        midpointWidth = inpStructureTHLineLevel1Width;
     }
     
     string midpointName = objectPrefix + modeName + "_Midpoint_0";
@@ -2611,9 +2611,9 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
                 levelStyle = inpTriggerTHLevelStyle;
                 levelWidth = inpTriggerTHLevelWidth;
             } else {
-                levelColor = inpStructureTHLineColor;
-                levelStyle = inpStructureTHLineStyle;
-                levelWidth = inpStructureTHLineWidth;
+                levelColor = inpStructureTHLineLevel1Color;
+                levelStyle = inpStructureTHLineLevel1Style;
+                levelWidth = inpStructureTHLineLevel1Width;
             }
         }
         
@@ -2659,9 +2659,9 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
                 levelStyle = inpTriggerTHLevelStyle;
                 levelWidth = inpTriggerTHLevelWidth;
             } else {
-                levelColor = inpStructureTHLineColor;
-                levelStyle = inpStructureTHLineStyle;
-                levelWidth = inpStructureTHLineWidth;
+                levelColor = inpStructureTHLineLevel1Color;
+                levelStyle = inpStructureTHLineLevel1Style;
+                levelWidth = inpStructureTHLineLevel1Width;
             }
         }
         

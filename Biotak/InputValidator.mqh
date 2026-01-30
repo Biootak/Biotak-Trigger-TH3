@@ -13,6 +13,115 @@
 //+------------------------------------------------------------------+
 int ValidateInputs()
 {
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL VALIDATIONS (Must Pass)
+    // ═══════════════════════════════════════════════════════════════
+    
+    // 1. Base Price Threshold Percent (0.001-10.0)
+    if(inpBasePriceThresholdPercent < 0.001 || inpBasePriceThresholdPercent > 10.0) {
+        Print("❌ ERROR: Base Price Threshold (", DoubleToString(inpBasePriceThresholdPercent, 3), ") out of range");
+        Print("   Valid range: 0.001 - 10.0");
+        Print("   Recommended: 0.066 (default)");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 2. Harmonic Ratio (1.01-2.0)
+    if(inpEnableHarmonicPattern) {
+        if(inpHarmonicRatio < 1.01 || inpHarmonicRatio > 2.0) {
+            Print("❌ ERROR: Harmonic Ratio (", DoubleToString(inpHarmonicRatio, 3), ") out of range");
+            Print("   Valid range: 1.01 - 2.0");
+            Print("   Recommended: 1.333 (Golden), 1.5 (Medium), 2.0 (Max)");
+            return INIT_PARAMETERS_INCORRECT;
+        }
+    }
+    
+    // 3. Structure Base Multiplier (2-9)
+    if(inpStructureBaseMultiplier < 2 || inpStructureBaseMultiplier > 9) {
+        Print("❌ ERROR: Structure Base Multiplier (", inpStructureBaseMultiplier, ") out of range");
+        Print("   Valid range: 2 - 9");
+        Print("   Recommended: 3 (default)");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 4. Font Size (1-100)
+    if(inpFontSize <= 0 || inpFontSize > 100) {
+        Print("❌ ERROR: Font Size (", inpFontSize, ") out of range");
+        Print("   Valid range: 1 - 100");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 5. Line Widths (1-10)
+    if(inpCustomPriceLevelWidth <= 0 || inpCustomPriceLevelWidth > 10) {
+        Print("❌ ERROR: Custom Price Line Width (", inpCustomPriceLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpHighLineWidth <= 0 || inpHighLineWidth > 10) {
+        Print("❌ ERROR: High Line Width (", inpHighLineWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpLowLineWidth <= 0 || inpLowLineWidth > 10) {
+        Print("❌ ERROR: Low Line Width (", inpLowLineWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpTriggerTHLevelWidth <= 0 || inpTriggerTHLevelWidth > 10) {
+        Print("❌ ERROR: Trigger Level Width (", inpTriggerTHLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 6. Spacing Values (non-negative)
+    if(inpInitialX < 0 || inpInitialY < 0) {
+        Print("❌ ERROR: Initial position values must be non-negative");
+        Print("   X: ", inpInitialX, ", Y: ", inpInitialY);
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpHorizontalSpacingFractal < 0 || inpVerticalSpacingStandard < 0 ||
+       inpHorizontalSpacingStandard < 0 || inpVerticalSpacingStructureLabels < 0 ||
+       inpLabelSpacing < 0) {
+        Print("❌ ERROR: All spacing values must be non-negative");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 7. Max Levels (positive)
+    if(inpMaxTHLevelsAbove <= 0 || inpMaxTHLevelsBelow <= 0) {
+        Print("❌ ERROR: Max TH Levels must be positive");
+        Print("   Above: ", inpMaxTHLevelsAbove, ", Below: ", inpMaxTHLevelsBelow);
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpCustomPriceMaxLevels <= 0) {
+        Print("❌ ERROR: Custom Price Max Levels must be positive");
+        Print("   Value: ", inpCustomPriceMaxLevels);
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 8. Label Width (positive)
+    if(inpMaxLabelWidth <= 0) {
+        Print("❌ ERROR: Max Label Width must be positive");
+        Print("   Value: ", inpMaxLabelWidth);
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 9. TH3 Zone Transparency (0-100)
+    if(inpTH3ZoneTransparency < 0 || inpTH3ZoneTransparency > 100) {
+        Print("❌ ERROR: TH3 Zone Transparency (", inpTH3ZoneTransparency, ") out of range");
+        Print("   Valid range: 0 - 100");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 10. Historical Periods (non-negative)
+    if(inpHistoricalPeriods < 0) {
+        Print("❌ ERROR: Historical Periods must be non-negative (0=Auto)");
+        Print("   Value: ", inpHistoricalPeriods);
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PERFORMANCE WARNINGS
+    // ═══════════════════════════════════════════════════════════════
+    
     // Safety: Limit max levels to prevent performance issues
     if(inpMaxTHLevelsAbove > MAX_SAFE_LEVELS) {
         #ifdef ENABLE_DEBUG_LOGS
@@ -27,40 +136,11 @@ int ValidateInputs()
         #endif
     }
     
-    // Validate Structure base multiplier
-    if(inpStructureBaseMultiplier < 2 || inpStructureBaseMultiplier > 9) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ ERROR: Invalid Structure base multiplier (", inpStructureBaseMultiplier, "). Must be between 2 and 9");
-        Print("⚠️ Using default value of 3");
-        #endif
-        // Note: Cannot modify input parameter, but validation will use default in calculations
-    }
+    // ═══════════════════════════════════════════════════════════════
+    // HARMONIC PATTERN VALIDATIONS
+    // ═══════════════════════════════════════════════════════════════
     
-    // CRITICAL: Validate Factor Step inputs
-    if(inpFactorValue < 0.01 || inpFactorValue > 10000) {
-        Print("⚠️ ERROR: Invalid Factor Value (", inpFactorValue, "). Must be between 0.01 and 10000");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpFactorAdjustStep <= 0 || inpFactorAdjustStep > 100) {
-        Print("⚠️ ERROR: Invalid Factor Adjust Step (", inpFactorAdjustStep, "). Must be between 0.01 and 100");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    if(inpFactorLevelWidth <= 0 || inpFactorLevelWidth > 10) {
-        Print("⚠️ ERROR: Invalid Factor Level Width (", inpFactorLevelWidth, "). Must be between 1 and 10");
-        return INIT_PARAMETERS_INCORRECT;
-    }
-    
-    // CRITICAL: Validate Harmonic Pattern inputs
     if(inpEnableHarmonicPattern) {
-        // Validate Harmonic Ratio with strict bounds
-        if(inpHarmonicRatio < MIN_HARMONIC_RATIO || inpHarmonicRatio > MAX_HARMONIC_RATIO) {
-            Print("❌ ERROR: Invalid Harmonic Ratio (", DoubleToString(inpHarmonicRatio, 3), ")");
-            Print("   Must be between ", DoubleToString(MIN_HARMONIC_RATIO, 3), 
-                  " and ", DoubleToString(MAX_HARMONIC_RATIO, 1));
-            Print("   Recommended values: 1.333 (Golden), 1.5 (Medium), 2.0 (Max)");
-            return INIT_PARAMETERS_INCORRECT;
-        }
-        
         // Warning if ratio is too close to 1.0 (subtle alternation)
         if(inpHarmonicRatio < 1.05) {
             Print("⚠️ WARNING: Harmonic Ratio (", DoubleToString(inpHarmonicRatio, 3), 
@@ -84,62 +164,172 @@ int ValidateInputs()
             return INIT_PARAMETERS_INCORRECT;
         }
         
-        // ═══════════════════════════════════════════════════════════════
-        // CHECK CONFLICTS WITH OTHER FEATURES
-        // ═══════════════════════════════════════════════════════════════
-        
-        // Conflict 1: Custom Price Mode
+        // Conflict warnings
         if(inpTHStartPointType == TH_START_POINT_CUSTOM_PRICE) {
             Print("⚠️ WARNING: Harmonic Pattern with Custom Price Mode");
             Print("   Harmonic always uses Historical High/Low midpoint as center");
             Print("   Custom Price will be ignored in Harmonic Mode");
-            Print("   Recommendation: Use Historical High/Low/Midpoint for best results");
         }
         
-        // Conflict 2: Structure/Trigger Levels
         if(inpShowStructureTHLines || inpShowTriggerTHLevels) {
             Print("ℹ️ INFO: Harmonic Pattern Priority");
             Print("   Harmonic colors will override Structure/Trigger colors");
-            Print("   All levels will be drawn (no Structure filtering)");
-            Print("   This preserves the alternating pattern rhythm");
         }
         
         #ifdef ENABLE_DEBUG_LOGS
         Print("✅ Harmonic Pattern Validation: PASSED");
-        Print("   Ratio: ", DoubleToString(inpHarmonicRatio, 3), 
-              " (", DoubleToString((inpHarmonicRatio - 1.0) * 100, 1), "% larger)");
-        Print("   Base Color: ", IntegerToString(inpHarmonicBaseColor), 
-              " | Large Color: ", IntegerToString(inpHarmonicLargeColor));
-        Print("   Base Width: ", inpHarmonicBaseWidth, 
-              " | Large Width: ", inpHarmonicLargeWidth);
+        Print("   Ratio: ", DoubleToString(inpHarmonicRatio, 3));
         #endif
     }
     
-    if(inpFontSize <= 0 || inpFontSize > 100) {
-        Print("ValidateInputs: Invalid font size value (", inpFontSize, "). Must be between 1 and 100");
+    // ═══════════════════════════════════════════════════════════════
+    // FACTOR STEP VALIDATIONS
+    // ═══════════════════════════════════════════════════════════════
+    
+    // ═══════════════════════════════════════════════════════════════
+    // FACTOR STEP VALIDATIONS
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(inpFactorValue < 0.01 || inpFactorValue > 10000) {
+        Print("❌ ERROR: Factor Value (", DoubleToString(inpFactorValue, 2), ") out of range");
+        Print("   Valid range: 0.01 - 10000");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpInitialX < 0 || inpInitialY < 0) {
-        Print("ValidateInputs: Invalid initial position values (X:", inpInitialX, ", Y:", inpInitialY, "). Must be non-negative");
+    if(inpFactorAdjustStep <= 0 || inpFactorAdjustStep > 100) {
+        Print("❌ ERROR: Factor Adjust Step (", DoubleToString(inpFactorAdjustStep, 2), ") out of range");
+        Print("   Valid range: 0.01 - 100");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpHorizontalSpacingFractal < 0 || inpVerticalSpacingStandard < 0 ||
-       inpHorizontalSpacingStandard < 0 || inpVerticalSpacingStructureLabels < 0) {
-        Print("ValidateInputs: Invalid spacing values. All spacing parameters must be non-negative");
+    if(inpFactorLevelWidth <= 0 || inpFactorLevelWidth > 10) {
+        Print("❌ ERROR: Factor Level Width (", inpFactorLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpHighLineWidth <= 0 || inpLowLineWidth <= 0 || inpTriggerTHLevelWidth <= 0) {
-        Print("ValidateInputs: Invalid line width values. All line widths must be positive");
+    
+    // ═══════════════════════════════════════════════════════════════
+    // STEP MODE VALIDATIONS
+    // ═══════════════════════════════════════════════════════════════
+    
+    // M Step Mode
+    if(inpCLevelWidth <= 0 || inpCLevelWidth > 10) {
+        Print("❌ ERROR: C Level Width (", inpCLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpLabelSpacing < 0 || inpMaxLabelWidth <= 0) {
-        Print("ValidateInputs: Invalid label spacing or width values");
+    if(inpMLevelWidth <= 0 || inpMLevelWidth > 10) {
+        Print("❌ ERROR: M Level Width (", inpMLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpMaxTHLevelsAbove <= 0 || inpMaxTHLevelsBelow <= 0) {
-        Print("ValidateInputs: Invalid max TH levels value. Must be positive");
+    
+    // SS/LS Step Mode
+    if(inpSSLevelWidth <= 0 || inpSSLevelWidth > 10) {
+        Print("❌ ERROR: SS Level Width (", inpSSLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
+    if(inpLSLevelWidth <= 0 || inpLSLevelWidth > 10) {
+        Print("❌ ERROR: LS Level Width (", inpLSLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // Combo Step Mode
+    if(inpSharedLevelWidth <= 0 || inpSharedLevelWidth > 10) {
+        Print("❌ ERROR: Combo Level Width (", inpSharedLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // TH3 TOOL VALIDATIONS
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(inpTH3BaseStepPercent < 0.1 || inpTH3BaseStepPercent > 100.0) {
+        Print("❌ ERROR: TH3 Base Step Percent (", DoubleToString(inpTH3BaseStepPercent, 3), ") out of range");
+        Print("   Valid range: 0.1 - 100.0");
+        Print("   Recommended: 28.125 (default)");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpTH3LevelWidth <= 0 || inpTH3LevelWidth > 10) {
+        Print("❌ ERROR: TH3 Level Width (", inpTH3LevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpABCDLineWidth <= 0 || inpABCDLineWidth > 10) {
+        Print("❌ ERROR: AB=CD Line Width (", inpABCDLineWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpTH3ZoneBorderWidth <= 0 || inpTH3ZoneBorderWidth > 10) {
+        Print("❌ ERROR: TH3 Zone Border Width (", inpTH3ZoneBorderWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpABCDInfoFontSize <= 0 || inpABCDInfoFontSize > 100) {
+        Print("❌ ERROR: AB=CD Info Font Size (", inpABCDInfoFontSize, ") out of range");
+        Print("   Valid range: 1 - 100");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpABCDInfoXDistance < 0 || inpABCDInfoYDistance < 0) {
+        Print("❌ ERROR: AB=CD Info position must be non-negative");
+        Print("   X: ", inpABCDInfoXDistance, ", Y: ", inpABCDInfoYDistance);
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // STRUCTURE LEVEL VALIDATIONS
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Validate all 5 structure level widths
+    if(inpStructureTHLineLevel1Width <= 0 || inpStructureTHLineLevel1Width > 10) {
+        Print("❌ ERROR: Structure Level 1 Width (", inpStructureTHLineLevel1Width, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpStructureTHLineLevel2Width <= 0 || inpStructureTHLineLevel2Width > 10) {
+        Print("❌ ERROR: Structure Level 2 Width (", inpStructureTHLineLevel2Width, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpStructureTHLineLevel3Width <= 0 || inpStructureTHLineLevel3Width > 10) {
+        Print("❌ ERROR: Structure Level 3 Width (", inpStructureTHLineLevel3Width, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpStructureTHLineLevel4Width <= 0 || inpStructureTHLineLevel4Width > 10) {
+        Print("❌ ERROR: Structure Level 4 Width (", inpStructureTHLineLevel4Width, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpStructureTHLineLevel5Width <= 0 || inpStructureTHLineLevel5Width > 10) {
+        Print("❌ ERROR: Structure Level 5 Width (", inpStructureTHLineLevel5Width, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // MODE LABEL VALIDATIONS
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(inpModeLabelFontSize <= 0 || inpModeLabelFontSize > 100) {
+        Print("❌ ERROR: Mode Label Font Size (", inpModeLabelFontSize, ") out of range");
+        Print("   Valid range: 1 - 100");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    if(inpModeLabelXDistance < 0 || inpModeLabelYDistance < 0) {
+        Print("❌ ERROR: Mode Label position must be non-negative");
+        Print("   X: ", inpModeLabelXDistance, ", Y: ", inpModeLabelYDistance);
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // SUCCESS
+    // ═══════════════════════════════════════════════════════════════
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ All input validations passed successfully");
+    #endif
     
     return INIT_SUCCEEDED;
 }
