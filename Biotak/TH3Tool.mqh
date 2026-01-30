@@ -1537,7 +1537,34 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     double baseUnit = AB_Distance * (frequency / 100.0);
     
     double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
-    double labelOffset = ABCD_LABEL_OFFSET_PIPS * pipSize;
+    
+    // DYNAMIC OFFSET: Calculate based on candle size for better positioning
+    // Offset داینامیک: محاسبه بر اساس اندازه کندل برای موقعیت بهتر
+    double labelOffset;
+    
+    if(inpABCDLabelOffsetPercent > 0) {
+        // User-defined offset percentage
+        double avgCandleSize = 0;
+        int lookback = 20; // میانگین 20 کندل اخیر
+        for(int k = 0; k < lookback; k++) {
+            avgCandleSize += (iHigh(NULL, 0, k) - iLow(NULL, 0, k));
+        }
+        avgCandleSize /= lookback;
+        
+        // Use user-defined percentage of average candle size
+        labelOffset = avgCandleSize * (inpABCDLabelOffsetPercent / 100.0);
+        
+        // Minimum offset: 3 pips (prevent labels too close)
+        double minOffset = 3.0 * pipSize;
+        if(labelOffset < minOffset) labelOffset = minOffset;
+        
+        // Maximum offset: 100 pips (prevent labels too far)
+        double maxOffset = 100.0 * pipSize;
+        if(labelOffset > maxOffset) labelOffset = maxOffset;
+    } else {
+        // Auto mode: Use fixed 15 pips (legacy behavior)
+        labelOffset = 15.0 * pipSize;
+    }
     
     // Draw points A, B, C, D with smart label positioning
     string pointNames[4];
@@ -1621,28 +1648,38 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
             #endif
         }
         
-        // Smart label positioning
+        // Smart label positioning relative to candle High/Low
+        // موقعیت‌یابی هوشمند لیبل نسبت به High/Low کندل
         if(inpABCDShowLabels) {
             string labelName = mainObjName + "_Label_" + pointNames[i];
             double labelPrice = pointPrices[i];
             ENUM_ANCHOR_POINT anchor = ANCHOR_CENTER;
             
-            // Bullish: A/C below, B/D above
-            // Bearish: A/C above, B/D below
-            if(i == 0 || i == 2) { // A or C
+            // Get candle High/Low for this point
+            int barIndex = iBarShift(NULL, 0, pointTimes[i]);
+            double candleHigh = (barIndex >= 0) ? iHigh(NULL, 0, barIndex) : pointPrices[i];
+            double candleLow = (barIndex >= 0) ? iLow(NULL, 0, barIndex) : pointPrices[i];
+            
+            // Position label relative to candle High/Low (not point price)
+            // قرار دادن لیبل نسبت به High/Low کندل (نه قیمت نقطه)
+            if(i == 0 || i == 2) { // A or C (swing lows in bullish, swing highs in bearish)
                 if(isBullish) {
-                    labelPrice = pointPrices[i] - labelOffset;
+                    // A/C are lows - place label below candle low
+                    labelPrice = candleLow - labelOffset;
                     anchor = ANCHOR_UPPER;
                 } else {
-                    labelPrice = pointPrices[i] + labelOffset;
+                    // A/C are highs - place label above candle high
+                    labelPrice = candleHigh + labelOffset;
                     anchor = ANCHOR_LOWER;
                 }
-            } else { // B or D
+            } else { // B or D (swing highs in bullish, swing lows in bearish)
                 if(isBullish) {
-                    labelPrice = pointPrices[i] + labelOffset;
+                    // B/D are highs - place label above candle high
+                    labelPrice = candleHigh + labelOffset;
                     anchor = ANCHOR_LOWER;
                 } else {
-                    labelPrice = pointPrices[i] - labelOffset;
+                    // B/D are lows - place label below candle low
+                    labelPrice = candleLow - labelOffset;
                     anchor = ANCHOR_UPPER;
                 }
             }

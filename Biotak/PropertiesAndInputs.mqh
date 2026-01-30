@@ -205,6 +205,7 @@ input string Group_Separator_ABCD = "──── AB=CD Pattern ────";
 input group "AB=CD Pattern"
 input bool inpABCDShowLabels = true;  // Show A, B, C, D Labels
 input color inpABCDPointColor = clrYellow;  // Point Label Color
+input double inpABCDLabelOffsetPercent = 20.0;  // Label Offset (% of avg candle size, 0=auto)
 input color inpABCDLineABColor = clrDodgerBlue;  // Line AB Color
 input int inpABCDLineWidth = 2;  // Line Width
 input bool inpABCDExtendCD = true;  // Extend Targets to Right
