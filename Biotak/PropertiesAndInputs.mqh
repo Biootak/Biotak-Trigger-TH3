@@ -110,9 +110,6 @@ input ENUM_LINE_STYLE inpCLevelStyle = STYLE_DOT;  // C Level Style
 input ENUM_LINE_STYLE inpMLevelStyle = STYLE_DOT;  // M Level Style
 input int inpCLevelWidth = 1;  // C Level Width
 input int inpMLevelWidth = 1;  // M Level Width
-input bool inpShowMMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
-input color inpMMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
-input int inpMZoneTransparency = 85;  // Zone Transparency (0-100)
 
 // 3.2 SS/LS Step Mode
 input string Group_Separator_SSLS = "──── 3.2 SS/LS Step Mode ────";
@@ -125,17 +122,11 @@ input ENUM_LINE_STYLE inpSSLevelStyle = STYLE_DOT;  // SS Level Style
 input ENUM_LINE_STYLE inpLSLevelStyle = STYLE_DOT;  // LS Level Style
 input int inpSSLevelWidth = 1;  // SS Level Width
 input int inpLSLevelWidth = 1;  // LS Level Width
-input bool inpShowSSLSMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
-input color inpSSLSMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
-input int inpSSLSZoneTransparency = 85;  // Zone Transparency (0-100)
 
 // 3.3 TP Step Mode
 input string Group_Separator_TPStep = "──── 3.3 TP Step Mode ────";
 input group "3.3 TP Mode"
 input string Info_TP_Help = "Formula: TP = TH × 2.25 (E × 3, where E = TH × 0.75)";
-input bool inpShowTPMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
-input color inpTPMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
-input int inpTPZoneTransparency = 85;  // Zone Transparency (0-100)
 
 // 3.4 Combo Step Mode
 input string Group_Separator_ComboStep = "──── 3.4 Combo Step Mode ────";
@@ -144,9 +135,6 @@ input string Info_Combo_Help = "Uses Preset/Operation system (shared with Factor
 input color inpSharedLevelColor = clrMagenta;  // Combo Level Color
 input ENUM_LINE_STYLE inpSharedLevelStyle = STYLE_DOT;  // Combo Level Style
 input int inpSharedLevelWidth = 1;  // Combo Level Width
-input bool inpShowComboMidZones = false;  // Show Mid-Range Zones (±12.5% of halfStep)
-input color inpComboMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
-input int inpComboZoneTransparency = 85;  // Zone Transparency (0-100)
 
 // 3.5 Factor Step Mode
 input string Group_Separator_FactorStep = "──── 3.5 Factor Step Mode ────";
@@ -159,14 +147,18 @@ input double inpFactorAdjustStep = 0.1;  // Factor Adjust Step (keys 1/2)
 input color inpFactorLevelColor = C'0,100,0';  // Factor Level Color (DarkGreen)
 input ENUM_LINE_STYLE inpFactorLevelStyle = STYLE_DOT;  // Factor Level Style
 input int inpFactorLevelWidth = 1;  // Factor Level Width
-input bool inpShowFactorMidZones = true;  // Show Mid-Range Zones (±12.5% of halfStep)
-input ENUM_FACTOR_ZONE_STYLE inpFactorZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Zone Style
-input color inpFactorMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
-input int inpFactorZoneTransparency = 85;  // Zone Transparency (0-100)
 
-// 3.6 Harmonic Alternating Pattern
-input string Group_Separator_Harmonic = "──── 3.6 Harmonic Pattern ────";
-input group "3.6 Harmonic"
+// 3.6 Mid-Range Zones (Unified for All Modes)
+input string Group_Separator_MidZones = "──── 3.6 Mid-Range Zones (All Modes) ────";
+input group "3.6 Mid-Zones"
+input string Info_Zone_Help = "Zones inherit color from Structure/Trigger levels";
+input bool inpShowMidZones = true;  // Show Mid-Range Zones (All Modes)
+input int inpMidZoneTransparency = 85;  // Zone Transparency (0-100)
+input ENUM_FACTOR_ZONE_STYLE inpFactorZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Factor Zone Style (Special)
+
+// 3.7 Harmonic Alternating Pattern
+input string Group_Separator_Harmonic = "──── 3.7 Harmonic Pattern ────";
+input group "3.7 Harmonic"
 input bool inpEnableHarmonicPattern = false;  // Enable Harmonic Pattern
 input double inpHarmonicRatio = 1.333;  // Large/Base Ratio (1.01-2.0, 1.333=Golden)
 input string Info_Harmonic_Help = "Ratio: 1.01-2.0 | 1.333=Golden | 1.5=Medium | 2.0=Max";
@@ -175,16 +167,16 @@ input color inpHarmonicLargeColor = C'220,20,60';  // Large Step Color (Crimson)
 input int inpHarmonicBaseWidth = 1;  // Base Step Width
 input int inpHarmonicLargeWidth = 2;  // Large Step Width
 
-// 3.7 Combo Configuration (Shared)
-input string Group_Separator_ComboBasis = "──── 3.7 Combo Configuration ────";
-input group "3.7 Combo Config"
+// 3.8 Combo Configuration (Shared)
+input string Group_Separator_ComboBasis = "──── 3.8 Combo Configuration ────";
+input group "3.8 Combo Config"
 input string Info_Combo_Note = "Used by: Combo Step Mode + Factor Auto Basis (when = COMBO)";
 input ENUM_COMBO_MODE inpComboMode = COMBO_MODE_PRESET;  // Mode (Preset | Manual)
 input ENUM_COMBO_PRESET inpComboPreset = COMBO_PRESET_BALANCED_MEDIUM;  // Preset
 
-// 3.7 Advanced Combo (Custom Only)
-input string Group_Separator_ComboAdvanced = "──── 3.7 Advanced Combo ────";
-input group "3.7 Advanced"
+// 3.9 Advanced Combo (Custom Only)
+input string Group_Separator_ComboAdvanced = "──── 3.9 Advanced Combo ────";
+input group "3.9 Advanced"
 input ENUM_CALCULATOR_TOPOLOGY inpComboTopology = TOPOLOGY_DUAL_GROUP; // Topology
 input string Info_Topology_Help = "Linear: ((A+B)+C)+D | Dual: (A+B) + (C+D)";
 input ENUM_COMBO_COMPONENT_ITEM inpComboComp1 = COMP_TRIGGER_SS;  // Component 1
@@ -269,8 +261,8 @@ input color inpTriggerTHLevelLabelColor = clrDimGray;  // Trigger Label Color
 input string Group_Separator_StructureTH = "──── Structure Levels ────";
 input group "Structure Config"
 input bool inpShowStructureTHLines = true;  // Show Structure Lines
-input int inpStructureBaseMultiplier = 3;  // Base Multiplier (2-9)
-input string Info_Structure_Help = "Example: 3 → 3,9,27,81,243 | 4 → 4,16,64,256,1024";
+input ENUM_STRUCTURE_BASE_MULTIPLIER inpStructureBaseMultiplier = BASE_MULTIPLIER_3;  // Base Multiplier
+input string Info_Structure_Help = "Base defines hierarchy | Ex: 3→L1:3,L2:9,L3:27,L4:81,L5:243";
 
 // 5.4 Structure Level 1
 input string Group_Separator_Level1 = "──── Structure Level 1 ────";

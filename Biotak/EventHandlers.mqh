@@ -320,6 +320,13 @@ void OnDeinitHandler(const int reason) {
         // Delete all chart objects with prefix (only on removal)
         ObjectsDeleteAll(0, inpObjectPrefix);
         ObjectsDeleteAll(0, "TH3_Structure_");
+        
+        // Delete all zone objects from all modes
+        ObjectsDeleteAll(0, inpObjectPrefix + "SSLS_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "M_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "TP_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "Combo_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "Factor_Zone_", -1, -1);
     }
     else if(reason == REASON_PARAMETERS)
     {
@@ -351,6 +358,13 @@ void OnDeinitHandler(const int reason) {
         
         // Delete TH levels but keep TH3 structures (user drawings should persist)
         ObjectsDeleteAll(0, inpObjectPrefix);
+        
+        // Delete all zone objects from all modes
+        ObjectsDeleteAll(0, inpObjectPrefix + "SSLS_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "M_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "TP_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "Combo_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "Factor_Zone_", -1, -1);
     }
     else
     {
@@ -361,6 +375,13 @@ void OnDeinitHandler(const int reason) {
         
         // Delete TH levels but keep TH3 structures (user drawings should persist)
         ObjectsDeleteAll(0, inpObjectPrefix);
+        
+        // Delete all zone objects from all modes
+        ObjectsDeleteAll(0, inpObjectPrefix + "SSLS_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "M_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "TP_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "Combo_Zone_", -1, -1);
+        ObjectsDeleteAll(0, inpObjectPrefix + "Factor_Zone_", -1, -1);
     }
 
     // Clean up custom price selection objects (force delete the line)

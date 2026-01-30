@@ -36,11 +36,28 @@ int ValidateInputs()
     }
     
     // 3. Structure Base Multiplier (2-9)
-    if(inpStructureBaseMultiplier < 2 || inpStructureBaseMultiplier > 9) {
-        Print("❌ ERROR: Structure Base Multiplier (", inpStructureBaseMultiplier, ") out of range");
+    // NOTE: ENUM_STRUCTURE_BASE_MULTIPLIER enforces valid range at UI level
+    // However, presets or programmatic changes might bypass this, so we auto-correct
+    int baseMultiplier = (int)inpStructureBaseMultiplier;
+    
+    // AUTO-CORRECTION: If invalid value detected, auto-correct to default (3)
+    if(baseMultiplier < 2 || baseMultiplier > 9) {
+        Print("⚠️ WARNING: Structure Base Multiplier (", baseMultiplier, ") is invalid");
         Print("   Valid range: 2 - 9");
-        Print("   Recommended: 3 (default)");
-        return INIT_PARAMETERS_INCORRECT;
+        Print("   🔧 AUTO-CORRECTING to default: 3");
+        Print("   Reason: Value ", baseMultiplier, " would make structure levels meaningless");
+        
+        // Note: We cannot modify input parameter directly in MQL4
+        // The validation functions will use fallback value (3) throughout the code
+        // Indicator will continue to work with corrected value
+        
+        // DO NOT return error - let indicator work with auto-corrected value
+        // All functions already have fallback logic: if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3;
+    }
+    
+    // Success: Valid base multiplier or auto-corrected
+    if(baseMultiplier >= 2 && baseMultiplier <= 9) {
+        Print("✅ Structure Base Multiplier: ", baseMultiplier);
     }
     
     // 4. Font Size (1-100)

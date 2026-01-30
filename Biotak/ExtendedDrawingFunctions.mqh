@@ -2033,6 +2033,30 @@ int CalculateStructureInterval(const int baseMultiplier, const int level) {
 }
 
 //+------------------------------------------------------------------+
+//| Get validated base multiplier with auto-correction               |
+//| دریافت ضریب پایه معتبر با اصلاح خودکار                          |
+//|                                                                  |
+//| This function ensures baseMultiplier is always in valid range    |
+//| If invalid value is detected, auto-corrects to default (3)      |
+//|                                                                  |
+//| @return Valid base multiplier (2-9, default: 3)                 |
+//+------------------------------------------------------------------+
+int GetValidatedBaseMultiplier() {
+    int baseMultiplier = (int)inpStructureBaseMultiplier;
+    
+    // AUTO-CORRECTION: Ensure value is in valid range (2-9)
+    if(baseMultiplier < 2 || baseMultiplier > 9) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ GetValidatedBaseMultiplier: Invalid value ", baseMultiplier, 
+              " detected, auto-correcting to default: 3");
+        #endif
+        return 3; // Default fallback
+    }
+    
+    return baseMultiplier;
+}
+
+//+------------------------------------------------------------------+
 //| Helper function to determine if a step should be drawn          |
 //| Matches Java's shouldDrawStep (line 231)                        |
 //| OPTIMIZED: Takes triggerEnabled as parameter to avoid repeated calls |
@@ -2041,7 +2065,13 @@ bool ShouldDrawStepOptimized(const int step, const bool triggerEnabled, const in
     // Java logic (line 231-233): if trigger enabled, draw all; else draw only multiples of base
     if(triggerEnabled) return true;
     
-    return (step % baseMultiplier == 0);
+    // SAFETY: Validate baseMultiplier before using in modulo operation
+    int validatedMultiplier = baseMultiplier;
+    if(validatedMultiplier < 2 || validatedMultiplier > 9) {
+        validatedMultiplier = 3; // Fallback to default
+    }
+    
+    return (step % validatedMultiplier == 0);
 }
 
 //+------------------------------------------------------------------+
@@ -2052,9 +2082,8 @@ bool ShouldDrawStep(const int step) {
     // Java logic (line 231-233): if trigger enabled, draw all; else draw only multiples of base
     if(IsTriggerLevelsEnabled()) return true;
     
-    // Use configurable base multiplier instead of hardcoded 4
-    int baseMultiplier = inpStructureBaseMultiplier;
-    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
+    // Use validated base multiplier (auto-corrects if invalid)
+    int baseMultiplier = GetValidatedBaseMultiplier();
     
     return (step % baseMultiplier == 0);
 }
@@ -2069,17 +2098,28 @@ static int g_cachedIntervals[5]; // L1-L5
 //+------------------------------------------------------------------+
 //| Get cached structure intervals for the given base multiplier    |
 //| Recalculates only if base multiplier changes                    |
+//| AUTO-CORRECTS invalid baseMultiplier to default (3)             |
 //+------------------------------------------------------------------+
 void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
-    if(g_cachedBaseMultiplier != baseMultiplier) {
-        // Recalculate intervals
+    // SAFETY: Validate baseMultiplier before caching
+    int validatedMultiplier = baseMultiplier;
+    if(validatedMultiplier < 2 || validatedMultiplier > 9) {
+        validatedMultiplier = 3; // Auto-correct to default
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ GetCachedIntervals: Invalid base ", baseMultiplier, 
+              " auto-corrected to ", validatedMultiplier);
+        #endif
+    }
+    
+    if(g_cachedBaseMultiplier != validatedMultiplier) {
+        // Recalculate intervals with validated multiplier
         for(int i = 0; i < 5; i++) {
-            g_cachedIntervals[i] = CalculateStructureInterval(baseMultiplier, i + 1);
+            g_cachedIntervals[i] = CalculateStructureInterval(validatedMultiplier, i + 1);
         }
-        g_cachedBaseMultiplier = baseMultiplier;
+        g_cachedBaseMultiplier = validatedMultiplier;
         
         #ifdef ENABLE_DEBUG_LOGS
-        Print("📊 Structure intervals calculated for base ", baseMultiplier, 
+        Print("📊 Structure intervals calculated for base ", validatedMultiplier, 
               ": L1=", g_cachedIntervals[0], ", L2=", g_cachedIntervals[1], 
               ", L3=", g_cachedIntervals[2], ", L4=", g_cachedIntervals[3], 
               ", L5=", g_cachedIntervals[4]);
@@ -2103,9 +2143,8 @@ void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
 bool GetPathForLevelOptimized(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth, const bool triggerEnabled) {
     // First check structure levels (matching Java getPathForLevel line 131-136)
     if(inpShowStructureTHLines) {
-        // Get base multiplier from settings (default: 3)
-        int baseMultiplier = inpStructureBaseMultiplier;
-        if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Fallback to default (matches Java)
+        // Get validated base multiplier (auto-corrects if invalid)
+        int baseMultiplier = GetValidatedBaseMultiplier();
         
         // Get cached intervals (recalculates only if base changed)
         int intervals[];
@@ -2167,6 +2206,72 @@ bool GetPathForLevelOptimized(const int stepCount, color &outColor, ENUM_LINE_ST
     return false;
 }
 
+//+------------------------------------------------------------------+
+//| Get Zone Color for level (uses CURRENT level's color)           |
+//| دریافت رنگ Zone برای سطح (از رنگ سطح فعلی استفاده می‌کند)        |
+//|                                                                  |
+//| Logic: Zone uses SAME logic as level drawing                    |
+//| منطق: Zone از همان منطق رسم سطوح استفاده می‌کند                 |
+//|                                                                  |
+//| Priority: Structure (L5>L4>L3>L2>L1) > Trigger > Mode Color     |
+//| اولویت: ساختاری (L5>L4>L3>L2>L1) > تریگر > رنگ Mode              |
+//|                                                                  |
+//| @param currentStep Current step number (must be > 0)            |
+//| @param triggerEnabled Whether trigger levels are enabled        |
+//| @param baseMultiplier Base multiplier for structure levels      |
+//| @return Zone color (clrNONE = use mode's default color)         |
+//+------------------------------------------------------------------+
+color GetZoneColorForLevel(const int currentStep, const bool triggerEnabled, const int baseMultiplier) {
+    // VALIDATION: Check if zones are enabled
+    if(!inpShowMidZones) return clrNONE;
+    
+    // VALIDATION: Ensure currentStep is valid (avoid division by zero issues)
+    if(currentStep <= 0) return clrNONE;
+    
+    // PRIORITY 1: Check structure levels first (L5 > L4 > L3 > L2 > L1)
+    // اولویت ۱: ابتدا سطوح ساختاری را بررسی کن
+    if(inpShowStructureTHLines) {
+        // VALIDATION: Ensure baseMultiplier is valid before using it
+        // Use GetValidatedBaseMultiplier for consistency
+        int validatedMultiplier = baseMultiplier;
+        if(validatedMultiplier < 2 || validatedMultiplier > 9) {
+            validatedMultiplier = GetValidatedBaseMultiplier(); // Use central validation
+        }
+        
+        // OPTIMIZATION: Use cached intervals (recalculates only if base changed)
+        int intervals[];
+        GetCachedIntervals(validatedMultiplier, intervals);
+        
+        // Check from highest to lowest level (same as GetPathForLevelOptimized)
+        // SAFETY: Check intervals[i] > 0 to avoid division by zero
+        if(intervals[4] > 0 && currentStep % intervals[4] == 0 && inpShowStructureTHLineLevel5) {
+            return inpStructureTHLineLevel5Color;
+        }
+        if(intervals[3] > 0 && currentStep % intervals[3] == 0 && inpShowStructureTHLineLevel4) {
+            return inpStructureTHLineLevel4Color;
+        }
+        if(intervals[2] > 0 && currentStep % intervals[2] == 0 && inpShowStructureTHLineLevel3) {
+            return inpStructureTHLineLevel3Color;
+        }
+        if(intervals[1] > 0 && currentStep % intervals[1] == 0 && inpShowStructureTHLineLevel2) {
+            return inpStructureTHLineLevel2Color;
+        }
+        if(intervals[0] > 0 && currentStep % intervals[0] == 0 && inpShowStructureTHLineLevel1) {
+            return inpStructureTHLineLevel1Color;
+        }
+    }
+    
+    // PRIORITY 2: If Trigger is enabled, use Trigger color
+    // اولویت ۲: اگر Trigger فعال است، از رنگ Trigger استفاده کن
+    if(triggerEnabled) {
+        return inpTriggerTHLevelColor;
+    }
+    
+    // PRIORITY 3: Fallback to mode's default color
+    // اولویت ۳: استفاده از رنگ پیش‌فرض mode
+    return clrNONE;  // Signal to use level's own color (SS/LS/M/TP)
+}
+
 
 //+------------------------------------------------------------------+
 //| Draw SS/LS levels with alternating pattern                      |
@@ -2188,7 +2293,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     // CLEANUP OLD ZONES
     // پاکسازی محدوده‌های قدیمی
     // ═══════════════════════════════════════════════════════════════
-    if(inpShowSSLSMidZones) {
+    if(inpShowMidZones) {
         ObjectsDeleteAll(0, objectPrefix + "SSLS_Zone_", -1, -1);
     }
     
@@ -2199,11 +2304,12 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     // ═══════════════════════════════════════════════════════════════
     // CALCULATE zoneHeight for each step type (matching Factor Mode)
     // محاسبه zoneHeight برای هر نوع گام (مطابق Factor Mode)
-    // Zone height = 12.5% of halfStep = (stepDistance / 2.0) * 0.125
+    // Zone height = 12.5% of halfStep = (stepDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
     // ═══════════════════════════════════════════════════════════════
+    const double ZONE_HEIGHT_PERCENTAGE = 0.125;  // 12.5% constant
     double zoneHeights[2];
-    zoneHeights[0] = (stepDistances[0] / 2.0) * 0.125;  // For first step type
-    zoneHeights[1] = (stepDistances[1] / 2.0) * 0.125;  // For second step type
+    zoneHeights[0] = (stepDistances[0] / 2.0) * ZONE_HEIGHT_PERCENTAGE;  // For first step type
+    zoneHeights[1] = (stepDistances[1] / 2.0) * ZONE_HEIGHT_PERCENTAGE;  // For second step type
     
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -2212,8 +2318,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     bool triggerEnabled = IsTriggerLevelsEnabled();
     bool structureEnabled = inpShowStructureTHLines;
-    int baseMultiplier = inpStructureBaseMultiplier;
-    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Validate once
+    int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     bool checkCustomPrice = (g_thStartPointType != TH_START_POINT_CUSTOM_PRICE);
     
     // Draw level at midpoint (step 0)
@@ -2328,21 +2433,35 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         // 
         // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
         // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
-        // This ensures zones only appear between actually visible levels
-        // این تضمین می‌کنه که zone ها فقط بین سطوح قابل مشاهده ظاهر بشن
+        // 
+        // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
+        // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
         // ═══════════════════════════════════════════════════════════
-        if(inpShowSSLSMidZones) {
+        if(inpShowMidZones) {
             // Get zone height for this step type
             // logicalStep starts at 1, so (logicalStep-1) % 2 gives us the step type index
             int stepTypeIndex = (logicalStep - 1) % 2;
-            double zoneHeight = zoneHeights[stepTypeIndex];
-            
-            // Draw zone between last drawn level and current level
-            string zoneName = objectPrefix + "SSLS_Zone_Above_" + IntegerToString(drawnAbove);
-            
-            if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceLevel, zoneHeight,
-                                   inpSSLSMidZoneColor, inpSSLSZoneTransparency)) {
-                zoneCountAbove++;
+            // SAFETY: Validate array bounds before access
+            if(stepTypeIndex >= 0 && stepTypeIndex < 2) {
+                double zoneHeight = zoneHeights[stepTypeIndex];
+                
+                // Get zone color - use current level's color with SAME logic as level drawing
+                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
+                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
+                
+                // If clrNONE returned, use the level's own color
+                if(zoneColor == clrNONE) {
+                    zoneColor = levelColor;  // Use same color as level
+                }
+                
+                // Draw zone between last drawn level and current level
+                // Use logicalStep for consistency instead of drawnAbove
+                string zoneName = objectPrefix + "SSLS_Zone_Above_" + IntegerToString(logicalStep);
+                
+                if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceLevel, zoneHeight,
+                                       zoneColor, inpMidZoneTransparency)) {
+                    zoneCountAbove++;
+                }
             }
         }
         
@@ -2422,18 +2541,34 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         // 
         // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
         // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+        // 
+        // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
+        // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
         // ═══════════════════════════════════════════════════════════
-        if(inpShowSSLSMidZones) {
+        if(inpShowMidZones) {
             // Get zone height for this step type
             int stepTypeIndex = (logicalStep - 1) % 2;
-            double zoneHeight = zoneHeights[stepTypeIndex];
-            
-            // Draw zone between last drawn level and current level
-            string zoneName = objectPrefix + "SSLS_Zone_Below_" + IntegerToString(drawnBelow);
-            
-            if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceLevel, zoneHeight,
-                                   inpSSLSMidZoneColor, inpSSLSZoneTransparency)) {
-                zoneCountBelow++;
+            // SAFETY: Validate array bounds before access
+            if(stepTypeIndex >= 0 && stepTypeIndex < 2) {
+                double zoneHeight = zoneHeights[stepTypeIndex];
+                
+                // Get zone color - use current level's color with SAME logic as level drawing
+                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
+                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
+                
+                // If clrNONE returned, use the level's own color
+                if(zoneColor == clrNONE) {
+                    zoneColor = levelColor;  // Use same color as level
+                }
+                
+                // Draw zone between last drawn level and current level
+                // Use logicalStep for consistency instead of drawnBelow
+                string zoneName = objectPrefix + "SSLS_Zone_Below_" + IntegerToString(logicalStep);
+                
+                if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceLevel, zoneHeight,
+                                       zoneColor, inpMidZoneTransparency)) {
+                    zoneCountBelow++;
+                }
             }
         }
         
@@ -2442,7 +2577,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     }
     
     #ifdef ENABLE_DEBUG_LOGS
-    if(inpShowSSLSMidZones) {
+    if(inpShowMidZones) {
         Print("✅ DrawSSLSLevels: Drew ", zoneCountAbove, " zones above, ", 
               zoneCountBelow, " zones below");
     }
@@ -2466,16 +2601,17 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     // CLEANUP OLD ZONES
     // پاکسازی محدوده‌های قدیمی
     // ═══════════════════════════════════════════════════════════════
-    if(inpShowMMidZones) {
+    if(inpShowMidZones) {
         ObjectsDeleteAll(0, objectPrefix + "M_Zone_", -1, -1);
     }
     
     // ═══════════════════════════════════════════════════════════════
     // CALCULATE zoneHeight ONCE (matching Factor Mode)
     // محاسبه zoneHeight یکبار (مطابق Factor Mode)
-    // Zone height = 12.5% of halfStep = (controlDistance / 2.0) * 0.125
+    // Zone height = 12.5% of halfStep = (controlDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
     // ═══════════════════════════════════════════════════════════════
-    double zoneHeight = (controlDistance / 2.0) * 0.125;
+    const double ZONE_HEIGHT_PERCENTAGE = 0.125;  // 12.5% constant
+    double zoneHeight = (controlDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE;
     
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -2484,8 +2620,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     bool triggerEnabled = IsTriggerLevelsEnabled();
     bool structureEnabled = inpShowStructureTHLines;
-    int baseMultiplier = inpStructureBaseMultiplier;
-    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3; // Validate once
+    int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     bool isCustomPriceMode = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     
     // Draw level at midpoint (step 0)
@@ -2590,12 +2725,24 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // 
             // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
             // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // 
+            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
+            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
             // ═══════════════════════════════════════════════════════════
-            if(inpShowMMidZones) {
+            if(inpShowMidZones) {
+                // Get zone color - use current level's color with SAME logic as level drawing
+                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
+                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
+                
+                // If clrNONE returned, use the level's own color
+                if(zoneColor == clrNONE) {
+                    zoneColor = levelColor;  // Use same color as level
+                }
+                
                 // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + "M_Zone_Above_" + IntegerToString(drawnAbove);
+                string zoneName = objectPrefix + "M_Zone_Above_" + IntegerToString(logicalStep);
                 if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceAbove, zoneHeight,
-                                       inpMMidZoneColor, inpMZoneTransparency)) {
+                                       zoneColor, inpMidZoneTransparency)) {
                     zoneCountAbove++;
                 }
             }
@@ -2685,12 +2832,24 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // 
             // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
             // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // 
+            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
+            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
             // ═══════════════════════════════════════════════════════════
-            if(inpShowMMidZones) {
+            if(inpShowMidZones) {
+                // Get zone color - use current level's color with SAME logic as level drawing
+                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
+                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
+                
+                // If clrNONE returned, use the level's own color
+                if(zoneColor == clrNONE) {
+                    zoneColor = levelColor;  // Use same color as level
+                }
+                
                 // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + "M_Zone_Below_" + IntegerToString(drawnBelow);
+                string zoneName = objectPrefix + "M_Zone_Below_" + IntegerToString(logicalStep);
                 if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceBelow, zoneHeight,
-                                       inpMMidZoneColor, inpMZoneTransparency)) {
+                                       zoneColor, inpMidZoneTransparency)) {
                     zoneCountBelow++;
                 }
             }
@@ -2705,7 +2864,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     }
     
     #ifdef ENABLE_DEBUG_LOGS
-    if(inpShowMMidZones) {
+    if(inpShowMidZones) {
         Print("✅ DrawMLevels: Drew ", zoneCountAbove, " zones above, ", 
               zoneCountBelow, " zones below");
     }
@@ -2733,20 +2892,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // CLEANUP OLD ZONES
     // پاکسازی محدوده‌های قدیمی
     // ═══════════════════════════════════════════════════════════════
-    // Determine which zone settings to use based on mode name
-    bool showZones = false;
-    color zoneColor = clrNONE;
-    int zoneTransparency = 85;
-    
-    if(modeName == "TP") {
-        showZones = inpShowTPMidZones;
-        zoneColor = inpTPMidZoneColor;
-        zoneTransparency = inpTPZoneTransparency;
-    } else if(modeName == "Combo") {
-        showZones = inpShowComboMidZones;
-        zoneColor = inpComboMidZoneColor;
-        zoneTransparency = inpComboZoneTransparency;
-    }
+    // Use unified zone settings for all modes
+    bool showZones = inpShowMidZones;
+    int zoneTransparency = inpMidZoneTransparency;
     
     if(showZones) {
         ObjectsDeleteAll(0, objectPrefix + modeName + "_Zone_", -1, -1);
@@ -2755,9 +2903,10 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // ═══════════════════════════════════════════════════════════════
     // CALCULATE zoneHeight ONCE (matching Factor Mode)
     // محاسبه zoneHeight یکبار (مطابق Factor Mode)
-    // Zone height = 12.5% of halfStep = (stepSizePrice / 2.0) * 0.125
+    // Zone height = 12.5% of halfStep = (stepSizePrice / 2.0) * ZONE_HEIGHT_PERCENTAGE
     // ═══════════════════════════════════════════════════════════════
-    double zoneHeight = (stepSizePrice / 2.0) * 0.125;
+    const double ZONE_HEIGHT_PERCENTAGE = 0.125;  // 12.5% constant
+    double zoneHeight = (stepSizePrice / 2.0) * ZONE_HEIGHT_PERCENTAGE;
     
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -2765,6 +2914,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     
     // OPTIMIZATION: Cache IsTriggerLevelsEnabled() result BEFORE the loops
     bool triggerEnabled = IsTriggerLevelsEnabled();
+    
+    // Get base multiplier for structure levels (used in zone color logic)
+    int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     
     // Draw level at midpoint (step 0)
     color midpointColor;
@@ -2834,12 +2986,24 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
             // 
             // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
             // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // 
+            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
+            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
             // ═══════════════════════════════════════════════════════════
             if(showZones) {
+                // Get zone color - use current level's color with SAME logic as level drawing
+                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
+                color zoneColorForLevel = GetZoneColorForLevel(stepCountAbove, triggerEnabled, baseMultiplier);
+                
+                // If clrNONE returned, use the level's own color
+                if(zoneColorForLevel == clrNONE) {
+                    zoneColorForLevel = levelColor;  // Use same color as level
+                }
+                
                 // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + modeName + "_Zone_Above_" + IntegerToString(levelCountAbove);
+                string zoneName = objectPrefix + modeName + "_Zone_Above_" + IntegerToString(stepCountAbove);
                 if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceAbove, zoneHeight,
-                                       zoneColor, zoneTransparency)) {
+                                       zoneColorForLevel, zoneTransparency)) {
                     zoneCountAbove++;
                 }
             }
@@ -2893,12 +3057,24 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
             // 
             // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
             // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
+            // 
+            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
+            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
             // ═══════════════════════════════════════════════════════════
             if(showZones) {
+                // Get zone color - use current level's color with SAME logic as level drawing
+                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
+                color zoneColorForLevel = GetZoneColorForLevel(stepCountBelow, triggerEnabled, baseMultiplier);
+                
+                // If clrNONE returned, use the level's own color
+                if(zoneColorForLevel == clrNONE) {
+                    zoneColorForLevel = levelColor;  // Use same color as level
+                }
+                
                 // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + modeName + "_Zone_Below_" + IntegerToString(levelCountBelow);
+                string zoneName = objectPrefix + modeName + "_Zone_Below_" + IntegerToString(stepCountBelow);
                 if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceBelow, zoneHeight,
-                                       zoneColor, zoneTransparency)) {
+                                       zoneColorForLevel, zoneTransparency)) {
                     zoneCountBelow++;
                 }
             }
@@ -3299,8 +3475,7 @@ void DrawFactorLevelsHarmonic(const string objectPrefix, const double highPrice,
     
     bool triggerEnabled = IsTriggerLevelsEnabled();
     bool structureEnabled = inpShowStructureTHLines;
-    int baseMultiplier = inpStructureBaseMultiplier;
-    if(baseMultiplier < 2 || baseMultiplier > 9) baseMultiplier = 3;
+    int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     
     // ═══════════════════════════════════════════════════════════════
     // DRAW LEVELS ABOVE MIDPOINT
@@ -3556,7 +3731,7 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
     // CLEANUP OLD ZONES
     // پاکسازی محدوده‌های قدیمی
     // ═══════════════════════════════════════════════════════════════
-    if(inpShowFactorMidZones) {
+    if(inpShowMidZones) {
         ObjectsDeleteAll(0, objectPrefix + "Factor_Zone_", -1, -1);
     }
     
@@ -3597,7 +3772,7 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
         // - For i=1: Zone between start boundary and first level
         // - For i>1: Zone between previous level and current level
         // ═══════════════════════════════════════════════════════════
-        if(inpShowFactorMidZones) {
+        if(inpShowMidZones) {
             // Determine previous price (boundary for i=1, previous level for i>1)
             double prevPrice = (i == 1) ? startPrice : (startPrice + (direction * stepSize * (i-1)));
             prevPrice = NormalizeDouble(prevPrice, Digits);
@@ -3618,9 +3793,9 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
                 // Draw zone with style support
                 string zoneName = objectPrefix + "Factor_Zone_" + IntegerToString(i);
                 if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom, 
-                                      inpFactorMidZoneColor, 
+                                      inpFactorLevelColor,  // Use Factor level color
                                       inpFactorZoneStyle, 
-                                      inpFactorZoneTransparency)) {
+                                      inpMidZoneTransparency)) {
                     zoneCount++;
                     #ifdef ENABLE_DEBUG_LOGS
                     Print("✅ Zone ", i, ": Between ", DoubleToString(prevPrice, Digits),
@@ -3875,7 +4050,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     #endif
     
     // Cleanup old zones
-    if(inpShowFactorMidZones) {
+    if(inpShowMidZones) {
         ObjectsDeleteAll(0, objectPrefix + "Factor_Zone_", -1, -1);
     }
     
@@ -3931,7 +4106,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         double normalizedPrice = NormalizeDouble(levelPrice, Digits);
         
         // Draw zone between previous and current
-        if(inpShowFactorMidZones) {
+        if(inpShowMidZones) {
             double midPoint = (normalizedPrice + prevPrice) / 2.0;
             double zoneTop = NormalizeDouble(midPoint + zoneHeight, Digits);
             double zoneBottom = NormalizeDouble(midPoint - zoneHeight, Digits);
@@ -3939,8 +4114,9 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
             if(zoneTop <= highPrice && zoneBottom >= lowPrice) {
                 string zoneName = objectPrefix + "Factor_Zone_Above_" + IntegerToString(stepAbove);
                 if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom,
-                                      inpFactorMidZoneColor, inpFactorZoneStyle,
-                                      inpFactorZoneTransparency)) {
+                                      inpFactorLevelColor,  // Use Factor level color
+                                      inpFactorZoneStyle,
+                                      inpMidZoneTransparency)) {
                     zoneCount++;
                 }
             }
@@ -3990,7 +4166,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         double normalizedPrice = NormalizeDouble(levelPrice, Digits);
         
         // Draw zone between previous and current
-        if(inpShowFactorMidZones) {
+        if(inpShowMidZones) {
             double midPoint = (normalizedPrice + prevPrice) / 2.0;
             double zoneTop = NormalizeDouble(midPoint + zoneHeight, Digits);
             double zoneBottom = NormalizeDouble(midPoint - zoneHeight, Digits);
@@ -3998,8 +4174,9 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
             if(zoneTop <= highPrice && zoneBottom >= lowPrice) {
                 string zoneName = objectPrefix + "Factor_Zone_Below_" + IntegerToString(stepBelow);
                 if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom,
-                                      inpFactorMidZoneColor, inpFactorZoneStyle,
-                                      inpFactorZoneTransparency)) {
+                                      inpFactorLevelColor,  // Use Factor level color
+                                      inpFactorZoneStyle,
+                                      inpMidZoneTransparency)) {
                     zoneCount++;
                 }
             }

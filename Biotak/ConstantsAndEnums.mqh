@@ -98,7 +98,31 @@ enum ENUM_FACTOR_AUTO_BASIS {
     FACTOR_BASIS_TRIGGER = 4,      // Trigger: Current TF (Responsive)
     FACTOR_BASIS_PATTERN = 5,      // Pattern: 4x TF (Medium-term)
     FACTOR_BASIS_STRUCTURE = 6,    // Structure: 16x TF (Long-term)
-    FACTOR_BASIS_COMBO = 7         // Combo: 2 components (Custom)
+    FACTOR_BASIS_COMBO = 7         // Combo: Average of 2 components (Custom)
+};
+
+//+------------------------------------------------------------------+
+//| Structure Base Multiplier - Valid range 2-9                      |
+//| ضریب پایه ساختار - محدوده معتبر ۲ تا ۹                          |
+//|                                                                  |
+//| Defines the hierarchical structure levels:                      |
+//| L1 = base^1, L2 = base^2, L3 = base^3, L4 = base^4, L5 = base^5|
+//|                                                                  |
+//| Example with base=3: L1=3, L2=9, L3=27, L4=81, L5=243          |
+//| Example with base=4: L1=4, L2=16, L3=64, L4=256, L5=1024       |
+//|                                                                  |
+//| NOTE: Value 1 is INVALID because all levels become identical    |
+//| (1^1 = 1^2 = 1^3 = 1^4 = 1^5 = 1)                              |
+//+------------------------------------------------------------------+
+enum ENUM_STRUCTURE_BASE_MULTIPLIER {
+    BASE_MULTIPLIER_2 = 2,   // Base 2: L1=2, L2=4, L3=8, L4=16, L5=32
+    BASE_MULTIPLIER_3 = 3,   // Base 3: L1=3, L2=9, L3=27, L4=81, L5=243 [DEFAULT]
+    BASE_MULTIPLIER_4 = 4,   // Base 4: L1=4, L2=16, L3=64, L4=256, L5=1024
+    BASE_MULTIPLIER_5 = 5,   // Base 5: L1=5, L2=25, L3=125, L4=625, L5=3125
+    BASE_MULTIPLIER_6 = 6,   // Base 6: L1=6, L2=36, L3=216, L4=1296, L5=7776
+    BASE_MULTIPLIER_7 = 7,   // Base 7: L1=7, L2=49, L3=343, L4=2401, L5=16807
+    BASE_MULTIPLIER_8 = 8,   // Base 8: L1=8, L2=64, L3=512, L4=4096, L5=32768
+    BASE_MULTIPLIER_9 = 9    // Base 9: L1=9, L2=81, L3=729, L4=6561, L5=59049
 };
 
 // Harmonic Ratio validation constants
