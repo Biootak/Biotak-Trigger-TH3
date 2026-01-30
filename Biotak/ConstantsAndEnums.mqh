@@ -159,6 +159,21 @@ enum ENUM_COMBO_COMPONENT_ITEM {
 };
 
 //+------------------------------------------------------------------+
+//| Combo Operators for Calculator Mode (Manual)                     |
+//| عملگرهای ترکیبی برای حالت ماشین حساب (دستی)                      |
+//+------------------------------------------------------------------+
+enum ENUM_COMBO_OPERATOR {
+    OP_PLUS = 0,                // Plus (+)
+    OP_MINUS = 1,               // Minus (-)
+    OP_MULTIPLY = 2,            // Multiply (*)
+    OP_DIVIDE = 3,              // Divide (/)
+    OP_AVERAGE = 4,             // Average (Avg)
+    OP_MAX = 5,                 // Maximum (Max)
+    OP_MIN = 6,                 // Minimum (Min)
+    OP_NONE = 7                 // None (End Chain)
+};
+
+//+------------------------------------------------------------------+
 //| Advanced Combo Operations for Factor Auto Basis                  |
 //| عملیات‌های پیشرفته Combo برای Factor Auto Basis                  |
 //+------------------------------------------------------------------+

@@ -395,6 +395,11 @@ double CalculateTripleComboStepSize(const double basePrice,
             result = (stepValue1 + stepValue2 + stepValue3) / 3.0;
             break;
             
+        case COMBO_OP_ADD:
+            // Add: A + B + C
+            result = stepValue1 + stepValue2 + stepValue3;
+            break;
+            
         case COMBO_OP_MIN:
             // Minimum: min(A, B, C)
             result = MathMin(stepValue1, MathMin(stepValue2, stepValue3));
@@ -432,6 +437,13 @@ double CalculateTripleComboStepSize(const double basePrice,
         case COMBO_OP_AVERAGE:
             // AVERAGE: result should be between min and max
             if(result < minStep * 0.9 || result > maxStep * 1.1) {
+                isSuspicious = true;
+            }
+            break;
+            
+        case COMBO_OP_ADD:
+            // ADD: result should be larger than max step
+            if(result < maxStep) {
                 isSuspicious = true;
             }
             break;
@@ -513,6 +525,146 @@ bool GetComboComponentParams(const ENUM_COMBO_COMPONENT_ITEM item,
 }
 
 //+------------------------------------------------------------------+
+//| Helper: Get Step Size from Component Item                        |
+//+------------------------------------------------------------------+
+double GetStepSizeFromComponent(const double basePrice, const ENUM_COMBO_COMPONENT_ITEM comp) {
+    if (comp == COMP_IGNORE) return 0;
+    
+    ENUM_COMBO_TIMEFRAME_TYPE tfType;
+    ENUM_COMBO_STEP_TYPE stepType;
+    
+    if(!GetComboComponentParams(comp, tfType, stepType)) {
+        return 0;
+    }
+    
+    ENUM_TIMEFRAMES tf = GetTimeframeByType(tfType);
+    if(tf <= 0) return 0;
+    
+    double mult = GetStepMultiplier(stepType);
+    if(mult <= 0) return 0;
+    
+    return GetStepSizeForBasisType(basePrice, mult, tf);
+}
+
+//+------------------------------------------------------------------+
+//| Helper: Apply Combo Operator (Calculator Mode) - GOLDEN VERSION  |
+//| اعمال عملگر ترکیبی (حالت ماشین حساب) - نسخه اصلاح شده             |
+//+------------------------------------------------------------------+
+double ApplyCalculatorOperator(const double value1, const double value2, 
+                          const ENUM_COMBO_OPERATOR op) {
+    if(op == OP_NONE) return value1;
+    
+    switch(op) {
+        case OP_PLUS: return value1 + value2;
+        case OP_MINUS: return value1 - value2;
+        case OP_MULTIPLY: return value1 * value2;
+        case OP_DIVIDE: 
+            if(value2 == 0) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ ApplyCalculatorOperator: Division by zero detected! Returning value1.");
+                #endif
+                return value1; // Safe fallback: ignore division
+            }
+            return value1 / value2;
+        case OP_AVERAGE: return (value1 + value2) / 2.0;
+        case OP_MAX: return MathMax(value1, value2);
+        case OP_MIN: return MathMin(value1, value2);
+        default: return value1;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Helper to calculate a group result (CompA [Op] CompB)            |
+//+------------------------------------------------------------------+
+double CalculateGroupResult(const double basePrice, 
+                           const ENUM_COMBO_COMPONENT_ITEM compA,
+                           const ENUM_COMBO_OPERATOR op,
+                           const ENUM_COMBO_COMPONENT_ITEM compB) {
+    
+    // 1. Validate A (Must be valid)
+    if(compA == COMP_IGNORE) return 0;
+    
+    double valA = GetStepSizeFromComponent(basePrice, compA);
+    if(valA <= 0) return 0;
+    
+    // 2. If Op is NONE or B is IGNORE, return A
+    if(op == OP_NONE || compB == COMP_IGNORE) {
+        return valA;
+    }
+    
+    // 3. Calculate B
+    double valB = GetStepSizeFromComponent(basePrice, compB);
+    if(valB <= 0) return valA; // Fallback to A if B fails
+    
+    // 4. Apply Operation
+    return ApplyCalculatorOperator(valA, valB, op);
+}
+
+//+------------------------------------------------------------------+
+//| Calculator Mode Logic (Dual Group: G1 [MainOp] G2) - GOLDEN      |
+//| منطق ماشین حساب (دو گروه + عملگر اصلی) - نسخه نهایی و امن        |
+//+------------------------------------------------------------------+
+double CalculateCalculatorModeStepSize(const double basePrice) {
+    // 1. Security & Validation Check
+    if(basePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateCalculatorModeStepSize: Invalid basePrice=", basePrice);
+        #endif
+        return 0;
+    }
+
+    // 2. Calculate Group 1 (Foundation)
+    // Formula: G1 = (G1_A [G1_Op] G1_B)
+    if(inpComboG1CompA == COMP_IGNORE) {
+        Alert("ERROR: Calculator Mode - Group 1 Component A cannot be IGNORE");
+        return 0;
+    }
+    
+    double valG1 = CalculateGroupResult(basePrice, inpComboG1CompA, inpComboG1Op, inpComboG1CompB);
+    if(valG1 <= 0) {
+        Alert("ERROR: Calculator Mode - Group 1 calculation failed");
+        return 0;
+    }
+    
+    // 3. Check Main Operator & Group 2
+    // Formula: Final = G1 [MainOp] G2
+    if(inpComboMainOp == OP_NONE || inpComboG2CompA == COMP_IGNORE) {
+        // Single Group Mode (G1 only)
+        return valG1;
+    }
+    
+    // 4. Calculate Group 2
+    // Formula: G2 = (G2_A [G2_Op] G2_B)
+    double valG2 = CalculateGroupResult(basePrice, inpComboG2CompA, inpComboG2Op, inpComboG2CompB);
+    
+    // If G2 is invalid but we expected it (MainOp != NONE), what to do?
+    // Safety: If G2 fails, return G1 (better than 0)
+    if(valG2 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ CalculateCalculatorModeStepSize: Group 2 invalid, returning Group 1");
+        #endif
+        return valG1;
+    }
+    
+    // 5. Final Operation
+    double finalResult = ApplyCalculatorOperator(valG1, valG2, inpComboMainOp);
+    
+    // 6. Final Validation
+    if(finalResult <= 0) {
+        Alert("ERROR: Calculator Mode Result is <= 0");
+        return 0;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ Calculator Mode: G1=", DoubleToString(valG1, Digits), 
+          " [", EnumToString(inpComboMainOp), "] G2=", DoubleToString(valG2, Digits),
+          " -> Result=", DoubleToString(finalResult, Digits));
+    #endif
+    
+    return finalResult;
+}
+
+//+------------------------------------------------------------------+
 //| UNIFIED Combo Step Calculation (used by both modes)              |
 //| محاسبه گام ترکیبی یکپارچه (برای هر دو حالت)                      |
 //|                                                                  |
@@ -548,72 +700,13 @@ double CalculateComboStepSize(const double basePrice) {
     // ═══════════════════════════════════════════════════════════════
     
     if(inpComboMode == COMBO_MODE_MANUAL) {
-        // Manual Mode: Use Smart Component Inputs (Simplified UX)
-        
-        // Decode Component 1
-        ENUM_COMBO_TIMEFRAME_TYPE tf1;
-        ENUM_COMBO_STEP_TYPE step1;
-        if(!GetComboComponentParams(inpComboComp1, tf1, step1)) {
-            Alert("ERROR: Manual Mode Component 1 is invalid or None");
-            return 0;
-        }
-        
-        // Decode Component 2
-        ENUM_COMBO_TIMEFRAME_TYPE tf2;
-        ENUM_COMBO_STEP_TYPE step2;
-        if(!GetComboComponentParams(inpComboComp2, tf2, step2)) {
-            Alert("ERROR: Manual Mode Component 2 is invalid or None");
-            return 0;
-        }
-        
-        // Check for Optional Component 3
-        ENUM_COMBO_TIMEFRAME_TYPE tf3;
-        ENUM_COMBO_STEP_TYPE step3;
-        bool hasComp3 = GetComboComponentParams(inpComboComp3, tf3, step3);
-        
-        // Check Operation Compatibility for Triple
-        bool isTripleOperation = (inpComboOperation == COMBO_OP_AVERAGE ||
-                                 inpComboOperation == COMBO_OP_MIN ||
-                                 inpComboOperation == COMBO_OP_MAX);
-        
-        // TRIPLE LOGIC
-        if(hasComp3 && isTripleOperation) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("✅ CalculateComboStepSize: MANUAL TRIPLE detected");
-            #endif
-            
-            return CalculateTripleComboStepSize(basePrice,
-                tf1, step1,
-                tf2, step2,
-                tf3, step3,
-                inpComboOperation);
-        }
-        
-        // DUAL LOGIC
+        // Manual Mode (Calculator Mode): Use Calculator Logic (4 Components + Operators)
+        // حالت دستی (ماشین حساب): استفاده از منطق ماشین حساب (4 جزء + عملگرها)
         #ifdef ENABLE_DEBUG_LOGS
-        Print("✅ CalculateComboStepSize: MANUAL DUAL detected");
+        Print("✅ CalculateComboStepSize: MANUAL (CALCULATOR) mode detected");
         #endif
         
-        ENUM_TIMEFRAMES timeframe1 = GetTimeframeByType(tf1);
-        ENUM_TIMEFRAMES timeframe2 = GetTimeframeByType(tf2);
-        
-        if(timeframe1 <= 0 || timeframe2 <= 0) {
-            Alert("ERROR: Invalid Manual Mode timeframes");
-            return 0;
-        }
-        
-        double multiplier1 = GetStepMultiplier(step1);
-        double multiplier2 = GetStepMultiplier(step2);
-        
-        double s1 = GetStepSizeForBasisType(basePrice, multiplier1, timeframe1);
-        double s2 = GetStepSizeForBasisType(basePrice, multiplier2, timeframe2);
-        
-        if(s1 <= 0 || s2 <= 0) {
-            Alert("ERROR: Failed to calculate Manual Mode steps");
-            return 0;
-        }
-        
-        return ApplyComboOperation(s1, s2, inpComboOperation, inpComboWeight1, inpComboWeight2);
+        return CalculateCalculatorModeStepSize(basePrice);
     }
     
     // ═══════════════════════════════════════════════════════════════
@@ -658,65 +751,12 @@ double CalculateComboStepSize(const double basePrice) {
             COMBO_OP_MIN);
     }
     else if(inpComboPreset == COMBO_PRESET_MANUAL_TRIPLE) {
-        // Manual Triple Preset: Use Smart Component Inputs
-        
-        // Decode Components
-        ENUM_COMBO_TIMEFRAME_TYPE tf1, tf2, tf3;
-        ENUM_COMBO_STEP_TYPE step1, step2, step3;
-        
-        if(!GetComboComponentParams(inpComboComp1, tf1, step1) ||
-           !GetComboComponentParams(inpComboComp2, tf2, step2) ||
-           !GetComboComponentParams(inpComboComp3, tf3, step3)) {
-            Alert("ERROR: MANUAL_TRIPLE preset requires 3 valid components (None is not allowed)");
-            return 0;
-        }
-        
-        if(inpComboOperation == COMBO_OP_AVERAGE ||
-           inpComboOperation == COMBO_OP_MIN ||
-           inpComboOperation == COMBO_OP_MAX) {
-            
-            return CalculateTripleComboStepSize(basePrice,
-                tf1, step1,
-                tf2, step2,
-                tf3, step3,
-                inpComboOperation);
-        } else {
-            Alert("ERROR: Invalid Operation for Triple Combo (Use Average, Min, or Max)");
-            return 0;
-        }
+        // Manual Triple Preset -> Redirect to Calculator Mode
+        return CalculateCalculatorModeStepSize(basePrice);
     }
     else if(inpComboPreset == COMBO_PRESET_MANUAL_DUAL) {
-        // Manual Dual Preset: Use Smart Component Inputs
-        
-        ENUM_COMBO_TIMEFRAME_TYPE tf1, tf2;
-        ENUM_COMBO_STEP_TYPE step1, step2;
-        
-        if(!GetComboComponentParams(inpComboComp1, tf1, step1) ||
-           !GetComboComponentParams(inpComboComp2, tf2, step2)) {
-            Alert("ERROR: MANUAL_DUAL preset requires 2 valid components");
-            return 0;
-        }
-        
-        ENUM_TIMEFRAMES timeframe1 = GetTimeframeByType(tf1);
-        ENUM_TIMEFRAMES timeframe2 = GetTimeframeByType(tf2);
-        
-        if(timeframe1 <= 0 || timeframe2 <= 0) {
-            Alert("ERROR: MANUAL_DUAL preset invalid timeframes");
-            return 0;
-        }
-        
-        double multiplier1 = GetStepMultiplier(step1);
-        double multiplier2 = GetStepMultiplier(step2);
-        
-        double s1 = GetStepSizeForBasisType(basePrice, multiplier1, timeframe1);
-        double s2 = GetStepSizeForBasisType(basePrice, multiplier2, timeframe2);
-        
-        if(s1 <= 0 || s2 <= 0) {
-            Alert("ERROR: MANUAL_DUAL preset calculation failed");
-            return 0;
-        }
-        
-        return ApplyComboOperation(s1, s2, inpComboOperation, inpComboWeight1, inpComboWeight2);
+        // Manual Dual Preset -> Redirect to Calculator Mode
+        return CalculateCalculatorModeStepSize(basePrice);
     }
     
     // ═══════════════════════════════════════════════════════════════
@@ -847,7 +887,7 @@ double CalculateComboStepSize(const double basePrice) {
     // ═══════════════════════════════════════════════════════════════
     
     double comboStep = ApplyComboOperation(step1, step2, operation, 
-                                           inpComboWeight1, inpComboWeight2);
+                                           0.5, 0.5);
     
     // SAFETY: Validate result
     if(comboStep <= 0) {
@@ -1090,9 +1130,11 @@ ENUM_TIMEFRAMES GetSubTimeframe() {
     else if(subMinutes <= 15) result = PERIOD_M15;
     else if(subMinutes <= 30) result = PERIOD_M30;
     else if(subMinutes <= 60) result = PERIOD_H1;
-    else if(subMinutes <= 240) result = PERIOD_H4;
+    else if(subMinutes <= 360) result = PERIOD_H4;   // Fix: 360min (D1/4) -> H4
     else if(subMinutes <= 1440) result = PERIOD_D1;
+    else if(subMinutes <= 4320) result = PERIOD_D1;  // Fix: 2520min (W1/4) -> D1
     else if(subMinutes <= 10080) result = PERIOD_W1;
+    else if(subMinutes <= 20000) result = PERIOD_W1; // Fix: 10800min (MN1/4) -> W1
     else result = PERIOD_MN1;
     
     #ifdef ENABLE_DEBUG_LOGS

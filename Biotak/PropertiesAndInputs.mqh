@@ -175,14 +175,26 @@ input string Info_Preset_Categories = "--- Balanced | Conservative | Aggressive 
 
 // Advanced Combo Settings (only when Preset = CUSTOM)
 input string Group_Separator_ComboAdvanced = "-------- Advanced (Custom Only) --------";
-input group "Advanced Combo"
-input string Info_Advanced_Warning = "--- Only for advanced users! Use Presets for simplicity ---";
-input ENUM_COMBO_COMPONENT_ITEM inpComboComp1 = COMP_TRIGGER_SS;  // Component 1
-input ENUM_COMBO_COMPONENT_ITEM inpComboComp2 = COMP_PATTERN_TH;  // Component 2
-input ENUM_COMBO_COMPONENT_ITEM inpComboComp3 = COMP_IGNORE;      // Component 3 (Optional)
-input ENUM_COMBO_OPERATION inpComboOperation = COMBO_OP_AVERAGE;  // Operation
-input double inpComboWeight1 = 0.5;  // Weight 1 (for WEIGHTED, 0.0-1.0)
-input double inpComboWeight2 = 0.5;  // Weight 2 (for WEIGHTED, 0.0-1.0)
+input group "Advanced Combo (Calculator Mode)"
+input string Info_Advanced_Warning = "--- Formula: (G1_A [Op1] G1_B) [MainOp] (G2_A [Op2] G2_B) ---";
+// Group 1
+input ENUM_COMBO_COMPONENT_ITEM inpComboG1CompA = COMP_TRIGGER_SS;  // Group 1 - Component A
+input ENUM_COMBO_OPERATOR       inpComboG1Op    = OP_PLUS;          // Group 1 - Operator
+input ENUM_COMBO_COMPONENT_ITEM inpComboG1CompB = COMP_PATTERN_TH;  // Group 1 - Component B
+
+// Main Operator
+input ENUM_COMBO_OPERATOR       inpComboMainOp  = OP_AVERAGE;       // Main Operator (Connects Groups)
+
+// Group 2
+input ENUM_COMBO_COMPONENT_ITEM inpComboG2CompA = COMP_STRUCTURE_TH;// Group 2 - Component A
+input ENUM_COMBO_OPERATOR       inpComboG2Op    = OP_NONE;          // Group 2 - Operator
+input ENUM_COMBO_COMPONENT_ITEM inpComboG2CompB = COMP_IGNORE;      // Group 2 - Component B
+
+// Legacy inputs (Internal use for Presets, not shown in inputs if possible, but MQL4 doesn't support hidden inputs well)
+// We remove them to force using the new system.
+// input ENUM_COMBO_OPERATION inpComboOperation = COMBO_OP_AVERAGE; 
+// input double inpComboWeight1 = 0.5;
+// input double inpComboWeight2 = 0.5;
 
 // Harmonic Alternating Pattern (within Factor Mode)
 input string Group_Separator_Harmonic = "-------- Harmonic Alternating Pattern --------";
