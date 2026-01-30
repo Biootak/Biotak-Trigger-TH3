@@ -7,6 +7,165 @@
 
 // Note: CalculateFactorStepSize has been moved to THCalculations.mqh
 
+//+------------------------------------------------------------------+
+//| Create Mid-Range Zone - FINAL SOLUTION for ALL Timeframes        |
+//| ایجاد محدوده میانی - راه‌حل نهایی برای همه تایم‌فریم‌ها           |
+//|                                                                  |
+//| ULTIMATE FIX: Uses HLINE for all styles (works everywhere)      |
+//| راه‌حل نهایی: استفاده از HLINE برای همه استایل‌ها                |
+//|                                                                  |
+//| @param zoneName Unique name for the zone object                 |
+//| @param upperPrice Top boundary of the zone                      |
+//| @param lowerPrice Bottom boundary of the zone                   |
+//| @param zoneColor Color of the zone                              |
+//| @param zoneStyle Style (Lines/Filled/Empty/Hidden)              |
+//| @param transparency Transparency (0-100, 0=opaque, 100=invisible)|
+//| @return true if zone created successfully, false otherwise      |
+//+------------------------------------------------------------------+
+bool CreateFactorMidZone(const string zoneName, 
+                         const double upperPrice,
+                         const double lowerPrice,
+                         const color zoneColor,
+                         const ENUM_FACTOR_ZONE_STYLE zoneStyle,
+                         const int transparency)
+{
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL: Input Validation
+    // ═══════════════════════════════════════════════════════════════
+    if(StringLen(zoneName) == 0) return false;
+    if(upperPrice <= 0 || lowerPrice <= 0) return false;
+    if(upperPrice <= lowerPrice) return false;
+    if(Bars <= 0) return false;
+    
+    // Validate transparency range
+    int trans = transparency;
+    if(trans < 0) trans = 0;
+    if(trans > 100) trans = 100;
+    
+    // ═══════════════════════════════════════════════════════════════
+    // STYLE: HIDDEN - Skip creation
+    // ═══════════════════════════════════════════════════════════════
+    if(zoneStyle == FACTOR_ZONE_HIDDEN) {
+        // Delete all possible objects
+        if(ObjectFind(0, zoneName) >= 0) ObjectDelete(0, zoneName);
+        string lineTop = zoneName + "_Top";
+        string lineBottom = zoneName + "_Bottom";
+        if(ObjectFind(0, lineTop) >= 0) ObjectDelete(0, lineTop);
+        if(ObjectFind(0, lineBottom) >= 0) ObjectDelete(0, lineBottom);
+        return true;
+    }
+    
+    // Apply transparency to color
+    color finalColor = zoneColor;
+    if(trans > 0) {
+        int r = (int)((finalColor >> 0) & 0xFF);
+        int g = (int)((finalColor >> 8) & 0xFF);
+        int b = (int)((finalColor >> 16) & 0xFF);
+        int alpha = (int)((100 - trans) * 255 / 100);
+        finalColor = (color)((alpha << 24) | (b << 16) | (g << 8) | r);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // ULTIMATE SOLUTION: Use HLINE for boundaries (works on ALL TFs)
+    // راه‌حل نهایی: استفاده از HLINE برای مرزها (روی همه TF کار می‌کند)
+    // ═══════════════════════════════════════════════════════════════
+    
+    string lineTop = zoneName + "_Top";
+    string lineBottom = zoneName + "_Bottom";
+    
+    // Delete old objects
+    if(ObjectFind(0, lineTop) >= 0) ObjectDelete(0, lineTop);
+    if(ObjectFind(0, lineBottom) >= 0) ObjectDelete(0, lineBottom);
+    if(ObjectFind(0, zoneName) >= 0) ObjectDelete(0, zoneName);
+    
+    // ═══════════════════════════════════════════════════════════════
+    // STYLE: LINES ONLY - Dotted lines
+    // ═══════════════════════════════════════════════════════════════
+    if(zoneStyle == FACTOR_ZONE_LINES) {
+        // Create top line (dotted)
+        if(ObjectCreate(0, lineTop, OBJ_HLINE, 0, 0, upperPrice)) {
+            ObjectSetInteger(0, lineTop, OBJPROP_COLOR, zoneColor);
+            ObjectSetInteger(0, lineTop, OBJPROP_STYLE, STYLE_DOT);
+            ObjectSetInteger(0, lineTop, OBJPROP_WIDTH, 1);
+            ObjectSetInteger(0, lineTop, OBJPROP_BACK, true);
+            ObjectSetInteger(0, lineTop, OBJPROP_SELECTABLE, false);
+            ObjectSetInteger(0, lineTop, OBJPROP_ZORDER, 0);
+        }
+        
+        // Create bottom line (dotted)
+        if(ObjectCreate(0, lineBottom, OBJ_HLINE, 0, 0, lowerPrice)) {
+            ObjectSetInteger(0, lineBottom, OBJPROP_COLOR, zoneColor);
+            ObjectSetInteger(0, lineBottom, OBJPROP_STYLE, STYLE_DOT);
+            ObjectSetInteger(0, lineBottom, OBJPROP_WIDTH, 1);
+            ObjectSetInteger(0, lineBottom, OBJPROP_BACK, true);
+            ObjectSetInteger(0, lineBottom, OBJPROP_SELECTABLE, false);
+            ObjectSetInteger(0, lineBottom, OBJPROP_ZORDER, 0);
+        }
+        
+        return true;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // STYLE: BOX (FILLED or EMPTY) - Solid lines + optional fill
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Create top line (solid)
+    if(ObjectCreate(0, lineTop, OBJ_HLINE, 0, 0, upperPrice)) {
+        ObjectSetInteger(0, lineTop, OBJPROP_COLOR, finalColor);
+        ObjectSetInteger(0, lineTop, OBJPROP_STYLE, STYLE_SOLID);
+        ObjectSetInteger(0, lineTop, OBJPROP_WIDTH, 1);
+        ObjectSetInteger(0, lineTop, OBJPROP_BACK, true);
+        ObjectSetInteger(0, lineTop, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, lineTop, OBJPROP_ZORDER, 0);
+    }
+    
+    // Create bottom line (solid)
+    if(ObjectCreate(0, lineBottom, OBJ_HLINE, 0, 0, lowerPrice)) {
+        ObjectSetInteger(0, lineBottom, OBJPROP_COLOR, finalColor);
+        ObjectSetInteger(0, lineBottom, OBJPROP_STYLE, STYLE_SOLID);
+        ObjectSetInteger(0, lineBottom, OBJPROP_WIDTH, 1);
+        ObjectSetInteger(0, lineBottom, OBJPROP_BACK, true);
+        ObjectSetInteger(0, lineBottom, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, lineBottom, OBJPROP_ZORDER, 0);
+    }
+    
+    // For FILLED style, try to create a rectangle for the fill
+    if(zoneStyle == FACTOR_ZONE_BOX_FILLED) {
+        // Get time range for rectangle
+        datetime timeStart = Time[Bars - 1];  // Oldest bar
+        datetime timeEnd = Time[0] + PeriodSeconds(Period()) * 100;  // Extended future
+        
+        // Validate times
+        if(timeStart > 0 && timeEnd > timeStart) {
+            if(ObjectCreate(0, zoneName, OBJ_RECTANGLE, 0, timeStart, upperPrice, timeEnd, lowerPrice)) {
+                ObjectSetInteger(0, zoneName, OBJPROP_COLOR, finalColor);
+                ObjectSetInteger(0, zoneName, OBJPROP_STYLE, STYLE_SOLID);
+                ObjectSetInteger(0, zoneName, OBJPROP_WIDTH, 1);
+                ObjectSetInteger(0, zoneName, OBJPROP_BACK, true);
+                ObjectSetInteger(0, zoneName, OBJPROP_FILL, true);
+                ObjectSetInteger(0, zoneName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, zoneName, OBJPROP_SELECTED, false);
+                ObjectSetInteger(0, zoneName, OBJPROP_RAY_RIGHT, true);
+                ObjectSetInteger(0, zoneName, OBJPROP_ZORDER, 0);
+            }
+        }
+    }
+    
+    // Set tooltip on top line
+    double midPoint = (upperPrice + lowerPrice) / 2.0;
+    double zoneHeight = upperPrice - lowerPrice;
+    double pointValue = (Point > 0) ? Point : 0.0001;
+    double pipHeight = zoneHeight / pointValue;
+    
+    ObjectSetString(0, lineTop, OBJPROP_TOOLTIP,
+        StringFormat("📊 Factor Mid-Zone | Center: %s | Height: %.1f pips",
+            DoubleToString(midPoint, Digits),
+            pipHeight));
+    
+    return true;
+}
+
+
 
 //+------------------------------------------------------------------+
 //| Get default Factor value from Control step size                  |
@@ -3159,19 +3318,90 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
     double startPrice = startFromHigh ? highPrice : lowPrice;
     double direction = startFromHigh ? -1.0 : 1.0;  // -1 = downward, +1 = upward
     
-    int levelsDrawn = 0;
+    // ═══════════════════════════════════════════════════════════════
+    // CLEANUP OLD ZONES (if enabled)
+    // ═══════════════════════════════════════════════════════════════
+    if(inpShowFactorMidZones) {
+        ObjectsDeleteAll(0, objectPrefix + "Factor_Zone_", -1, -1);
+    }
     
+    int levelsDrawn = 0;
+    int zoneCount = 0;  // Track zones drawn
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CALCULATE halfStep and zoneHeight ONCE (DRY principle)
+    // محاسبه یکبار برای استفاده در همه جا
+    // ═══════════════════════════════════════════════════════════════
+    double halfStep = stepSize / 2.0;
+    double zoneHeight = halfStep * 0.125;  // 12.5% of halfStep
+    
+    // ═══════════════════════════════════════════════════════════════
+    // MAIN LOOP: Draw levels and zones
+    // حلقه اصلی: رسم سطوح و محدوده‌ها
+    // ═══════════════════════════════════════════════════════════════
     for(int i = 1; i <= totalLevels; i++) {
         // Calculate price for this level (aligned to boundary)
         double levelPrice = startPrice + (direction * stepSize * i);
         
         // Validate level is within range
         if(levelPrice < lowPrice || levelPrice > highPrice) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ Level ", i, " outside range: ", DoubleToString(levelPrice, Digits));
+            #endif
             continue;  // Skip levels outside range
         }
         
         // Normalize price to symbol's digits
         double normalizedPrice = NormalizeDouble(levelPrice, Digits);
+        
+        // ═══════════════════════════════════════════════════════════
+        // DRAW MID-RANGE ZONE (BEFORE this level)
+        // رسم محدوده میانی (قبل از این سطح)
+        // 
+        // LOGIC: Draw zone between previous boundary/level and current level
+        // - For i=1: Zone between start boundary and first level
+        // - For i>1: Zone between previous level and current level
+        // ═══════════════════════════════════════════════════════════
+        if(inpShowFactorMidZones) {
+            // Determine previous price (boundary for i=1, previous level for i>1)
+            double prevPrice = (i == 1) ? startPrice : (startPrice + (direction * stepSize * (i-1)));
+            prevPrice = NormalizeDouble(prevPrice, Digits);
+            
+            // Calculate midpoint between previous and current
+            double midPoint = (normalizedPrice + prevPrice) / 2.0;
+            
+            // Calculate zone boundaries (±12.5% of halfStep from midpoint)
+            double zoneTop = midPoint + zoneHeight;
+            double zoneBottom = midPoint - zoneHeight;
+            
+            // Normalize zone boundaries
+            zoneTop = NormalizeDouble(zoneTop, Digits);
+            zoneBottom = NormalizeDouble(zoneBottom, Digits);
+            
+            // Validate zone is within chart range
+            if(zoneTop <= highPrice && zoneBottom >= lowPrice) {
+                // Draw zone with style support
+                string zoneName = objectPrefix + "Factor_Zone_" + IntegerToString(i);
+                if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom, 
+                                      inpFactorMidZoneColor, 
+                                      inpFactorZoneStyle, 
+                                      inpFactorZoneTransparency)) {
+                    zoneCount++;
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("✅ Zone ", i, ": Between ", DoubleToString(prevPrice, Digits),
+                          " and ", DoubleToString(normalizedPrice, Digits),
+                          " | Mid=", DoubleToString(midPoint, Digits),
+                          " | Height=", DoubleToString(zoneHeight, Digits),
+                          " | Style=", EnumToString(inpFactorZoneStyle));
+                    #endif
+                }
+            }
+        }
+        
+        // ═══════════════════════════════════════════════════════════
+        // DRAW FACTOR LEVEL LINE
+        // رسم خط سطح فاکتور
+        // ═══════════════════════════════════════════════════════════
         
         // Create level name
         string levelName = objectPrefix + "Factor_" + IntegerToString(i);
@@ -3195,7 +3425,7 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
         ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
         ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
-        ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 0);
+        ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 1);  // Draw above zones
         
         // Set tooltip
         ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
@@ -3204,6 +3434,12 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
         
         levelsDrawn++;
     }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ DrawFactorLevelsAligned: Drew ", levelsDrawn, " levels and ", zoneCount, " zones");
+    Print("   halfStep=", DoubleToString(halfStep, Digits), 
+          ", zoneHeight=", DoubleToString(zoneHeight, Digits), " (12.5% of halfStep)");
+    #endif
 }
 
 //+------------------------------------------------------------------+

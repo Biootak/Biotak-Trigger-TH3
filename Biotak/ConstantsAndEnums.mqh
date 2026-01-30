@@ -309,6 +309,15 @@ enum ENUM_TH3_ZONE_STYLE {
     TH3_ZONE_HIDDEN = 3         // Hidden (No zones)
 };
 
+// Factor Zone Display Style
+// نحوه نمایش Zone های Factor
+enum ENUM_FACTOR_ZONE_STYLE {
+    FACTOR_ZONE_LINES = 0,         // Lines Only (Two boundary lines)
+    FACTOR_ZONE_BOX_FILLED = 1,    // Filled Box (Rectangle with fill)
+    FACTOR_ZONE_BOX_EMPTY = 2,     // Empty Box (Rectangle outline only)
+    FACTOR_ZONE_HIDDEN = 3         // Hidden (No zones)
+};
+
 // TH3 Drawing Mode
 // حالت رسم TH3 (Steps یا AB=CD)
 enum ENUM_TH3_DRAWING_MODE {

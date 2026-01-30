@@ -142,6 +142,10 @@ input double inpFactorAdjustStep = 0.1;  // Factor Adjust Step (keys 1/2)
 input color inpFactorLevelColor = C'0,100,0';  // Factor Level Color (DarkGreen)
 input ENUM_LINE_STYLE inpFactorLevelStyle = STYLE_DOT;  // Factor Level Style
 input int inpFactorLevelWidth = 1;  // Factor Level Width
+input bool inpShowFactorMidZones = true;  // Show Mid-Range Zones (±12.5% of halfStep)
+input ENUM_FACTOR_ZONE_STYLE inpFactorZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Zone Style
+input color inpFactorMidZoneColor = C'220,220,220';  // Mid-Zone Color (Light Gray)
+input int inpFactorZoneTransparency = 85;  // Zone Transparency (0-100)
 
 // 3.5 Harmonic Alternating Pattern
 input string Group_Separator_Harmonic = "──── 3.5 Harmonic Pattern ────";
