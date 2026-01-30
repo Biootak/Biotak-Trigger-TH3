@@ -1794,11 +1794,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, "[ TH3 Tool is Disabled ]");
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 25);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 45); // Second line
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
                 ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrRed);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrDarkBlue); // Dark color for lavender background
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
                 if(inpModeLabelDuration > 0) EventSetTimer(inpModeLabelDuration);
@@ -1828,11 +1828,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, "[ TH3 Tool is Disabled ]");
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 25);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 45); // Second line
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
                 ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrRed);
+                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrDarkBlue); // Dark color for lavender background
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
                 ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
                 if(inpModeLabelDuration > 0) EventSetTimer(inpModeLabelDuration);

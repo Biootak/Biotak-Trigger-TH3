@@ -47,7 +47,7 @@ input group "Visual"
 input string inpFontName = "Arial Black";  // Font Name
 input int inpFontSize = 8;  // Font Size
 input bool inpFontBold = true;  // Font Bold
-input color inpLabelTextColor = clrWhite;  // Label Text Color
+input color inpLabelTextColor = clrNavy;  // Label Text Color (Dark for lavender background)
 
 // 1.5 Mode Change Notifications
 input string Group_Separator_ModeLabel = "──── Mode Change Notifications ────";
@@ -116,7 +116,7 @@ input string Group_Separator_SSLS = "──── 3.2 SS/LS Step Mode ───�
 input group "3.2 SS/LS Mode"
 input string Info_SSLS_Help = "Formula: SS = TH × 1.5 | LS = TH × 2.0 | Alternating";
 input bool inpLSFirst = true;  // Start with LS (then alternates)
-input color inpSSLevelColor = clrYellow;  // SS Level Color
+input color inpSSLevelColor = clrGoldenrod;  // SS Level Color (Dark yellow for visibility)
 input color inpLSLevelColor = clrOrange;  // LS Level Color
 input ENUM_LINE_STYLE inpSSLevelStyle = STYLE_DOT;  // SS Level Style
 input ENUM_LINE_STYLE inpLSLevelStyle = STYLE_DOT;  // LS Level Style
@@ -184,7 +184,7 @@ input group "4. TH3 Tool"
 input bool inpEnableTH3Tool = true;  // Enable TH3 Tool
 input ENUM_TH3_DRAWING_MODE inpTH3DrawingMode = TH3_MODE_ABCD;  // Drawing Mode (Steps | AB=CD)
 input double inpTH3BaseStepPercent = 28.125; // Base Step % (Default: 28.125%)
-input color inpTH3LevelColor = clrLime;  // TH3 Level Color
+input color inpTH3LevelColor = clrForestGreen;  // TH3 Level Color (Dark green for visibility)
 input color inpTH3PipTextColor = clrNavy; // TH3 Pip Text Color
 input ENUM_LINE_STYLE inpTH3LevelStyle = STYLE_SOLID;  // TH3 Level Style
 input int inpTH3LevelWidth = 1;  // TH3 Level Width
@@ -204,7 +204,7 @@ input int inpTH3ZoneBorderWidth = 1;  // Zone Border Width
 input string Group_Separator_ABCD = "──── AB=CD Pattern ────";
 input group "AB=CD Pattern"
 input bool inpABCDShowLabels = true;  // Show A, B, C, D Labels
-input color inpABCDPointColor = clrYellow;  // Point Label Color
+input color inpABCDPointColor = clrGold;  // Point Label Color (Dark yellow for visibility)
 input double inpABCDLabelOffsetPercent = 20.0;  // Label Offset (% of avg candle size, 0=auto)
 input color inpABCDLineABColor = clrDodgerBlue;  // Line AB Color
 input int inpABCDLineWidth = 2;  // Line Width
@@ -217,7 +217,7 @@ input ENUM_BASE_CORNER inpABCDInfoCorner = CORNER_LEFT_UPPER;  // Info Corner
 input int inpABCDInfoXDistance = 10;  // Info X Distance (pixels)
 input int inpABCDInfoYDistance = 20;  // Info Y Distance (pixels)
 input int inpABCDInfoFontSize = 9;  // Info Font Size
-input color inpABCDInfoColor = clrWhite;  // Info Color
+input color inpABCDInfoColor = clrNavy;  // Info Color (Dark for lavender background)
 
 //============================================================================
 //  SECTION 5: STRUCTURE & TRIGGER LEVELS

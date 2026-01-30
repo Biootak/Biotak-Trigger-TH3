@@ -289,15 +289,16 @@ void UpdateStepModeLabel() {
     // Position: top-left corner with minimal space usage
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_XDISTANCE, 15);
-    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_YDISTANCE, 25);
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_YDISTANCE, 25); // First line
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     
     // Font: bold for better visibility
     ObjectSetString(0, g_stepModeLabelName, OBJPROP_FONT, "Arial Bold");
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_FONTSIZE, 11);
     
-    // Color: use chart foreground color for consistency
-    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_COLOR, clrWhite);
+    // Color: use dark color for better visibility on light backgrounds (lavender)
+    // رنگ: استفاده از رنگ تیره برای دیده شدن بهتر روی پس‌زمینه روشن (لاوندر)
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_COLOR, clrDarkBlue);
     
     // Make sure it's visible
     ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_SELECTABLE, false);
@@ -336,15 +337,16 @@ void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
     // Position: top-left corner with minimal space usage (same as step mode)
     ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
     ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_XDISTANCE, 15);
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_YDISTANCE, 25);
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_YDISTANCE, 25); // First line (temporary display)
     ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     
     // Font: bold for better visibility (same as step mode)
     ObjectSetString(0, g_basisModeLabelName, OBJPROP_FONT, "Arial Bold");
     ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_FONTSIZE, 11);
     
-    // Color: use chart foreground color for consistency
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_COLOR, clrWhite);
+    // Color: use dark color for better visibility on light backgrounds (lavender)
+    // رنگ: استفاده از رنگ تیره برای دیده شدن بهتر روی پس‌زمینه روشن (لاوندر)
+    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_COLOR, clrDarkBlue);
     
     // Make sure it's visible
     ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_SELECTABLE, false);
@@ -395,7 +397,7 @@ void UpdateFactorLabel(double factorValue) {
     // Position: top-left corner with minimal space usage (same as step mode)
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_XDISTANCE, 15);
-    ObjectSetInteger(0, g_factorLabelName, OBJPROP_YDISTANCE, 25);
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_YDISTANCE, 25); // First line (temporary display)
     ObjectSetInteger(0, g_factorLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     
     // Font: bold for better visibility (same as step mode)
@@ -472,10 +474,12 @@ void UpdateTH3FrequencyLabel(double frequency) {
     ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, 
         "[ TH3 Freq: " + DoubleToString(frequency, 3) + "%" + stepInfo + " ]");
     
-    // Position: use input parameters for customization
+    // Position: offset below step mode label to prevent overlap
+    // موقعیت: زیر لیبل step mode برای جلوگیری از همپوشانی
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, inpModeLabelCorner);
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, inpModeLabelXDistance);
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, inpModeLabelYDistance);
+    // Add 20 pixels offset to Y position to place below step mode label
+    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, inpModeLabelYDistance + 20);
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     
     // Font: use input parameters for customization
