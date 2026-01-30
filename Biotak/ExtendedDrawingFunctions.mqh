@@ -2847,6 +2847,17 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
 void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice, 
                               const double lowPrice, const double factor, const double stepSize)
 {
+    // Skip drawing High/Low lines when Custom Price mode is active
+    // In Custom Price mode, user defines their own reference point (like other modes)
+    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+        // Delete existing High/Low lines and labels if they exist
+        ObjectDelete(0, objectPrefix + "Factor_High");
+        ObjectDelete(0, objectPrefix + "Factor_Low");
+        ObjectDelete(0, objectPrefix + "Factor_High_Label");
+        ObjectDelete(0, objectPrefix + "Factor_Low_Label");
+        return;
+    }
+    
     // Calculate pip size for tooltip
     double pipSize = (Digits <= 3) ? 0.01 : 0.0001;
     double rangePips = (highPrice - lowPrice) / pipSize;
@@ -3458,6 +3469,353 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
     Print("✅ DrawFactorLevelsAligned: Drew ", levelsDrawn, " levels and ", zoneCount, " zones");
     Print("   halfStep=", DoubleToString(halfStep, Digits), 
           ", zoneHeight=", DoubleToString(zoneHeight, Digits), " (12.5% of halfStep)");
+    #endif
+}
+
+//+------------------------------------------------------------------+
+//| Draw Harmonic Factor levels FROM CENTER (supports Custom Price) |
+//| رسم سطوح Harmonic Factor از مرکز (پشتیبانی از Custom Price)      |
+//| Alternates between base and large steps from center              |
+//+------------------------------------------------------------------+
+void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double centerPrice,
+                                        const double highPrice, const double lowPrice,
+                                        const double factor, const double baseStepSize,
+                                        const double harmonicRatio,
+                                        const int maxLevelsAbove, const int maxLevelsBelow)
+{
+    // Input validation
+    if(StringLen(objectPrefix) == 0 || centerPrice <= 0 || highPrice <= 0 || lowPrice <= 0) {
+        Print("DrawFactorLevelsHarmonicFromCenter: Invalid inputs");
+        return;
+    }
+    if(highPrice <= lowPrice || centerPrice < lowPrice || centerPrice > highPrice) {
+        Print("DrawFactorLevelsHarmonicFromCenter: Invalid price range");
+        return;
+    }
+    if(baseStepSize <= 0 || harmonicRatio < MIN_HARMONIC_RATIO || harmonicRatio > MAX_HARMONIC_RATIO) {
+        Print("DrawFactorLevelsHarmonicFromCenter: Invalid step or ratio");
+        return;
+    }
+    if(maxLevelsAbove < 1 || maxLevelsBelow < 1) {
+        Print("DrawFactorLevelsHarmonicFromCenter: Invalid level counts");
+        return;
+    }
+    
+    // Calculate large step
+    double largeStepSize = baseStepSize * harmonicRatio;
+    
+    // Cleanup old objects
+    ObjectsDeleteAll(0, objectPrefix + "Factor_Harmonic_", -1, -1);
+    
+    bool shouldShowLine = !IsTriggerLevelsEnabled();
+    int levelsDrawn = 0;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("DrawFactorLevelsHarmonicFromCenter: Center=", DoubleToString(centerPrice, Digits),
+          ", BaseStep=", DoubleToString(baseStepSize, Digits),
+          ", LargeStep=", DoubleToString(largeStepSize, Digits),
+          ", MaxAbove=", maxLevelsAbove, ", MaxBelow=", maxLevelsBelow);
+    #endif
+    
+    // Draw center level
+    string centerName = objectPrefix + "Factor_Harmonic_Center";
+    double normalizedCenter = NormalizeDouble(centerPrice, Digits);
+    
+    if(shouldShowLine && ObjectFind(0, centerName) < 0) {
+        if(ObjectCreate(0, centerName, OBJ_HLINE, 0, 0, normalizedCenter)) {
+            ObjectSetInteger(0, centerName, OBJPROP_COLOR, C'255,140,0');  // DarkOrange
+            ObjectSetInteger(0, centerName, OBJPROP_STYLE, STYLE_SOLID);
+            ObjectSetInteger(0, centerName, OBJPROP_WIDTH, 2);
+            ObjectSetInteger(0, centerName, OBJPROP_SELECTABLE, false);
+            ObjectSetInteger(0, centerName, OBJPROP_BACK, false);
+            ObjectSetInteger(0, centerName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+            ObjectSetString(0, centerName, OBJPROP_TOOLTIP,
+                StringFormat("Harmonic Center | %s | F=%.2f | R=%.3f",
+                    DoubleToString(normalizedCenter, Digits), factor, harmonicRatio));
+            levelsDrawn++;
+        }
+    }
+    
+    // Draw levels above center (alternating pattern, respects maxLevelsAbove)
+    double cumulative = 0;
+    int levelsAboveCount = 0;
+    for(int i = 0; i < maxLevelsAbove; i++) {
+        double step = (i % 2 == 0) ? baseStepSize : largeStepSize;
+        cumulative += step;
+        double priceLevel = centerPrice + cumulative;
+        
+        if(priceLevel > highPrice) break;
+        
+        double normalizedPrice = NormalizeDouble(priceLevel, Digits);
+        string levelName = objectPrefix + "Factor_Harmonic_Above_" + IntegerToString(i+1);
+        
+        if(shouldShowLine && ObjectFind(0, levelName) < 0) {
+            if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
+                color levelColor = (i % 2 == 0) ? inpFactorLevelColor : C'100,149,237';  // Base or Large
+                ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+                ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
+                ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+                ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+                ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
+                    StringFormat("Harmonic +%d (%s) | %s",
+                        i+1, (i % 2 == 0 ? "Base" : "Large"), DoubleToString(normalizedPrice, Digits)));
+                levelsDrawn++;
+                levelsAboveCount++;
+            }
+        }
+    }
+    
+    // Draw levels below center (alternating pattern, respects maxLevelsBelow)
+    cumulative = 0;
+    int levelsBelowCount = 0;
+    for(int i = 0; i < maxLevelsBelow; i++) {
+        double step = (i % 2 == 0) ? baseStepSize : largeStepSize;
+        cumulative += step;
+        double priceLevel = centerPrice - cumulative;
+        
+        if(priceLevel < lowPrice) break;
+        
+        double normalizedPrice = NormalizeDouble(priceLevel, Digits);
+        string levelName = objectPrefix + "Factor_Harmonic_Below_" + IntegerToString(i+1);
+        
+        if(shouldShowLine && ObjectFind(0, levelName) < 0) {
+            if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
+                color levelColor = (i % 2 == 0) ? inpFactorLevelColor : C'100,149,237';
+                ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+                ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
+                ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+                ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+                ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
+                    StringFormat("Harmonic -%d (%s) | %s",
+                        i+1, (i % 2 == 0 ? "Base" : "Large"), DoubleToString(normalizedPrice, Digits)));
+                levelsDrawn++;
+                levelsBelowCount++;
+            }
+        }
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ DrawFactorLevelsHarmonicFromCenter: Drew ", levelsDrawn, " levels");
+    Print("   Above=", levelsAboveCount, "/", maxLevelsAbove,
+          ", Below=", levelsBelowCount, "/", maxLevelsBelow);
+    #endif
+}
+
+//+------------------------------------------------------------------+
+//| Draw Factor levels FROM CENTER (supports Custom Price)          |
+//| رسم سطوح Factor از مرکز (پشتیبانی از Custom Price)               |
+//| Draws levels upward and downward from center point               |
+//| Like other modes (TH, SS/LS, M, TP), respects Custom Price      |
+//+------------------------------------------------------------------+
+void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPrice,
+                                const double highPrice, const double lowPrice,
+                                const double factor, const double stepSize,
+                                const int maxLevelsAbove, const int maxLevelsBelow)
+{
+    // Input validation
+    if(StringLen(objectPrefix) == 0) {
+        Print("DrawFactorLevelsFromCenter: Empty object prefix");
+        return;
+    }
+    if(centerPrice <= 0 || highPrice <= 0 || lowPrice <= 0) {
+        Print("DrawFactorLevelsFromCenter: Invalid prices - Center=", centerPrice, 
+              ", High=", highPrice, ", Low=", lowPrice);
+        return;
+    }
+    if(highPrice <= lowPrice) {
+        Print("DrawFactorLevelsFromCenter: Invalid range - High must be > Low");
+        return;
+    }
+    if(centerPrice < lowPrice || centerPrice > highPrice) {
+        Print("DrawFactorLevelsFromCenter: Center price outside range");
+        return;
+    }
+    if(stepSize <= 0) {
+        Print("DrawFactorLevelsFromCenter: Invalid step size: ", stepSize);
+        return;
+    }
+    if(maxLevelsAbove < 1 || maxLevelsBelow < 1) {
+        Print("DrawFactorLevelsFromCenter: Invalid level counts");
+        return;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("DrawFactorLevelsFromCenter: Center=", DoubleToString(centerPrice, Digits),
+          ", High=", DoubleToString(highPrice, Digits), 
+          ", Low=", DoubleToString(lowPrice, Digits),
+          ", StepSize=", DoubleToString(stepSize, Digits),
+          ", MaxAbove=", maxLevelsAbove, ", MaxBelow=", maxLevelsBelow);
+    #endif
+    
+    // Cleanup old zones
+    if(inpShowFactorMidZones) {
+        ObjectsDeleteAll(0, objectPrefix + "Factor_Zone_", -1, -1);
+    }
+    
+    // Calculate halfStep and zoneHeight once (DRY)
+    double halfStep = stepSize / 2.0;
+    double zoneHeight = halfStep * 0.125;  // 12.5% of halfStep
+    
+    int levelsDrawn = 0;
+    int zoneCount = 0;
+    bool shouldShowLine = !IsTriggerLevelsEnabled();  // Cache trigger state
+    
+    // ═══════════════════════════════════════════════════════════════
+    // DRAW CENTER LEVEL (step 0)
+    // رسم سطح مرکزی
+    // ═══════════════════════════════════════════════════════════════
+    string centerLevelName = objectPrefix + "Factor_Center";
+    double normalizedCenter = NormalizeDouble(centerPrice, Digits);
+    
+    if(shouldShowLine) {
+        if(ObjectFind(0, centerLevelName) < 0) {
+            if(ObjectCreate(0, centerLevelName, OBJ_HLINE, 0, 0, normalizedCenter)) {
+                ObjectSetInteger(0, centerLevelName, OBJPROP_COLOR, inpFactorLevelColor);
+                ObjectSetInteger(0, centerLevelName, OBJPROP_STYLE, inpFactorLevelStyle);
+                ObjectSetInteger(0, centerLevelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+                ObjectSetInteger(0, centerLevelName, OBJPROP_SELECTABLE, false);
+                ObjectSetInteger(0, centerLevelName, OBJPROP_BACK, false);
+                ObjectSetInteger(0, centerLevelName, OBJPROP_ZORDER, 1);
+                ObjectSetInteger(0, centerLevelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                ObjectSetString(0, centerLevelName, OBJPROP_TOOLTIP, 
+                    StringFormat("Factor Center | %s | F=%.2f", 
+                        DoubleToString(normalizedCenter, Digits), factor));
+                levelsDrawn++;
+            }
+        }
+    } else {
+        if(ObjectFind(0, centerLevelName) >= 0) {
+            ObjectSetInteger(0, centerLevelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        }
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // DRAW LEVELS ABOVE CENTER (respects maxLevelsAbove)
+    // رسم سطوح بالای مرکز (با احترام به maxLevelsAbove)
+    // ═══════════════════════════════════════════════════════════════
+    int stepAbove = 1;
+    int levelsAboveCount = 0;
+    double prevPrice = normalizedCenter;
+    
+    while(levelsAboveCount < maxLevelsAbove) {
+        double levelPrice = centerPrice + (stepSize * stepAbove);
+        if(levelPrice > highPrice) break;  // Stop at boundary
+        
+        double normalizedPrice = NormalizeDouble(levelPrice, Digits);
+        
+        // Draw zone between previous and current
+        if(inpShowFactorMidZones) {
+            double midPoint = (normalizedPrice + prevPrice) / 2.0;
+            double zoneTop = NormalizeDouble(midPoint + zoneHeight, Digits);
+            double zoneBottom = NormalizeDouble(midPoint - zoneHeight, Digits);
+            
+            if(zoneTop <= highPrice && zoneBottom >= lowPrice) {
+                string zoneName = objectPrefix + "Factor_Zone_Above_" + IntegerToString(stepAbove);
+                if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom,
+                                      inpFactorMidZoneColor, inpFactorZoneStyle,
+                                      inpFactorZoneTransparency)) {
+                    zoneCount++;
+                }
+            }
+        }
+        
+        // Draw level
+        string levelName = objectPrefix + "Factor_Above_" + IntegerToString(stepAbove);
+        if(shouldShowLine) {
+            if(ObjectFind(0, levelName) < 0) {
+                if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
+                    ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
+                    ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
+                    ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+                    ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+                    ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+                    ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 1);
+                    ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                    ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
+                        StringFormat("Factor +%d | %s | F=%.2f",
+                            stepAbove, DoubleToString(normalizedPrice, Digits), factor));
+                    levelsDrawn++;
+                }
+            }
+        } else {
+            if(ObjectFind(0, levelName) >= 0) {
+                ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+            }
+        }
+        
+        prevPrice = normalizedPrice;
+        stepAbove++;
+        levelsAboveCount++;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // DRAW LEVELS BELOW CENTER (respects maxLevelsBelow)
+    // رسم سطوح پایین مرکز (با احترام به maxLevelsBelow)
+    // ═══════════════════════════════════════════════════════════════
+    int stepBelow = 1;
+    int levelsBelowCount = 0;
+    prevPrice = normalizedCenter;
+    
+    while(levelsBelowCount < maxLevelsBelow) {
+        double levelPrice = centerPrice - (stepSize * stepBelow);
+        if(levelPrice < lowPrice) break;  // Stop at boundary
+        
+        double normalizedPrice = NormalizeDouble(levelPrice, Digits);
+        
+        // Draw zone between previous and current
+        if(inpShowFactorMidZones) {
+            double midPoint = (normalizedPrice + prevPrice) / 2.0;
+            double zoneTop = NormalizeDouble(midPoint + zoneHeight, Digits);
+            double zoneBottom = NormalizeDouble(midPoint - zoneHeight, Digits);
+            
+            if(zoneTop <= highPrice && zoneBottom >= lowPrice) {
+                string zoneName = objectPrefix + "Factor_Zone_Below_" + IntegerToString(stepBelow);
+                if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom,
+                                      inpFactorMidZoneColor, inpFactorZoneStyle,
+                                      inpFactorZoneTransparency)) {
+                    zoneCount++;
+                }
+            }
+        }
+        
+        // Draw level
+        string levelName = objectPrefix + "Factor_Below_" + IntegerToString(stepBelow);
+        if(shouldShowLine) {
+            if(ObjectFind(0, levelName) < 0) {
+                if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
+                    ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
+                    ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
+                    ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+                    ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+                    ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
+                    ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 1);
+                    ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                    ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
+                        StringFormat("Factor -%d | %s | F=%.2f",
+                            stepBelow, DoubleToString(normalizedPrice, Digits), factor));
+                    levelsDrawn++;
+                }
+            }
+        } else {
+            if(ObjectFind(0, levelName) >= 0) {
+                ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+            }
+        }
+        
+        prevPrice = normalizedPrice;
+        stepBelow++;
+        levelsBelowCount++;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ DrawFactorLevelsFromCenter: Drew ", levelsDrawn, " levels and ", zoneCount, " zones");
+    Print("   Center=", DoubleToString(normalizedCenter, Digits),
+          ", Above=", levelsAboveCount, "/", maxLevelsAbove, 
+          ", Below=", levelsBelowCount, "/", maxLevelsBelow);
     #endif
 }
 

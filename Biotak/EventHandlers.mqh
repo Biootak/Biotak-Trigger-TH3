@@ -209,21 +209,6 @@ int OnInitHandler() {
     // راه‌اندازی سیستم کش ATR
     InitializeATRCache();
     
-    // FIX: Ensure Custom Price is disabled if starting in Factor Step mode
-    if(GetCurrentStepMode() == FACTOR_STEP) {
-         if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
-             ObjectDelete(0, g_customPriceHorizontalLineName);
-             g_customPriceLineCreated = false;
-         }
-         // Reset start point type if it was set to Custom Price
-         if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-             g_thStartPointType = inpTHStartPointType;
-             if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-                 g_thStartPointType = TH_START_POINT_MIDPOINT;
-             }
-         }
-    }
-    
     // Update lock status label on chart (shows 🔒 TF when locked)
     UpdateLockStatusLabel();
 
@@ -796,13 +781,14 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
         
         case FACTOR_STEP:
         {
-            // Validate Historical High/Low before proceeding
-            if(g_highestHigh <= 0 || g_lowestLow <= 0 || g_highestHigh <= g_lowestLow) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("FACTOR_STEP: Invalid historical range - High=", g_highestHigh, ", Low=", g_lowestLow);
-                #endif
-                return;
-            }
+            // ═══════════════════════════════════════════════════════════
+            // FACTOR MODE: Uses same structure as other modes
+            // حالت Factor: از همان ساختار سایر مدها استفاده می‌کند
+            // ═══════════════════════════════════════════════════════════
+            
+            // Calculate common step data (like other modes)
+            StepCalculationData data;
+            if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
             // Get Factor value - priority: keyboard override > input parameter > auto
             double factorValue;
@@ -818,17 +804,18 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             }
             
             // Validate and clamp Factor range (minimum 0.01, maximum 10000)
-            // Supports 2 decimal places for fine-grained control
             factorValue = NormalizeDouble(MathMax(0.01, MathMin(10000, factorValue)), 2);
             
             #ifdef ENABLE_DEBUG_LOGS
             string modeStr = (g_factorValueOverride > 0) ? "KEYBOARD" : 
                             ((inpFactorMode == FACTOR_MODE_AUTO) ? "AUTO" : "MANUAL");
-            Print("FACTOR_STEP: Mode=", modeStr, ", Factor=", DoubleToString(factorValue, 2), 
-                  ", High=", g_highestHigh, ", Low=", g_lowestLow);
+            Print("FACTOR_STEP: Mode=", modeStr, ", Factor=", DoubleToString(factorValue, 2));
+            Print("   Center=", DoubleToString(data.midpointPrice, Digits),
+                  " (", (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE ? "Custom" : "Midpoint"), ")");
+            Print("   MaxLevels: Above=", data.maxLevelsAbove, ", Below=", data.maxLevelsBelow);
             #endif
             
-            // FIX: Show Factor label when entering Factor mode (not just on keyboard change)
+            // Show Factor label
             UpdateFactorLabel(factorValue);
             
             // Check if Harmonic Alternating Pattern is enabled
@@ -836,15 +823,6 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                 // ═══════════════════════════════════════════════════════════
                 // HARMONIC MODE: Alternating pattern with base and large steps
                 // ═══════════════════════════════════════════════════════════
-                
-                // Runtime conflict check: Custom Price Mode
-                if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-                    #ifdef ENABLE_DEBUG_LOGS
-                    Print("⚠️ HARMONIC MODE: Custom Price detected");
-                    Print("   Using Historical High/Low midpoint instead");
-                    Print("   Custom Price is ignored in Harmonic Mode");
-                    #endif
-                }
                 
                 // Validate harmonic ratio with strict bounds
                 double harmonicRatio = inpHarmonicRatio;
@@ -865,7 +843,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                 // Normalize to 3 decimal places
                 harmonicRatio = NormalizeDouble(harmonicRatio, 3);
                 
-                // Calculate base step size (using Factor × 2 for symmetry)
+                // Calculate base step size
                 double baseStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
                 if(baseStepSize <= 0) {
                     #ifdef ENABLE_DEBUG_LOGS
@@ -893,9 +871,11 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                       " (", DoubleToString(baseStepSize * harmonicRatio / Point, 1), " pips)");
                 #endif
                 
-                // Draw Harmonic Alternating levels
-                DrawFactorLevelsHarmonic(objectPrefix, g_highestHigh, g_lowestLow, 
-                                        factorValue, baseStepSize, harmonicRatio);
+                // Draw Harmonic Alternating levels from center (like other modes)
+                DrawFactorLevelsHarmonicFromCenter(objectPrefix, data.midpointPrice, 
+                                                   g_highestHigh, g_lowestLow,
+                                                   factorValue, baseStepSize, harmonicRatio,
+                                                   data.maxLevelsAbove, data.maxLevelsBelow);
                 
             } else {
                 // ═══════════════════════════════════════════════════════════
@@ -917,12 +897,15 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                       " (", DoubleToString(factorStepSize / Point, 1), " pips)");
                 #endif
                 
-                // Draw Factor levels with perfect equal spacing (aligned to boundaries)
-                DrawFactorLevelsAligned(objectPrefix, g_highestHigh, g_lowestLow, factorValue, factorStepSize);
+                // Draw Factor levels from center (like other modes)
+                DrawFactorLevelsFromCenter(objectPrefix, data.midpointPrice, 
+                                          g_highestHigh, g_lowestLow, 
+                                          factorValue, factorStepSize,
+                                          data.maxLevelsAbove, data.maxLevelsBelow);
             }
             
             // Also draw Historical High/Low reference lines
-            // FIX: Pass correct step size (not 0)
+            // NOTE: Boundary lines always use actual historical high/low
             double referenceStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
             DrawFactorBoundaryLines(objectPrefix, g_highestHigh, g_lowestLow, factorValue, referenceStepSize);
             break;
@@ -1094,19 +1077,6 @@ void RedrawAllObjects(bool force_redraw=false)
     string overrideFlagName = "Biotak_CustomPriceOverride_" + s_cachedSymbol;
     bool lineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
     
-    // FIX: Force disable Custom Price in Factor Step mode
-    if(GetCurrentStepMode() == FACTOR_STEP) {
-        if(lineExists) {
-            ObjectDelete(0, g_customPriceHorizontalLineName);
-            lineExists = false;
-        }
-        g_customPriceLineDragging = false;
-        // Reset start point type if it was set to Custom Price
-        if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-             g_thStartPointType = TH_START_POINT_MIDPOINT; // Safe default
-        }
-    }
-    
     double currentLinePrice = lineExists ? ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0) : 0.0;
 
     // Check if custom price line is being dragged (live update)
@@ -1171,12 +1141,13 @@ void RedrawAllObjects(bool force_redraw=false)
     
     // OPTIMIZATION: Only check GlobalVariable if not currently dragging
     // During drag, we already have the latest price from the line
-    if(!g_customPriceLineDragging && GetCurrentStepMode() != FACTOR_STEP) {
+    if(!g_customPriceLineDragging) {
         // ═══════════════════════════════════════════════════════════════════
         // Custom Price Priority Logic (RedrawAllObjects):
         // 1. If keyboard override is active (user pressed C) → use GlobalVariable
         // 2. If input parameter is set and no keyboard override → use input parameter
         // 3. If only GlobalVariable exists → use it
+        // NOTE: Factor Mode now supports Custom Price (like other modes)
         // ═══════════════════════════════════════════════════════════════════
         
         bool hasGlobalVar = GlobalVariableCheck(gvarName);
@@ -1437,14 +1408,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         
         if(lparam == customKeyCode)
         {
-            // Disable Custom Price in Factor Step mode
-            if(GetCurrentStepMode() == FACTOR_STEP) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ Custom Price is disabled in Factor Step mode.");
-                #endif
-                return;
-            }
-
+            // Custom Price is now supported in all modes including Factor Mode
+            
             g_waitingForCustomPriceClick = true;
             g_customPriceKeyboardOverride = true; // User pressed C - override input parameter
             
@@ -1592,24 +1557,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Set override
             g_stepModeOverride = (int)newMode;
             
-            // FIX: Disable Custom Price in Factor Step mode
-            if(newMode == FACTOR_STEP) {
-                if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
-                    ObjectDelete(0, g_customPriceHorizontalLineName);
-                    g_customPriceLineCreated = false;
-                }
-                
-                // Reset start point type if it was set to Custom Price
-                if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-                    // Revert to input default
-                    g_thStartPointType = inpTHStartPointType;
-                    
-                    // If input itself is Custom Price, force a safe fallback (e.g. Midpoint) for Factor Mode
-                    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-                        g_thStartPointType = TH_START_POINT_MIDPOINT;
-                    }
-                }
-            }
+            // Custom Price is now supported in all modes including Factor Mode
+            // No need to reset start point type
             
             // Persist state per chart
             string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
@@ -2123,13 +2072,6 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // Handle object click event for the horizontal line (replaces double-click event)
     if(id == CHARTEVENT_OBJECT_CLICK && sparam == g_customPriceHorizontalLineName)
     {
-        // FIX: Disable Custom Price in Factor Step mode
-        if(GetCurrentStepMode() == FACTOR_STEP) {
-            ObjectDelete(0, g_customPriceHorizontalLineName);
-            g_customPriceLineCreated = false;
-            return;
-        }
-
         // Check if this is a double-click (two clicks within 300ms)
         uint currentTickCount = GetTickCount();
         bool isDoubleClick = (currentTickCount - g_lastClickTickCount < 300); // 300 milliseconds threshold
@@ -2178,16 +2120,6 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // Handle object drag event for custom price line
     if(id == CHARTEVENT_OBJECT_DRAG && sparam == g_customPriceHorizontalLineName)
     {
-        // FIX: Disable Custom Price in Factor Step mode
-        if(GetCurrentStepMode() == FACTOR_STEP) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ Custom Price is disabled in Factor Step mode.");
-            #endif
-            ObjectDelete(0, g_customPriceHorizontalLineName);
-            g_customPriceLineCreated = false;
-            return;
-        }
-
         // Get the current price from the horizontal line
         double draggedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
         
