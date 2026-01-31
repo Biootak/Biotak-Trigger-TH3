@@ -448,3 +448,62 @@ const double TH3_TEST_FREQUENCIES[] = {
 };
 
 const int TH3_FREQUENCY_COUNT = 76; // 38 base + 38 geometric means (extended to 120%)
+
+//+------------------------------------------------------------------+
+//| PIPELINE ARCHITECTURE STRUCTS (Added for Modular Refactoring)    |
+//| ساختارهای معماری پایپ‌لاین (برای ریفکتورینگ ماژولار)            |
+//+------------------------------------------------------------------+
+
+// 1. Raw Calculation Data (خروجی لایه محاسبات)
+struct SLevelRawData {
+    double price;           // قیمت سطح
+    int logicalStep;        // شماره گام منطقی (مثلاً 0, 1, -1)
+    string label;           // برچسب اختیاری
+    int stepTypeIndex;      // نوع گام (برای مودهای SS/LS یا Factor)
+};
+
+// 2. Render Information for Lines (اطلاعات نهایی برای رسم خط)
+struct SLineRenderInfo {
+    bool isVisible;         // آیا باید رسم شود؟
+    string name;            // نام یکتای آبجکت
+    double price;           // قیمت
+    color clr;              // رنگ
+    ENUM_LINE_STYLE style;  // استایل
+    int width;              // ضخامت
+    string tooltip;         // تول‌تیپ
+    bool selectable;        // قابل انتخاب بودن
+    bool selected;          // وضعیت انتخاب
+    int zOrder;             // اولویت نمایش
+};
+
+// 3. Render Information for Zones (اطلاعات نهایی برای رسم زون)
+struct SZoneRenderInfo {
+    bool isVisible;         // آیا باید رسم شود؟
+    string name;            // نام یکتای آبجکت
+    double topPrice;        // قیمت بالا
+    double bottomPrice;     // قیمت پایین
+    color clr;              // رنگ پس‌زمینه
+    int transparency;       // شفافیت (برای Rectangle Label اگر نیاز شد، فعلا Rect ساده است)
+    bool filled;            // توپر بودن
+};
+
+// 4. Configuration for Styling (تنظیمات استایل‌دهی)
+struct SStyleConfig {
+    // Structure Settings
+    bool showStructure;
+    color structColorL1;
+    ENUM_LINE_STYLE structStyleL1;
+    int structWidthL1;
+    int baseMultiplier;
+    
+    // Trigger Settings
+    bool showTrigger;
+    color triggerColor;
+    ENUM_LINE_STYLE triggerStyle;
+    int triggerWidth;
+    
+    // Zone Settings
+    bool showZones;
+    int zoneTransparency;
+    double zoneHeightPercent; // درصد ارتفاع زون نسبت به گام
+};

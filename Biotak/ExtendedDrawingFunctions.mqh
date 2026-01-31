@@ -2871,8 +2871,11 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     #endif
 }
 
+#include "DrawingPipeline.mqh" // Include the new pipeline
+
 //+------------------------------------------------------------------+
 //| Draw TH-style levels with step counter (for E and TP modes)     |
+//| REFACTORED: Now uses Pipeline Architecture                      |
 //| Matches Java drawTHLevels (line 76-122)                         |
 //+------------------------------------------------------------------+
 void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice, 
@@ -2889,209 +2892,66 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // Note: ClearAllLevels is called in DrawLevelsBasedOnMode before this function
     
     // ═══════════════════════════════════════════════════════════════
-    // CLEANUP OLD ZONES
-    // پاکسازی محدوده‌های قدیمی
+    // PIPELINE PHASE 1: CONFIGURATION
     // ═══════════════════════════════════════════════════════════════
-    // Use unified zone settings for all modes
-    bool showZones = inpShowMidZones;
-    int zoneTransparency = inpMidZoneTransparency;
+    SStyleConfig config;
     
-    if(showZones) {
-        ObjectsDeleteAll(0, objectPrefix + modeName + "_Zone_", -1, -1);
-    }
+    // Structure Settings
+    config.showStructure = inpShowStructureTHLines;
+    config.structColorL1 = inpStructureTHLineLevel1Color;
+    config.structStyleL1 = inpStructureTHLineLevel1Style;
+    config.structWidthL1 = inpStructureTHLineLevel1Width;
+    config.baseMultiplier = GetValidatedBaseMultiplier();
+    
+    // Trigger Settings
+    config.showTrigger = IsTriggerLevelsEnabled();
+    config.triggerColor = inpTriggerTHLevelColor;
+    config.triggerStyle = inpTriggerTHLevelStyle;
+    config.triggerWidth = inpTriggerTHLevelWidth;
+    
+    // Zone Settings
+    config.showZones = inpShowMidZones;
+    config.zoneTransparency = inpMidZoneTransparency;
+    config.zoneHeightPercent = 0.125; // Standard 12.5%
+    
+    // Counts
+    int countAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
+    int countBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
     
     // ═══════════════════════════════════════════════════════════════
-    // CALCULATE zoneHeight ONCE (matching Factor Mode)
-    // محاسبه zoneHeight یکبار (مطابق Factor Mode)
-    // Zone height = 12.5% of halfStep = (stepSizePrice / 2.0) * ZONE_HEIGHT_PERCENTAGE
+    // PIPELINE PHASE 2: CALCULATION
     // ═══════════════════════════════════════════════════════════════
-    const double ZONE_HEIGHT_PERCENTAGE = 0.125;  // 12.5% constant
-    double zoneHeight = (stepSizePrice / 2.0) * ZONE_HEIGHT_PERCENTAGE;
+    SLevelRawData levels[];
     
-    // Use adaptive level counts if provided, otherwise use input parameters
-    int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
-    int effectiveMaxBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
+    // Determine limits based on mode
+    double maxPriceLimit = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) ? 0 : g_highestHigh;
+    double minPriceLimit = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) ? 0 : g_lowestLow;
+    bool ignoreLimits = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     
-    // OPTIMIZATION: Cache IsTriggerLevelsEnabled() result BEFORE the loops
-    bool triggerEnabled = IsTriggerLevelsEnabled();
+    CDrawingPipeline::CalculateLinearLevels(midpointPrice, stepSizePrice, countAbove, countBelow, 
+                                           maxPriceLimit, minPriceLimit, ignoreLimits, levels);
     
-    // Get base multiplier for structure levels (used in zone color logic)
-    int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
+    // ═══════════════════════════════════════════════════════════════
+    // PIPELINE PHASE 3: STYLE RESOLUTION
+    // ═══════════════════════════════════════════════════════════════
+    SLineRenderInfo lines[];
+    SZoneRenderInfo zones[];
     
-    // Draw level at midpoint (step 0)
-    color midpointColor;
-    ENUM_LINE_STYLE midpointStyle;
-    int midpointWidth;
-    // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
-    if(GetPathForLevelOptimized(0, midpointColor, midpointStyle, midpointWidth, triggerEnabled)) {
-        // Use structure/trigger path if available
-    } else {
-        // Use default structure L1 style
-        midpointColor = inpStructureTHLineLevel1Color;
-        midpointStyle = inpStructureTHLineLevel1Style;
-        midpointWidth = inpStructureTHLineLevel1Width;
-    }
+    // Use Linear Resolver to get correct Zone Logic
+    CDrawingPipeline::ResolveStylesLinear(levels, stepSizePrice, config, objectPrefix + modeName + "_", lines, zones);
     
-    string midpointName = objectPrefix + modeName + "_Midpoint_0";
-    if(ObjectFind(0, midpointName) < 0) {
-        ObjectCreate(0, midpointName, OBJ_HLINE, 0, 0, midpointPrice);
-    }
-    ObjectSetInteger(0, midpointName, OBJPROP_COLOR, midpointColor);
-    ObjectSetInteger(0, midpointName, OBJPROP_STYLE, midpointStyle);
-    ObjectSetInteger(0, midpointName, OBJPROP_WIDTH, midpointWidth);
-    ObjectSetInteger(0, midpointName, OBJPROP_SELECTABLE, false);
-    ObjectSetInteger(0, midpointName, OBJPROP_SELECTED, false);
-    ObjectSetDouble(0, midpointName, OBJPROP_PRICE, midpointPrice);
-    ObjectSetString(0, midpointName, OBJPROP_TOOLTIP, 
-                   modeName + " Midpoint (Start) - " + DoubleToString(midpointPrice, Digits));
+    // ═══════════════════════════════════════════════════════════════
+    // PIPELINE PHASE 4: RENDERING
+    // ═══════════════════════════════════════════════════════════════
     
-    // Draw levels above midpoint
-    int stepCountAbove = 1;
-    int levelCountAbove = 0;
-    int zoneCountAbove = 0;  // Track zones drawn above
-    double priceAbove = midpointPrice + stepSizePrice;
-    double lastDrawnPriceAbove = midpointPrice;  // Track last actually drawn level
+    // Clear old objects first (using the unified cleaner)
+    CDrawingPipeline::Cleanup(objectPrefix + modeName + "_");
     
-    // In Custom Price Mode, ignore historical bounds and draw exact count
-    // In other modes, respect historical high boundary
-    while(levelCountAbove < effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceAbove <= g_highestHigh)) {
-        // Get path for this level (matching Java line 97)
-        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
-        color levelColor;
-        ENUM_LINE_STYLE levelStyle;
-        int levelWidth;
-        
-        if(GetPathForLevelOptimized(stepCountAbove, levelColor, levelStyle, levelWidth, triggerEnabled)) {
-            string levelName = objectPrefix + modeName + "_Above_" + IntegerToString(stepCountAbove);
-            
-            if(ObjectFind(0, levelName) < 0) {
-                ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, priceAbove);
-            }
-            
-            ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
-            ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
-            ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
-            ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
-            ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
-            ObjectSetDouble(0, levelName, OBJPROP_PRICE, priceAbove);
-            ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
-                           modeName + " Level +" + IntegerToString(stepCountAbove) + 
-                           " (" + DoubleToString(priceAbove, Digits) + ")");
-            
-            levelCountAbove++;
-            
-            // ═══════════════════════════════════════════════════════════
-            // DRAW MID-RANGE ZONE (AFTER drawing this level)
-            // رسم محدوده میانی (بعد از رسم این سطح)
-            // 
-            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
-            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
-            // 
-            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
-            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
-            // ═══════════════════════════════════════════════════════════
-            if(showZones) {
-                // Get zone color - use current level's color with SAME logic as level drawing
-                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
-                color zoneColorForLevel = GetZoneColorForLevel(stepCountAbove, triggerEnabled, baseMultiplier);
-                
-                // If clrNONE returned, use the level's own color
-                if(zoneColorForLevel == clrNONE) {
-                    zoneColorForLevel = levelColor;  // Use same color as level
-                }
-                
-                // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + modeName + "_Zone_Above_" + IntegerToString(stepCountAbove);
-                if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceAbove, zoneHeight,
-                                       zoneColorForLevel, zoneTransparency)) {
-                    zoneCountAbove++;
-                }
-            }
-            
-            // Update last drawn price for next zone
-            lastDrawnPriceAbove = priceAbove;
-        }
-        
-        priceAbove += stepSizePrice;
-        stepCountAbove++;
-    }
-    
-    // Draw levels below midpoint
-    int stepCountBelow = 1;
-    int levelCountBelow = 0;
-    int zoneCountBelow = 0;  // Track zones drawn below
-    double priceBelow = midpointPrice - stepSizePrice;
-    double lastDrawnPriceBelow = midpointPrice;  // Track last actually drawn level
-    
-    // In Custom Price Mode, ignore historical bounds and draw exact count
-    // In other modes, respect historical low boundary
-    while(levelCountBelow < effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || priceBelow >= g_lowestLow)) {
-        // Get path for this level (matching Java line 112)
-        // OPTIMIZATION: Use GetPathForLevelOptimized with cached triggerEnabled
-        color levelColor;
-        ENUM_LINE_STYLE levelStyle;
-        int levelWidth;
-        
-        if(GetPathForLevelOptimized(stepCountBelow, levelColor, levelStyle, levelWidth, triggerEnabled)) {
-            string levelName = objectPrefix + modeName + "_Below_" + IntegerToString(stepCountBelow);
-            
-            if(ObjectFind(0, levelName) < 0) {
-                ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, priceBelow);
-            }
-            
-            ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
-            ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
-            ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
-            ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
-            ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
-            ObjectSetDouble(0, levelName, OBJPROP_PRICE, priceBelow);
-            ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
-                           modeName + " Level -" + IntegerToString(stepCountBelow) + 
-                           " (" + DoubleToString(priceBelow, Digits) + ")");
-            
-            levelCountBelow++;
-            
-            // ═══════════════════════════════════════════════════════════
-            // DRAW MID-RANGE ZONE (AFTER drawing this level)
-            // رسم محدوده میانی (بعد از رسم این سطح)
-            // 
-            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
-            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
-            // 
-            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
-            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
-            // ═══════════════════════════════════════════════════════════
-            if(showZones) {
-                // Get zone color - use current level's color with SAME logic as level drawing
-                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
-                color zoneColorForLevel = GetZoneColorForLevel(stepCountBelow, triggerEnabled, baseMultiplier);
-                
-                // If clrNONE returned, use the level's own color
-                if(zoneColorForLevel == clrNONE) {
-                    zoneColorForLevel = levelColor;  // Use same color as level
-                }
-                
-                // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + modeName + "_Zone_Below_" + IntegerToString(stepCountBelow);
-                if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceBelow, zoneHeight,
-                                       zoneColorForLevel, zoneTransparency)) {
-                    zoneCountBelow++;
-                }
-            }
-            
-            // Update last drawn price for next zone
-            lastDrawnPriceBelow = priceBelow;
-        }
-        
-        priceBelow -= stepSizePrice;
-        stepCountBelow++;
-    }
+    // Render the batch
+    CDrawingPipeline::RenderBatch(lines, zones);
     
     #ifdef ENABLE_DEBUG_LOGS
-    if(showZones) {
-        Print("✅ DrawTHLevelsWithStep (", modeName, "): Drew ", zoneCountAbove, 
-              " zones above, ", zoneCountBelow, " zones below");
-    }
+    Print("✅ DrawTHLevelsWithStep (Pipeline): Rendered ", ArraySize(lines), " lines and ", ArraySize(zones), " zones.");
     #endif
 }
 
