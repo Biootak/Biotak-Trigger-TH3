@@ -508,5 +508,52 @@ struct SStyleConfig {
     // Zone Settings
     bool showZones;
     int zoneTransparency;
-    double zoneHeightPercent; // درصد ارتفاع زون نسبت به گام
+    double zoneHeightPercent; // درصد ارتفاع زون نسبت به گام (0.0-1.0)
+};
+
+//+------------------------------------------------------------------+
+//| STRUCTURE: Level Classification Result                           |
+//| نتیجه طبقه‌بندی سطح (Active/Inactive, Structure/Trigger)         |
+//+------------------------------------------------------------------+
+struct SLevelClassification {
+    bool isActive;        // آیا این سطح فعال است؟ (باید در محاسبات لحاظ شود)
+    bool isStructure;     // آیا سطح Structure است؟
+    color levelColor;     // رنگ سطح
+    int style;            // استایل خط (STYLE_SOLID, STYLE_DOT, etc.)
+    int width;            // عرض خط (1-5)
+};
+
+//+------------------------------------------------------------------+
+//| STRUCTURE: Zone Geometry Data                                    |
+//| داده‌های هندسی زون (مستقل از رسم)                                |
+//+------------------------------------------------------------------+
+struct SZoneGeometry {
+    bool isValid;         // آیا این زون معتبر است؟
+    double topPrice;      // قیمت بالای زون (normalized)
+    double bottomPrice;   // قیمت پایین زون (normalized)
+    double midPoint;      // نقطه میانی بین دو سطح
+    int linkedLevelIndex; // ایندکس سطحی که این زون به آن متصل است
+};
+
+//+------------------------------------------------------------------+
+//| STRUCTURE: Zone Validation Result                                |
+//| نتیجه اعتبارسنجی زون                                             |
+//+------------------------------------------------------------------+
+struct SZoneValidationResult {
+    bool isValid;         // آیا زون معتبر است؟
+    string errorMessage;  // پیام خطا (در صورت عدم اعتبار)
+    int errorCode;        // کد خطا (0 = موفق)
+};
+
+//+------------------------------------------------------------------+
+//| ENUM: Zone Validation Error Codes                                |
+//| کدهای خطای اعتبارسنجی زون                                        |
+//+------------------------------------------------------------------+
+enum ENUM_ZONE_ERROR {
+    ZONE_ERROR_NONE = 0,              // بدون خطا
+    ZONE_ERROR_INVALID_PRICES = 1,    // قیمت‌های نامعتبر
+    ZONE_ERROR_INVALID_HEIGHT = 2,    // ارتفاع نامعتبر
+    ZONE_ERROR_EQUAL_PRICES = 3,      // قیمت‌های برابر
+    ZONE_ERROR_INVERTED_BOUNDS = 4,   // مرزهای معکوس (top < bottom)
+    ZONE_ERROR_OUT_OF_RANGE = 5       // خارج از محدوده معقول
 };

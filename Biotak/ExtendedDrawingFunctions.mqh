@@ -2933,8 +2933,8 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     double minPriceLimit = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) ? 0 : g_lowestLow;
     bool ignoreLimits = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     
-    CDrawingPipeline::CalculateLinearLevels(midpointPrice, stepSizePrice, countAbove, countBelow, 
-                                           maxPriceLimit, minPriceLimit, ignoreLimits, levels);
+    CalculateLinearLevels(midpointPrice, stepSizePrice, countAbove, countBelow, 
+                         maxPriceLimit, minPriceLimit, ignoreLimits, levels);
     
     // ═══════════════════════════════════════════════════════════════
     // PIPELINE PHASE 3: STYLE RESOLUTION
@@ -2943,17 +2943,17 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     SZoneRenderInfo zones[];
     
     // Use Linear Resolver to get correct Zone Logic
-    CDrawingPipeline::ResolveStylesLinear(levels, stepSizePrice, config, objectPrefix + modeName + "_", lines, zones);
+    ResolveStylesLinear(levels, stepSizePrice, config, objectPrefix + modeName + "_", lines, zones);
     
     // ═══════════════════════════════════════════════════════════════
     // PIPELINE PHASE 4: RENDERING
     // ═══════════════════════════════════════════════════════════════
     
     // Clear old objects first (using the unified cleaner)
-    CDrawingPipeline::Cleanup(objectPrefix + modeName + "_");
+    Cleanup(objectPrefix + modeName + "_");
     
     // Render the batch
-    CDrawingPipeline::RenderBatch(lines, zones);
+    RenderBatch(lines, zones);
     
     #ifdef ENABLE_DEBUG_LOGS
     Print("✅ DrawTHLevelsWithStep (Pipeline): Rendered ", ArraySize(lines), " lines and ", ArraySize(zones), " zones.");
