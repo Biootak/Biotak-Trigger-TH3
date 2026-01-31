@@ -30,6 +30,17 @@ int OnInitHandler() {
         g_triggerLevelsEnabled = inpShowTriggerTHLevels;
     }
     
+    // Initialize Lines visibility state - restore from GlobalVariable or use input parameter
+    string linesGvarName = "Biotak_LinesVisible_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(linesGvarName)) {
+        // Restore saved state
+        g_linesVisible = (bool)GlobalVariableGet(linesGvarName);
+        GlobalVariableTemp(linesGvarName); // Ignore failure - not critical
+    } else {
+        // First time - use input parameter
+        g_linesVisible = inpShowLines;
+    }
+    
     // Validate all input parameters using modular validator
     int validationResult = ValidateInputs();
     if(validationResult != INIT_SUCCEEDED) {
@@ -346,6 +357,13 @@ void OnDeinitHandler(const int reason) {
             GlobalVariableDel(factorGvarName);
         }
         g_factorValueOverride = 0.0;  // Clear in-memory override
+        
+        // Reset Lines visibility override (keyboard L key)
+        string linesGvarName = "Biotak_LinesVisible_" + IntegerToString(ChartID());
+        if(GlobalVariableCheck(linesGvarName)) {
+            GlobalVariableDel(linesGvarName);
+        }
+        // Note: g_linesVisible will be reset to inpShowLines in OnInit
         
         // Set flag to update TH3 objects in OnInit
         string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + IntegerToString(ChartID());
@@ -1281,6 +1299,10 @@ void RedrawAllObjects(bool force_redraw=false)
         g_redrawTHLevelsNeeded = false;
     }
 
+    // CRITICAL: Apply lines visibility state after redraw
+    // اعمال وضعیت نمایش خطوط بعد از redraw
+    ApplyLinesVisibility();
+
     CheckAlerts(objectPrefix, g_currentPrice);
 }
 
@@ -1361,6 +1383,52 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     return rates_total;
 }
 
+//+------------------------------------------------------------------+
+//| Apply Lines Visibility State to All Line Objects                 |
+//| اعمال وضعیت نمایش خطوط به همه اشیاء خط                          |
+//|                                                                  |
+//| Called after RedrawAllObjects to ensure g_linesVisible is       |
+//| respected for all line objects (HLINE and TREND)                 |
+//+------------------------------------------------------------------+
+void ApplyLinesVisibility()
+{
+    if(!g_initialized) return;
+    
+    int total = ObjectsTotal(0, -1, -1);
+    int linesUpdated = 0;
+    
+    for(int i = 0; i < total; i++)
+    {
+        string objName = ObjectName(0, i, -1, -1);
+        
+        // Only affect TH level lines (with prefix)
+        if(StringFind(objName, inpObjectPrefix) == 0)
+        {
+            // Check if it's a line object (HLINE or TREND)
+            int objType = (int)ObjectGetInteger(0, objName, OBJPROP_TYPE);
+            if(objType == OBJ_HLINE || objType == OBJ_TREND)
+            {
+                if(g_linesVisible)
+                {
+                    ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                }
+                else
+                {
+                    ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                }
+                linesUpdated++;
+            }
+        }
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(linesUpdated > 0) {
+        Print("✅ ApplyLinesVisibility: Updated ", linesUpdated, " lines to ", 
+              (g_linesVisible ? "VISIBLE" : "HIDDEN"));
+    }
+    #endif
+}
+
 void OnChartEventHandler(const int id, const long &lparam, const double &dparam, const string &sparam)
 {
     // Handle key press events
@@ -1424,6 +1492,54 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 RedrawAllObjects(true);
             }
             ChartRedraw(); // Redraw chart to apply visual changes
+        }
+        
+        // Handle lines toggle key (L)
+        string mutableLinesKey = inpLinesToggleKey;
+        StringToUpper(mutableLinesKey);
+        int linesKeyCode = StringGetCharacter(mutableLinesKey, 0);
+        
+        if(lparam == linesKeyCode)
+        {
+            // Toggle lines visibility
+            g_linesVisible = !g_linesVisible;
+            
+            // Save state to GlobalVariable for persistence
+            string gvar_name = "Biotak_LinesVisible_" + IntegerToString(ChartID());
+            GlobalVariableSet(gvar_name, g_linesVisible ? 1.0 : 0.0);
+            GlobalVariableTemp(gvar_name);
+            
+            // CRITICAL: Update existing line objects immediately (fast path)
+            // بروزرسانی فوری اشیاء موجود (مسیر سریع)
+            int total = ObjectsTotal(0, -1, -1);
+            for(int i = 0; i < total; i++)
+            {
+                string objName = ObjectName(0, i, -1, -1);
+                
+                // Only affect TH level lines (with prefix)
+                if(StringFind(objName, inpObjectPrefix) == 0)
+                {
+                    // Check if it's a line object (HLINE or TREND)
+                    int objType = (int)ObjectGetInteger(0, objName, OBJPROP_TYPE);
+                    if(objType == OBJ_HLINE || objType == OBJ_TREND)
+                    {
+                        if(g_linesVisible)
+                        {
+                            ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                        }
+                        else
+                        {
+                            ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                        }
+                    }
+                }
+            }
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("📊 Lines ", (g_linesVisible ? "VISIBLE" : "HIDDEN"));
+            #endif
+            
+            ChartRedraw();
         }
         
         // Handle custom price key
@@ -1867,6 +1983,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // Reset trigger levels to input parameter
             g_triggerLevelsEnabled = inpShowTriggerTHLevels;
             
+            // Reset lines visibility to input parameter
+            g_linesVisible = inpShowLines;
+            
             // Reset TH3 frequency to input parameter default
             g_th3FrequencyOverride = 0;
             g_th3FrequencyIndex = 24; // Reset to default (28.125%)
@@ -1890,6 +2009,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             if(GlobalVariableCheck("Biotak_LockTF_" + chartIdStr)) GlobalVariableDel("Biotak_LockTF_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_LockTFPeriod_" + chartIdStr)) GlobalVariableDel("Biotak_LockTFPeriod_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_TriggerLevels_" + chartIdStr)) GlobalVariableDel("Biotak_TriggerLevels_" + chartIdStr);
+            if(GlobalVariableCheck("Biotak_LinesVisible_" + chartIdStr)) GlobalVariableDel("Biotak_LinesVisible_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_CustomPriceOverride_" + symbolName)) GlobalVariableDel("Biotak_CustomPriceOverride_" + symbolName);
             if(GlobalVariableCheck("Biotak_TH3Freq_" + chartIdStr)) GlobalVariableDel("Biotak_TH3Freq_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_TH3FreqIdx_" + chartIdStr)) GlobalVariableDel("Biotak_TH3FreqIdx_" + chartIdStr);

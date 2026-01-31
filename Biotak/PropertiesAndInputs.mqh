@@ -21,6 +21,7 @@ input string inpObjectPrefix = "THLevels";  // Object Prefix
 input string Group_Separator_Hotkeys = "──── Keyboard Shortcuts ────";
 input group "Hotkeys"
 input string inpHideKey = "F";  // Hide/Show All Levels
+input string inpLinesToggleKey = "L";  // Toggle Lines Only
 input string inpLockKey = "G";  // Lock/Unlock Timeframe
 input string inpCustomPriceKey = "C";  // Set Custom Price
 input string inpTriggerLevelsKey = "T";  // Toggle Trigger Levels

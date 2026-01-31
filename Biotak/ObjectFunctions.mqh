@@ -25,6 +25,15 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
     ObjectSetString(0, name, OBJPROP_TOOLTIP, tooltip);
     ObjectSetInteger(0, name, OBJPROP_SELECTABLE, isSelectable);
     ObjectSetInteger(0, name, OBJPROP_BACK, false);
+    
+    // CRITICAL: Respect g_linesVisible state (controlled by L key)
+    // کنترل نمایش خطوط با دکمه L
+    if(g_linesVisible) {
+        ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+    } else {
+        ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+    }
+    
     return true;
 }
 

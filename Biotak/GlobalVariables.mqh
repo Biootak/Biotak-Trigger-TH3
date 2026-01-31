@@ -36,6 +36,9 @@ static bool g_customPriceKeyboardOverride = false; // Flag: user pressed C key t
 // Trigger Levels toggle state (controlled by hotkey T)
 static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowTriggerTHLevels initially)
 
+// Lines visibility toggle state (controlled by hotkey L)
+static bool g_linesVisible = true; // Default: visible (follows inpShowLines initially)
+
 // Step Mode override (controlled by hotkey E - cycles through modes)
 // When -1, uses inpStepCalculationMode from settings
 // When >= 0, overrides with the selected mode
@@ -139,6 +142,7 @@ void CleanupAllGlobalVariables() {
     string gvar9 = "Biotak_Factor_" + chartIdStr;     // Factor value
     string gvar10 = "Biotak_TH3Freq_" + chartIdStr;   // TH3 Frequency
     string gvar11 = "Biotak_TH3FreqIdx_" + chartIdStr; // TH3 Frequency Index
+    string gvar12 = "Biotak_LinesVisible_" + chartIdStr; // Lines visibility
     
     if(GlobalVariableCheck(gvar1)) GlobalVariableDel(gvar1);
     if(GlobalVariableCheck(gvar2)) GlobalVariableDel(gvar2);
@@ -151,4 +155,5 @@ void CleanupAllGlobalVariables() {
     if(GlobalVariableCheck(gvar9)) GlobalVariableDel(gvar9);
     if(GlobalVariableCheck(gvar10)) GlobalVariableDel(gvar10);
     if(GlobalVariableCheck(gvar11)) GlobalVariableDel(gvar11);
+    if(GlobalVariableCheck(gvar12)) GlobalVariableDel(gvar12);
 }

@@ -9,6 +9,7 @@
 
 #include "ConstantsAndEnums.mqh"
 #include "ZoneConstants.mqh"
+#include "GlobalVariables.mqh"  // برای دسترسی به g_linesVisible
 
 //+------------------------------------------------------------------+
 //| Resolve Line Styles                                              |
@@ -31,8 +32,9 @@ void ResolveLineStyles(
         outLines[i].isVisible = false;
         
         if(classifications[i].isActive) {
-            // Line visibility controlled by global switch
-            outLines[i].isVisible = config.globalShowLines;
+            // Line visibility controlled by runtime state (g_linesVisible)
+            // نمایش خطوط توسط وضعیت runtime کنترل می‌شه
+            outLines[i].isVisible = g_linesVisible;
             outLines[i].clr = classifications[i].levelColor;
             outLines[i].style = (ENUM_LINE_STYLE)classifications[i].style;
             outLines[i].width = classifications[i].width;
@@ -237,15 +239,7 @@ void RenderLines(const SLineRenderInfo &lines[])
     int visibleCount = 0;
     
     for(int i = 0; i < count; i++) {
-        if(!lines[i].isVisible) {
-            // Delete if exists but hidden
-            if(ObjectFind(0, lines[i].name) >= 0) {
-                ObjectDelete(0, lines[i].name);
-            }
-            continue;
-        }
-        
-        // Create or update
+        // Create or update line object
         bool objectExists = (ObjectFind(0, lines[i].name) >= 0);
         
         if(!objectExists) {
@@ -267,6 +261,7 @@ void RenderLines(const SLineRenderInfo &lines[])
             ObjectSetDouble(0, lines[i].name, OBJPROP_PRICE, lines[i].price);
         }
         
+        // Set visual properties
         ObjectSetInteger(0, lines[i].name, OBJPROP_COLOR, lines[i].clr);
         ObjectSetInteger(0, lines[i].name, OBJPROP_STYLE, lines[i].style);
         ObjectSetInteger(0, lines[i].name, OBJPROP_WIDTH, lines[i].width);
@@ -274,11 +269,19 @@ void RenderLines(const SLineRenderInfo &lines[])
         ObjectSetString(0, lines[i].name, OBJPROP_TOOLTIP, lines[i].tooltip);
         ObjectSetInteger(0, lines[i].name, OBJPROP_BACK, false);
         
-        visibleCount++;
+        // Control visibility via TIMEFRAMES property (hide/show without deleting)
+        // کنترل نمایش از طریق TIMEFRAMES (مخفی/نمایش بدون حذف)
+        if(lines[i].isVisible) {
+            ObjectSetInteger(0, lines[i].name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+            visibleCount++;
+        }
+        else {
+            ObjectSetInteger(0, lines[i].name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        }
     }
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ RenderLines: Rendered ", visibleCount, " lines");
+    Print("✅ RenderLines: Rendered ", visibleCount, " visible lines out of ", count);
     #endif
 }
 

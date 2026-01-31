@@ -2912,7 +2912,7 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     config.triggerWidth = inpTriggerTHLevelWidth;
     
     // Global Settings
-    config.globalShowLines = inpShowLines;
+    config.globalShowLines = g_linesVisible;  // Use runtime state instead of input parameter
     
     // Zone Settings
     config.showZones = inpShowMidZones;
