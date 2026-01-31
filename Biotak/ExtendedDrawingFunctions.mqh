@@ -2304,9 +2304,10 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     // ═══════════════════════════════════════════════════════════════
     // CALCULATE zoneHeight for each step type (matching Factor Mode)
     // محاسبه zoneHeight برای هر نوع گام (مطابق Factor Mode)
-    // Zone height = 12.5% of halfStep = (stepDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
+    // Zone height = 25% of halfStep = (stepDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
+    // This means: 12.5% above + 12.5% below midpoint = 25% total
     // ═══════════════════════════════════════════════════════════════
-    const double ZONE_HEIGHT_PERCENTAGE = 0.125;  // 12.5% constant
+    const double ZONE_HEIGHT_PERCENTAGE = 0.25;  // 25% constant (12.5% each side)
     double zoneHeights[2];
     zoneHeights[0] = (stepDistances[0] / 2.0) * ZONE_HEIGHT_PERCENTAGE;  // For first step type
     zoneHeights[1] = (stepDistances[1] / 2.0) * ZONE_HEIGHT_PERCENTAGE;  // For second step type
@@ -2608,9 +2609,10 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     // ═══════════════════════════════════════════════════════════════
     // CALCULATE zoneHeight ONCE (matching Factor Mode)
     // محاسبه zoneHeight یکبار (مطابق Factor Mode)
-    // Zone height = 12.5% of halfStep = (controlDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
+    // Zone height = 25% of halfStep = (controlDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
+    // This means: 12.5% above + 12.5% below midpoint = 25% total
     // ═══════════════════════════════════════════════════════════════
-    const double ZONE_HEIGHT_PERCENTAGE = 0.125;  // 12.5% constant
+    const double ZONE_HEIGHT_PERCENTAGE = 0.25;  // 25% constant (12.5% each side)
     double zoneHeight = (controlDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE;
     
     // Use adaptive level counts if provided, otherwise use input parameters
@@ -2909,10 +2911,13 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     config.triggerStyle = inpTriggerTHLevelStyle;
     config.triggerWidth = inpTriggerTHLevelWidth;
     
+    // Global Settings
+    config.globalShowLines = inpShowLines;
+    
     // Zone Settings
     config.showZones = inpShowMidZones;
     config.zoneTransparency = inpMidZoneTransparency;
-    config.zoneHeightPercent = 0.125; // Standard 12.5%
+    config.zoneHeightPercent = 0.25; // 25% total (12.5% above + 12.5% below midpoint)
     
     // Counts
     int countAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -3601,9 +3606,10 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
     // ═══════════════════════════════════════════════════════════════
     // CALCULATE halfStep and zoneHeight ONCE (DRY principle)
     // محاسبه یکبار برای استفاده در همه جا
+    // Zone height = 25% of halfStep (12.5% above + 12.5% below midpoint)
     // ═══════════════════════════════════════════════════════════════
     double halfStep = stepSize / 2.0;
-    double zoneHeight = halfStep * 0.125;  // 12.5% of halfStep
+    double zoneHeight = halfStep * 0.25;  // 25% of halfStep (12.5% each side)
     
     // ═══════════════════════════════════════════════════════════════
     // MAIN LOOP: Draw levels and zones
@@ -3726,7 +3732,7 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
     #ifdef ENABLE_DEBUG_LOGS
     Print("✅ DrawFactorLevelsAligned: Drew ", levelsDrawn, " levels and ", zoneCount, " zones");
     Print("   halfStep=", DoubleToString(halfStep, Digits), 
-          ", zoneHeight=", DoubleToString(zoneHeight, Digits), " (12.5% of halfStep)");
+          ", zoneHeight=", DoubleToString(zoneHeight, Digits), " (25% of halfStep = 12.5% each side)");
     #endif
 }
 
@@ -3916,7 +3922,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     
     // Calculate halfStep and zoneHeight once (DRY)
     double halfStep = stepSize / 2.0;
-    double zoneHeight = halfStep * 0.125;  // 12.5% of halfStep
+    double zoneHeight = halfStep * 0.25;  // 25% of halfStep (12.5% each side)
     
     int levelsDrawn = 0;
     int zoneCount = 0;

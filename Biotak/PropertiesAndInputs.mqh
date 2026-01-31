@@ -31,6 +31,7 @@ input string inpResetKey = "Q";  // Reset to Defaults
 // 1.3 Display Options
 input string Group_Separator_Display = "──── Display Options ────";
 input group "Display"
+input bool inpShowLines = true;  // Show Lines (Global)
 input bool inpShowTHLevels = true;  // Show TH Levels
 input bool inpShowTHLabels = true;  // Show TH Labels
 input bool inpShowPipDistanceLabels = true;  // Show Pip Distance

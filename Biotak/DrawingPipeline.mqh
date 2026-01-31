@@ -117,21 +117,27 @@ public:
             // Determine if it is a structure level
             bool isStructure = (levels[i].logicalStep == 0) || IsStructureLevel(levels[i].logicalStep, config.baseMultiplier);
             
+            // Track if this level is active (would be drawn if lines were enabled)
+            bool isLevelActive = false;
+
             // Priority Logic
             if(config.showStructure && isStructure) {
-                outLines[i].isVisible = true;
+                isLevelActive = true;
                 outLines[i].clr = config.structColorL1; 
                 outLines[i].style = config.structStyleL1;
                 outLines[i].width = config.structWidthL1;
             }
             else if(config.showTrigger) {
-                outLines[i].isVisible = true;
+                isLevelActive = true;
                 outLines[i].clr = config.triggerColor;
                 outLines[i].style = config.triggerStyle;
                 outLines[i].width = config.triggerWidth;
             }
             
-            if(outLines[i].isVisible) {
+            // If level is active, prepare it and check for zones
+            if(isLevelActive) {
+                // Apply Global Visibility Switch
+                outLines[i].isVisible = config.globalShowLines;
                 // Configure Line Object
                 string suffix = (levels[i].logicalStep >= 0) ? "Above_" : "Below_";
                 if(levels[i].logicalStep == 0) suffix = "Midpoint_"; // Special case

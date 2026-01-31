@@ -502,6 +502,9 @@ struct SStyleConfig {
     ENUM_LINE_STYLE triggerStyle;
     int triggerWidth;
     
+    // Global Settings
+    bool globalShowLines;
+    
     // Zone Settings
     bool showZones;
     int zoneTransparency;
