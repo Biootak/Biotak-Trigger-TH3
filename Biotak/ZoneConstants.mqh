@@ -7,6 +7,10 @@
 #property link      "https://www.mql5.com"
 #property strict
 
+// CRITICAL: Include guard to prevent duplicate symbols
+#ifndef ZONE_CONSTANTS_MQH
+#define ZONE_CONSTANTS_MQH
+
 //+------------------------------------------------------------------+
 //| GLOBAL CONSTANTS: Zone Drawing Configuration                     |
 //| ثوابت جهانی: تنظیمات رسم زون                                     |
@@ -184,8 +188,12 @@ double GetCachedMarketPrice() {
         return g_cachedMarketPrice;
     }
     
+    // CRITICAL: Cache Bid/Ask to avoid race condition
+    double cachedBid = Bid;
+    double cachedAsk = Ask;
+    
     // محاسبه و ذخیره در کش
-    g_cachedMarketPrice = (Bid + Ask) / 2.0;
+    g_cachedMarketPrice = (cachedBid + cachedAsk) / 2.0;
     g_cachedMarketPriceTime = currentTime;
     
     return g_cachedMarketPrice;
@@ -204,9 +212,13 @@ void CleanupObjectCache() {
         return;
     }
     
+    // CRITICAL: Validate array size before access
+    int cacheArraySize = ArraySize(g_objectCache);
+    int safeSize = MathMin(g_objectCacheSize, cacheArraySize);
+    
     // پاک‌سازی ورودی‌های قدیمی
     int validCount = 0;
-    for(int i = 0; i < g_objectCacheSize; i++) {
+    for(int i = 0; i < safeSize; i++) {
         if((currentTime - g_objectCache[i].lastCheck) < VALIDATION_CACHE_TTL) {
             if(validCount != i) {
                 g_objectCache[validCount] = g_objectCache[i];
@@ -219,6 +231,8 @@ void CleanupObjectCache() {
     g_lastCacheCleanup = currentTime;
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ CleanupObjectCache: Cleaned ", (ArraySize(g_objectCache) - validCount), " old entries");
+    Print("✅ CleanupObjectCache: Cleaned ", (safeSize - validCount), " old entries");
     #endif
 }
+
+#endif // ZONE_CONSTANTS_MQH

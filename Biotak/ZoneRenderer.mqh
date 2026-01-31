@@ -111,6 +111,14 @@ void RenderZones(const SZoneRenderInfo &zones[])
 {
     int count = ArraySize(zones);
     
+    // CRITICAL: Enforce zone limit
+    if(count > MAX_ZONES_PER_CHART) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ RenderZones: Zone count (", count, ") exceeds limit (", MAX_ZONES_PER_CHART, ")");
+        #endif
+        count = MAX_ZONES_PER_CHART;
+    }
+    
     // CRITICAL: Cache Bars and Time[0] to avoid race condition
     int safeBars = Bars;
     if(safeBars <= 0) {
@@ -129,6 +137,11 @@ void RenderZones(const SZoneRenderInfo &zones[])
         return;
     }
     
+    // Performance tracking
+    int zonesCreated = 0;
+    int zonesUpdated = 0;
+    int zonesFailed = 0;
+    
     for(int i = 0; i < count; i++) {
         if(!zones[i].isVisible) continue;
         
@@ -144,6 +157,7 @@ void RenderZones(const SZoneRenderInfo &zones[])
                 #ifdef ENABLE_DEBUG_LOGS
                 Print("❌ RenderZones: Invalid time range for zone: ", zones[i].name);
                 #endif
+                zonesFailed++;
                 continue;
             }
             
@@ -156,17 +170,20 @@ void RenderZones(const SZoneRenderInfo &zones[])
                       ", Error: ", error);
                 #endif
                 
-                // CRITICAL: Cleanup only if object exists
+                // CRITICAL: Cleanup only if object exists (avoid double-check)
                 if(ObjectFind(0, zones[i].name) >= 0) {
                     ObjectDelete(0, zones[i].name);
                 }
+                zonesFailed++;
                 continue;
             }
+            zonesCreated++;
         }
         else {
             // Update existing
             ObjectSetDouble(0, zones[i].name, OBJPROP_PRICE1, zones[i].topPrice);
             ObjectSetDouble(0, zones[i].name, OBJPROP_PRICE2, zones[i].bottomPrice);
+            zonesUpdated++;
         }
         
         // Apply transparency with proper alpha clamping
@@ -198,8 +215,15 @@ void RenderZones(const SZoneRenderInfo &zones[])
         ObjectSetInteger(0, zones[i].name, OBJPROP_ZORDER, 0);
     }
     
+    // Update metrics
+    g_zoneMetrics.totalZonesCreated += zonesCreated;
+    g_zoneMetrics.totalZonesUpdated += zonesUpdated;
+    g_zoneMetrics.totalZonesFailed += zonesFailed;
+    g_zoneMetrics.totalRenderCalls++;
+    
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ RenderZones: Rendered ", count, " zones");
+    Print("✅ RenderZones: Created=", zonesCreated, ", Updated=", zonesUpdated, 
+          ", Failed=", zonesFailed);
     #endif
 }
 
@@ -210,6 +234,7 @@ void RenderZones(const SZoneRenderInfo &zones[])
 void RenderLines(const SLineRenderInfo &lines[])
 {
     int count = ArraySize(lines);
+    int visibleCount = 0;
     
     for(int i = 0; i < count; i++) {
         if(!lines[i].isVisible) {
@@ -230,6 +255,11 @@ void RenderLines(const SLineRenderInfo &lines[])
                 Print("❌ RenderLines: Failed to create line: ", lines[i].name,
                       ", Error: ", error);
                 #endif
+                
+                // CRITICAL: Cleanup partial object before continue
+                if(ObjectFind(0, lines[i].name) >= 0) {
+                    ObjectDelete(0, lines[i].name);
+                }
                 continue;
             }
         }
@@ -243,13 +273,11 @@ void RenderLines(const SLineRenderInfo &lines[])
         ObjectSetInteger(0, lines[i].name, OBJPROP_SELECTABLE, lines[i].selectable);
         ObjectSetString(0, lines[i].name, OBJPROP_TOOLTIP, lines[i].tooltip);
         ObjectSetInteger(0, lines[i].name, OBJPROP_BACK, false);
+        
+        visibleCount++;
     }
     
     #ifdef ENABLE_DEBUG_LOGS
-    int visibleCount = 0;
-    for(int i = 0; i < count; i++) {
-        if(lines[i].isVisible) visibleCount++;
-    }
     Print("✅ RenderLines: Rendered ", visibleCount, " lines");
     #endif
 }
@@ -271,7 +299,7 @@ void RenderBatch(const SLineRenderInfo &lines[], const SZoneRenderInfo &zones[])
 //| Cleanup Objects by Prefix                                        |
 //| پاک‌سازی اشیاء با پیشوند                                          |
 //+------------------------------------------------------------------+
-void CleanupZoneObjects(string prefix)
+void CleanupZoneObjects(const string &prefix)
 {
     ObjectsDeleteAll(0, prefix, -1, -1);
     
