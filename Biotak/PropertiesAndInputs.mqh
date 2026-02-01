@@ -155,7 +155,10 @@ input string Group_Separator_MidZones = "──── 3.6 Mid-Range Zones (All M
 input group "3.6 Mid-Zones"
 input string Info_Zone_Help = "Zones inherit color from Structure/Trigger levels";
 input bool inpShowMidZones = true;  // Show Mid-Range Zones (All Modes)
+input ENUM_FACTOR_ZONE_STYLE inpMidZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Zone Style (M/SS/LS/TP/Combo)
 input int inpMidZoneTransparency = 85;  // Zone Transparency (0-100)
+input double inpMidZoneHeightPercent = 12.5;  // Zone Height % of Step (1-100, Default: 12.5%)
+input string Info_Zone_Height_Help = "12.5% = ±6.25% each side | 25% = ±12.5% | 50% = ±25%";
 input ENUM_FACTOR_ZONE_STYLE inpFactorZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Factor Zone Style (Special)
 
 // 3.7 Harmonic Alternating Pattern
@@ -212,6 +215,8 @@ input group "TH3 Zone"
 input ENUM_TH3_ZONE_STYLE inpTH3ZoneStyle = TH3_ZONE_LINES;  // Zone Style (Lines recommended)
 input color inpTH3ZoneColor = clrNONE;  // Zone Color (NONE = Use Target Color)
 input int inpTH3ZoneTransparency = 90;  // Zone Transparency (0-100)
+input double inpTH3ZoneHeightPercent = 12.5;  // Zone Height % of Base Unit (1-100, Default: 12.5%)
+input string Info_TH3_Zone_Height_Help = "12.5% = ±6.25% each side | 25% = ±12.5% | 50% = ±25%";
 input ENUM_LINE_STYLE inpTH3ZoneBorderStyle = STYLE_DOT;  // Zone Border Style
 input int inpTH3ZoneBorderWidth = 1;  // Zone Border Width
 

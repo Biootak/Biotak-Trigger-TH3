@@ -1781,7 +1781,16 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     datetime startTime = tC;
     int barShift = iBarShift(NULL, 0, startTime);
     datetime endTime = iTime(NULL, 0, MathMax(0, barShift - 100));
-    double zoneHalfWidth = baseUnit * 0.125;
+    
+    // GOLD VERSION: Use configurable zone height from input parameter
+    // Convert from percentage (1-100) to decimal (0.01-1.0)
+    double zoneHeightPercent = inpTH3ZoneHeightPercent / 100.0;
+    
+    // Validate and clamp
+    if(zoneHeightPercent < 0.01) zoneHeightPercent = 0.01;
+    if(zoneHeightPercent > 1.0) zoneHeightPercent = 1.0;
+    
+    double zoneHalfWidth = baseUnit * zoneHeightPercent;
     
     for(int i = 0; i < 4; i++) {
         string lineName = mainObjName + "_Target_" + IntegerToString(i+1);

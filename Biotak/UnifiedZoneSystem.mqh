@@ -30,6 +30,7 @@ struct SUnifiedZoneConfig {
     double heightPercent;            // درصد ارتفاع zone نسبت به step (0.0-1.0)
     bool separateStructureTrigger;   // آیا structure و trigger جدا باشند؟
     color defaultColor;              // رنگ پیش‌فرض
+    ENUM_FACTOR_ZONE_STYLE style;    // استایل zone (Lines/Filled/Empty/Hidden)
 };
 
 //+------------------------------------------------------------------+
@@ -59,6 +60,13 @@ bool CreateUnifiedZone(const string zoneName,
     // Check if zones are enabled
     if(!config.enabled) {
         return true; // Not an error, just disabled
+    }
+    
+    // Check style: HIDDEN
+    if(config.style == FACTOR_ZONE_HIDDEN) {
+        // Delete zone if exists
+        if(ObjectFind(0, zoneName) >= 0) ObjectDelete(0, zoneName);
+        return true; // Not an error, just hidden
     }
     
     // Validate zone name
@@ -130,7 +138,18 @@ bool CreateUnifiedZone(const string zoneName,
     }
     
     // ═══════════════════════════════════════════════════════════════
-    // PHASE 3: DELEGATE TO ZONE FACTORY
+    // PHASE 3: HANDLE LINES STYLE (Special Case)
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(config.style == FACTOR_ZONE_LINES) {
+        // Use special lines-only implementation
+        return CreateFactorMidZone_LinesStyle(zoneName, upperPrice, lowerPrice,
+                                              (levelColor == clrNONE) ? config.defaultColor : levelColor,
+                                              config.transparency);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 4: DELEGATE TO ZONE FACTORY (Box Styles)
     // ═══════════════════════════════════════════════════════════════
     
     SZoneCreationRequest request;
@@ -139,7 +158,7 @@ bool CreateUnifiedZone(const string zoneName,
     request.bottomPrice = lowerPrice;
     request.zoneColor = (levelColor == clrNONE) ? config.defaultColor : levelColor;
     request.transparency = config.transparency;
-    request.filled = true;
+    request.filled = (config.style == FACTOR_ZONE_BOX_FILLED);
     request.startTime = 0;  // Auto-calculate
     request.endTime = 0;    // Auto-calculate
     
@@ -167,6 +186,7 @@ bool CreateUnifiedZone(const string zoneName,
 //|                                                                  |
 //| این تابع تنظیمات zone را از input parameters می‌خواند            |
 //| FIX BUG #16: Added validation for global variables               |
+//| GOLD VERSION: Added style support for all modes                  |
 //+------------------------------------------------------------------+
 SUnifiedZoneConfig GetUnifiedZoneConfig()
 {
@@ -181,11 +201,33 @@ SUnifiedZoneConfig GetUnifiedZoneConfig()
     if(config.transparency < 0) config.transparency = 0;
     if(config.transparency > 100) config.transparency = 100;
     
-    // FIX BUG #17: Use constant instead of magic number
-    config.heightPercent = DEFAULT_ZONE_HEIGHT_PERCENT;
+    // GOLD VERSION: Use configurable zone height from input parameter
+    // Convert from percentage (1-100) to decimal (0.01-1.0)
+    double heightPercentInput = inpMidZoneHeightPercent / 100.0;
+    
+    // Validate and clamp height percent
+    if(heightPercentInput < MIN_ZONE_HEIGHT_PERCENT) {
+        heightPercentInput = MIN_ZONE_HEIGHT_PERCENT;
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ GetUnifiedZoneConfig: Zone height too small, clamped to ", 
+              MIN_ZONE_HEIGHT_PERCENT * 100, "%");
+        #endif
+    }
+    if(heightPercentInput > MAX_ZONE_HEIGHT_PERCENT) {
+        heightPercentInput = MAX_ZONE_HEIGHT_PERCENT;
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ GetUnifiedZoneConfig: Zone height too large, clamped to ", 
+              MAX_ZONE_HEIGHT_PERCENT * 100, "%");
+        #endif
+    }
+    
+    config.heightPercent = heightPercentInput;
     
     config.separateStructureTrigger = true;
     config.defaultColor = clrDarkGray;
+    
+    // GOLD VERSION: Add style support
+    config.style = inpMidZoneStyle;
     
     return config;
 }
@@ -336,13 +378,27 @@ bool CreateZoneWithSmartFallback(const string zoneName,
         double upperPrice = NormalizeDouble(midPoint + zoneHeight, Digits);
         double lowerPrice = NormalizeDouble(midPoint - zoneHeight, Digits);
         
+        // Handle LINES style (special case)
+        if(config.style == FACTOR_ZONE_LINES) {
+            return CreateFactorMidZone_LinesStyle(zoneName, upperPrice, lowerPrice,
+                                                  (levelColor == clrNONE) ? config.defaultColor : levelColor,
+                                                  config.transparency);
+        }
+        
+        // Handle HIDDEN style
+        if(config.style == FACTOR_ZONE_HIDDEN) {
+            if(ObjectFind(0, zoneName) >= 0) ObjectDelete(0, zoneName);
+            return true;
+        }
+        
+        // Handle BOX styles (Filled/Empty)
         SZoneCreationRequest request;
         request.name = zoneName;
         request.topPrice = upperPrice;
         request.bottomPrice = lowerPrice;
         request.zoneColor = (levelColor == clrNONE) ? config.defaultColor : levelColor;
         request.transparency = config.transparency;
-        request.filled = true;
+        request.filled = (config.style == FACTOR_ZONE_BOX_FILLED);
         request.startTime = 0;
         request.endTime = 0;
         

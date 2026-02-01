@@ -128,6 +128,31 @@ int ValidateInputs()
         return INIT_PARAMETERS_INCORRECT;
     }
     
+    // 9.1 TH3 Zone Height Percent (1-100)
+    if(inpTH3ZoneHeightPercent < 1.0 || inpTH3ZoneHeightPercent > 100.0) {
+        Print("❌ ERROR: TH3 Zone Height Percent (", inpTH3ZoneHeightPercent, ") out of range");
+        Print("   Valid range: 1.0 - 100.0");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 9.2 Mid-Zone Height Percent (1-100)
+    if(inpMidZoneHeightPercent < 1.0 || inpMidZoneHeightPercent > 100.0) {
+        Print("❌ ERROR: Mid-Zone Height Percent (", inpMidZoneHeightPercent, ") out of range");
+        Print("   Valid range: 1.0 - 100.0");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 9.3 Mid-Zone Transparency (0-100)
+    if(inpMidZoneTransparency < 0 || inpMidZoneTransparency > 100) {
+        Print("❌ ERROR: Mid-Zone Transparency (", inpMidZoneTransparency, ") out of range");
+        Print("   Valid range: 0 - 100");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // 9.4 Zone Styles (validated by ENUM at compile time)
+    // inpMidZoneStyle, inpFactorZoneStyle, inpTH3ZoneStyle are validated by ENUM_FACTOR_ZONE_STYLE
+    // No runtime validation needed - compiler enforces valid values
+    
     // 10. Historical Periods (non-negative)
     if(inpHistoricalPeriods < 0) {
         Print("❌ ERROR: Historical Periods must be non-negative (0=Auto)");
