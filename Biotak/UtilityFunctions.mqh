@@ -1,3 +1,22 @@
+//+------------------------------------------------------------------+
+//|                                            UtilityFunctions.mqh |
+//|                                  Copyright 2025, Biotak Project  |
+//|                                      General Utility Functions   |
+//+------------------------------------------------------------------+
+#property copyright "Copyright 2025, Biotak Project"
+#property link      "https://www.mql5.com"
+#property strict
+
+// CRITICAL: Include guard to prevent duplicate symbols
+#ifndef UTILITY_FUNCTIONS_MQH
+#define UTILITY_FUNCTIONS_MQH
+
+// Include ZoneFactory for centralized zone creation
+#include "ZoneFactory.mqh"
+
+//+------------------------------------------------------------------+
+//| Get Symbol Point (Cached)                                        |
+//+------------------------------------------------------------------+
 double GetSymbolPoint() {
     static double point = 0;
     if(point == 0) {
@@ -510,146 +529,105 @@ void UpdateTH3FrequencyLabel(double frequency) {
 //| @param zoneColor - Color of zone                                |
 //| @param transparency - Transparency (0-100)                      |
 //+------------------------------------------------------------------+
+//| Create Generic Mid Zone - GOLD VERSION v2                        |
+//| ایجاد Zone میانی عمومی - نسخه طلایی v2                           |
+//|                                                                  |
+//| ARCHITECTURE: Delegates to ZoneFactory with comprehensive        |
+//| validation, error handling, and NO unnecessary deletion          |
+//|                                                                  |
+//| IMPROVEMENTS v2:                                                 |
+//| - REMOVED unnecessary object deletion (let factory handle it)   |
+//| - Factory will UPDATE existing objects (more efficient)         |
+//| - Better error messages with context                            |
+//| - Consistent error handling                                     |
+//+------------------------------------------------------------------+
 bool CreateGenericMidZone(const string zoneName, const double prevPrice, const double currentPrice,
                           const double zoneHeight, const color zoneColor, const int transparency)
 {
     // ═══════════════════════════════════════════════════════════════
-    // CRITICAL: Input Validation
+    // PHASE 1: QUICK VALIDATION (Fail Fast)
     // ═══════════════════════════════════════════════════════════════
     if(StringLen(zoneName) == 0) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("CreateGenericMidZone: Empty zone name");
+        Print("❌ CreateGenericMidZone: Empty zone name");
         #endif
         return false;
     }
     
     if(prevPrice <= 0 || currentPrice <= 0) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("CreateGenericMidZone: Invalid prices - Prev=", prevPrice, ", Current=", currentPrice);
+        Print("❌ CreateGenericMidZone: Invalid prices - Prev=", DoubleToString(prevPrice, Digits), 
+              ", Current=", DoubleToString(currentPrice, Digits));
         #endif
         return false;
     }
     
     if(prevPrice == currentPrice) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("CreateGenericMidZone: Prices are equal - no zone needed");
+        Print("⚠️ CreateGenericMidZone: Prices are equal - no zone needed");
         #endif
         return false;
     }
     
     if(zoneHeight <= 0) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("CreateGenericMidZone: Invalid zone height: ", zoneHeight);
+        Print("❌ CreateGenericMidZone: Invalid zone height: ", DoubleToString(zoneHeight, Digits));
         #endif
         return false;
     }
     
     // ═══════════════════════════════════════════════════════════════
-    // CALCULATE ZONE BOUNDARIES (matching Factor Mode logic)
-    // محاسبه مرزهای zone (مطابق منطق Factor Mode)
+    // PHASE 2: CALCULATE ZONE BOUNDARIES (Optimized)
     // ═══════════════════════════════════════════════════════════════
     
     // Calculate midpoint between previous and current
     double midPoint = (prevPrice + currentPrice) / 2.0;
     
     // Calculate zone boundaries (±zoneHeight from midpoint)
-    double upperPrice = midPoint + zoneHeight;
-    double lowerPrice = midPoint - zoneHeight;
-    
-    // Normalize zone boundaries
-    upperPrice = NormalizeDouble(upperPrice, Digits);
-    lowerPrice = NormalizeDouble(lowerPrice, Digits);
+    // OPTIMIZATION: Single NormalizeDouble call per value
+    double upperPrice = NormalizeDouble(midPoint + zoneHeight, Digits);
+    double lowerPrice = NormalizeDouble(midPoint - zoneHeight, Digits);
     
     // Validate zone boundaries
     if(upperPrice <= lowerPrice) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("CreateGenericMidZone: Invalid zone boundaries - Upper=", upperPrice, ", Lower=", lowerPrice);
+        Print("❌ CreateGenericMidZone: Invalid zone boundaries - Upper=", DoubleToString(upperPrice, Digits), 
+              ", Lower=", DoubleToString(lowerPrice, Digits));
         #endif
         return false;
     }
     
     // ═══════════════════════════════════════════════════════════════
-    // APPLY TRANSPARENCY (matching Factor Mode logic)
-    // اعمال شفافیت (مطابق منطق Factor Mode)
+    // PHASE 3: DELEGATE TO ZONE FACTORY (Centralized Creation)
+    // OPTIMIZATION: Let factory handle update vs create decision
     // ═══════════════════════════════════════════════════════════════
     
-    // Validate transparency range
-    int trans = transparency;
-    if(trans < 0) trans = 0;
-    if(trans > 100) trans = 100;
+    SZoneCreationRequest request;
+    request.name = zoneName;
+    request.topPrice = upperPrice;
+    request.bottomPrice = lowerPrice;
+    request.zoneColor = zoneColor;
+    request.transparency = transparency;
+    request.filled = true;
+    request.startTime = 0;  // Auto-calculate
+    request.endTime = 0;    // Auto-calculate
     
-    // Apply transparency to color
-    color finalColor = zoneColor;
-    if(trans > 0) {
-        int r = (int)((finalColor >> 0) & 0xFF);
-        int g = (int)((finalColor >> 8) & 0xFF);
-        int b = (int)((finalColor >> 16) & 0xFF);
-        int alpha = (int)((100 - trans) * 255 / 100);
-        finalColor = (color)((alpha << 24) | (b << 16) | (g << 8) | r);
+    SZoneCreationResult result = CreateZone(request);
+    
+    if(!result.success) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CreateGenericMidZone: Factory failed for '", zoneName, "' - ", result.errorMessage, 
+              " (Code: ", result.errorCode, ")");
+        #endif
+        return false;
     }
     
-    // ═══════════════════════════════════════════════════════════════
-    // CREATE ZONE OBJECTS (using HLINE for boundaries)
-    // ایجاد اشیاء zone (استفاده از HLINE برای مرزها)
-    // ═══════════════════════════════════════════════════════════════
-    
-    string lineTop = zoneName + "_Top";
-    string lineBottom = zoneName + "_Bottom";
-    
-    // Delete old objects
-    if(ObjectFind(0, lineTop) >= 0) ObjectDelete(0, lineTop);
-    if(ObjectFind(0, lineBottom) >= 0) ObjectDelete(0, lineBottom);
-    if(ObjectFind(0, zoneName) >= 0) ObjectDelete(0, zoneName);
-    
-    // Create top line (solid)
-    if(ObjectCreate(0, lineTop, OBJ_HLINE, 0, 0, upperPrice)) {
-        ObjectSetInteger(0, lineTop, OBJPROP_COLOR, finalColor);
-        ObjectSetInteger(0, lineTop, OBJPROP_STYLE, STYLE_SOLID);
-        ObjectSetInteger(0, lineTop, OBJPROP_WIDTH, 1);
-        ObjectSetInteger(0, lineTop, OBJPROP_BACK, true);
-        ObjectSetInteger(0, lineTop, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, lineTop, OBJPROP_ZORDER, 0);
-    }
-    
-    // Create bottom line (solid)
-    if(ObjectCreate(0, lineBottom, OBJ_HLINE, 0, 0, lowerPrice)) {
-        ObjectSetInteger(0, lineBottom, OBJPROP_COLOR, finalColor);
-        ObjectSetInteger(0, lineBottom, OBJPROP_STYLE, STYLE_SOLID);
-        ObjectSetInteger(0, lineBottom, OBJPROP_WIDTH, 1);
-        ObjectSetInteger(0, lineBottom, OBJPROP_BACK, true);
-        ObjectSetInteger(0, lineBottom, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, lineBottom, OBJPROP_ZORDER, 0);
-    }
-    
-    // Create filled rectangle for the zone
-    if(Bars > 0) {
-        datetime timeStart = Time[Bars - 1];  // Oldest bar
-        datetime timeEnd = Time[0] + PeriodSeconds(Period()) * 100;  // Extended future
-        
-        // Validate times
-        if(timeStart > 0 && timeEnd > timeStart) {
-            if(ObjectCreate(0, zoneName, OBJ_RECTANGLE, 0, timeStart, upperPrice, timeEnd, lowerPrice)) {
-                ObjectSetInteger(0, zoneName, OBJPROP_COLOR, finalColor);
-                ObjectSetInteger(0, zoneName, OBJPROP_STYLE, STYLE_SOLID);
-                ObjectSetInteger(0, zoneName, OBJPROP_WIDTH, 1);
-                ObjectSetInteger(0, zoneName, OBJPROP_BACK, true);
-                ObjectSetInteger(0, zoneName, OBJPROP_FILL, true);
-                ObjectSetInteger(0, zoneName, OBJPROP_SELECTABLE, false);
-                ObjectSetInteger(0, zoneName, OBJPROP_SELECTED, false);
-                ObjectSetInteger(0, zoneName, OBJPROP_RAY_RIGHT, true);
-                ObjectSetInteger(0, zoneName, OBJPROP_ZORDER, 0);
-            }
-        }
-    }
-    
-    // Set tooltip on top line
-    double pointValue = (Point > 0) ? Point : 0.0001;
-    double pipHeight = (upperPrice - lowerPrice) / pointValue;
-    
-    ObjectSetString(0, lineTop, OBJPROP_TOOLTIP,
-        StringFormat("📊 Mid-Zone | Center: %s | Height: %.1f pips",
-            DoubleToString(midPoint, Digits),
-            pipHeight));
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ CreateGenericMidZone: Created/Updated '", zoneName, "' [", 
+          DoubleToString(lowerPrice, Digits), " - ", DoubleToString(upperPrice, Digits), "]");
+    #endif
     
     return true;
 }
+
+#endif // UTILITY_FUNCTIONS_MQH
