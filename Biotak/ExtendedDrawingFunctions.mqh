@@ -2731,6 +2731,16 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                     // Update last trigger price
                     lastTriggerPriceAbove = priceAbove;
                 }
+                else {
+                    // FALLBACK: Neither Structure nor Trigger enabled
+                    // Draw zones between C/M levels using their specific colors
+                    zoneColor = levelColor;  // Use the level's color (C or M)
+                    lastPrice = lastDrawnPriceAbove;
+                    shouldDrawZone = true;
+                    
+                    // Update last drawn price
+                    lastDrawnPriceAbove = priceAbove;
+                }
                 
                 // Draw zone if needed
                 if(shouldDrawZone && lastPrice > 0) {
@@ -2865,6 +2875,16 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                     
                     // Update last trigger price
                     lastTriggerPriceBelow = priceBelow;
+                }
+                else {
+                    // FALLBACK: Neither Structure nor Trigger enabled
+                    // Draw zones between C/M levels using their specific colors
+                    zoneColor = levelColor;  // Use the level's color (C or M)
+                    lastPrice = lastDrawnPriceBelow;
+                    shouldDrawZone = true;
+                    
+                    // Update last drawn price
+                    lastDrawnPriceBelow = priceBelow;
                 }
                 
                 // Draw zone if needed
