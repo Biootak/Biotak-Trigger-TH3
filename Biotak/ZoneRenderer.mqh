@@ -10,6 +10,7 @@
 #include "ConstantsAndEnums.mqh"
 #include "ZoneConstants.mqh"
 #include "GlobalVariables.mqh"  // برای دسترسی به g_linesVisible
+#include "ZoneFactory.mqh"      // استفاده از Factory Pattern برای یکپارچگی
 
 //+------------------------------------------------------------------+
 //| Resolve Line Styles                                              |
@@ -138,8 +139,11 @@ void ResolveZoneStyles(
 }
 
 //+------------------------------------------------------------------+
-//| Render Zones (Optimized - Single Object per Zone)                |
-//| رسم زون‌ها (بهینه‌شده - یک شیء برای هر زون)                     |
+//| Render Zones (Optimized - Using ZoneFactory)                     |
+//| رسم زون‌ها (بهینه‌شده - با استفاده از ZoneFactory)              |
+//|                                                                  |
+//| REFACTORED: Now uses ZoneFactory for consistency and DRY        |
+//| REFACTOR شده: حالا از ZoneFactory برای یکپارچگی استفاده می‌کند  |
 //+------------------------------------------------------------------+
 void RenderZones(const SZoneRenderInfo &zones[])
 {
@@ -153,111 +157,59 @@ void RenderZones(const SZoneRenderInfo &zones[])
         count = MAX_ZONES_PER_CHART;
     }
     
-    // CRITICAL: Cache Bars and Time[0] to avoid race condition
-    int safeBars = Bars;
-    if(safeBars <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("❌ RenderZones: Invalid Bars count");
-        #endif
-        return;
-    }
-    
-    // CRITICAL: Cache Time[0] before loop
-    datetime currentTime = Time[0];
-    if(currentTime <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("❌ RenderZones: Invalid Time[0]");
-        #endif
-        return;
-    }
-    
     // Performance tracking
     int zonesCreated = 0;
-    int zonesUpdated = 0;
     int zonesFailed = 0;
+    
+    // ═══════════════════════════════════════════════════════════════
+    // BATCH RENDERING USING ZONE FACTORY
+    // رسم دسته‌ای با استفاده از Zone Factory
+    // ═══════════════════════════════════════════════════════════════
     
     for(int i = 0; i < count; i++) {
         if(!zones[i].isVisible) continue;
         
-        // Use single OBJ_RECTANGLE (not 3 objects!)
-        bool objectExists = (ObjectFind(0, zones[i].name) >= 0);
+        // ═══════════════════════════════════════════════════════════
+        // DELEGATE TO ZONE FACTORY (DRY Principle)
+        // واگذاری به Zone Factory (اصل DRY)
+        // ═══════════════════════════════════════════════════════════
         
-        if(!objectExists) {
-            datetime timeStart = Time[MathMax(0, safeBars - 1)];
-            datetime timeEnd = currentTime + PeriodSeconds(Period()) * ZONE_EXTENSION_PERIODS;
-            
-            // CRITICAL: Validate time range
-            if(timeStart <= 0 || timeEnd <= timeStart) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("❌ RenderZones: Invalid time range for zone: ", zones[i].name);
-                #endif
-                zonesFailed++;
-                continue;
-            }
-            
-            if(!ObjectCreate(0, zones[i].name, OBJ_RECTANGLE, 0, 
-                           timeStart, zones[i].topPrice, 
-                           timeEnd, zones[i].bottomPrice)) {
-                int error = GetLastError();
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("❌ RenderZones: Failed to create zone: ", zones[i].name, 
-                      ", Error: ", error);
-                #endif
-                
-                // CRITICAL: Cleanup only if object exists (avoid double-check)
-                if(ObjectFind(0, zones[i].name) >= 0) {
-                    ObjectDelete(0, zones[i].name);
-                }
-                zonesFailed++;
-                continue;
-            }
+        SZoneCreationRequest request;
+        request.name = zones[i].name;
+        request.topPrice = zones[i].topPrice;
+        request.bottomPrice = zones[i].bottomPrice;
+        request.zoneColor = zones[i].clr;
+        request.transparency = zones[i].transparency;
+        request.filled = zones[i].filled;
+        request.startTime = 0;  // Auto-calculate by Factory
+        request.endTime = 0;    // Auto-calculate by Factory
+        
+        SZoneCreationResult result = CreateZone(request);
+        
+        if(result.success) {
             zonesCreated++;
         }
         else {
-            // Update existing
-            ObjectSetDouble(0, zones[i].name, OBJPROP_PRICE1, zones[i].topPrice);
-            ObjectSetDouble(0, zones[i].name, OBJPROP_PRICE2, zones[i].bottomPrice);
-            zonesUpdated++;
+            zonesFailed++;
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ RenderZones: Factory failed for '", zones[i].name, "' - ", 
+                  result.errorMessage, " (Code: ", result.errorCode, ")");
+            #endif
         }
-        
-        // Apply transparency with proper alpha clamping
-        color finalColor = zones[i].clr;
-        if(zones[i].transparency > 0) {
-            int trans = zones[i].transparency;
-            
-            // CRITICAL: Clamp transparency to valid range
-            if(trans < 0) trans = 0;
-            if(trans > 100) trans = 100;
-            
-            int r = (int)((finalColor >> 0) & 0xFF);
-            int g = (int)((finalColor >> 8) & 0xFF);
-            int b = (int)((finalColor >> 16) & 0xFF);
-            
-            // CRITICAL: Calculate and clamp alpha
-            int alpha = (int)((100 - trans) * 255 / 100);
-            if(alpha < MIN_ALPHA_VALUE) alpha = MIN_ALPHA_VALUE;
-            if(alpha > MAX_ALPHA_VALUE) alpha = MAX_ALPHA_VALUE;
-            
-            finalColor = (color)((alpha << 24) | (b << 16) | (g << 8) | r);
-        }
-        
-        ObjectSetInteger(0, zones[i].name, OBJPROP_COLOR, finalColor);
-        ObjectSetInteger(0, zones[i].name, OBJPROP_BACK, true);
-        ObjectSetInteger(0, zones[i].name, OBJPROP_FILL, zones[i].filled);
-        ObjectSetInteger(0, zones[i].name, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, zones[i].name, OBJPROP_RAY_RIGHT, true);
-        ObjectSetInteger(0, zones[i].name, OBJPROP_ZORDER, 0);
     }
     
-    // Update metrics
+    // ═══════════════════════════════════════════════════════════════
+    // UPDATE METRICS
+    // به‌روزرسانی معیارها
+    // Note: Factory handles both create and update internally
+    // توجه: Factory هم create و هم update را داخلی مدیریت می‌کند
+    // ═══════════════════════════════════════════════════════════════
     g_zoneMetrics.totalZonesCreated += zonesCreated;
-    g_zoneMetrics.totalZonesUpdated += zonesUpdated;
     g_zoneMetrics.totalZonesFailed += zonesFailed;
     g_zoneMetrics.totalRenderCalls++;
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ RenderZones: Created=", zonesCreated, ", Updated=", zonesUpdated, 
-          ", Failed=", zonesFailed);
+    Print("✅ RenderZones (Factory): Processed=", zonesCreated, ", Failed=", zonesFailed);
     #endif
 }
 

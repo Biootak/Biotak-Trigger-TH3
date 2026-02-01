@@ -157,6 +157,14 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
     // OPTIMIZATION: Cache IsTriggerLevelsEnabled() result BEFORE the loops
     bool triggerEnabled = IsTriggerLevelsEnabled();
     
+    // ═══════════════════════════════════════════════════════════════
+    // ZONE SUPPORT: Cleanup old zones
+    // پشتیبانی Zone: پاکسازی zone های قدیمی
+    // ═══════════════════════════════════════════════════════════════
+    if(inpShowMidZones) {
+        ObjectsDeleteAll(0, prefix + "Zone_", -1, -1);
+    }
+    
     if (triggerEnabled || inpShowStructureTHLines) {
         // Get adaptive level counts based on start point type
         int maxLevelsAbove = 0;
@@ -174,6 +182,15 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         double cachedTriggerTH = GetLowerTimeframeTH(cachedCurrentTF, 2);
         double cachedLongStep = timeframePercentage * 2.0;
         double cachedShortStep = timeframePercentage * 1.5;
+        
+        // ═══════════════════════════════════════════════════════════════
+        // ZONE SUPPORT: Tracking variables for Structure/Trigger separation
+        // پشتیبانی Zone: متغیرهای ردیابی برای جداسازی Structure/Trigger
+        // ═══════════════════════════════════════════════════════════════
+        double lastDrawnPriceAbove = midpointPrice;  // Track last structure level
+        double lastTriggerPriceAbove = 0;            // Track last trigger level
+        int zoneCountAbove = 0;
+        
         double priceLevelAbove = midpointPrice + (thStepSizePoints * pointValue);
         // NO NormalizeDouble - keep full precision to match MotiveWave
         int stepCountAbove = 1;
@@ -260,11 +277,39 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             CreateTHLineObject(lineNameAbove, priceLevelAbove, lineColor, lineStyle, lineWidth, tooltipAbove, inpTHLineObjectType, false);
             if(inpShowPipDistanceLabels) CreatePipDistanceLabel(lineNameAbove+"_PipsLabel", priceLevelAbove, pipsToLevelAbove, lineColor, levelInfoAbove);
             
+            // ═══════════════════════════════════════════════════════════
+            // ZONE SUPPORT: Create zone between levels
+            // پشتیبانی Zone: ساخت zone بین سطوح
+            // ═══════════════════════════════════════════════════════════
+            if(inpShowMidZones) {
+                // Determine if this is a structure level or trigger level
+                bool isStructureLevel = (intervals[0] > 0 && stepCountAbove % intervals[0] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[1] > 0 && stepCountAbove % intervals[1] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[2] > 0 && stepCountAbove % intervals[2] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[3] > 0 && stepCountAbove % intervals[3] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[4] > 0 && stepCountAbove % intervals[4] == 0 && inpShowStructureTHLines);
+                
+                string zoneName = prefix + "Zone_Above_" + IntegerToString(stepCountAbove);
+                if(CreateZoneWithTracking(zoneName, priceLevelAbove, isStructureLevel, lineColor,
+                                         lastDrawnPriceAbove, lastTriggerPriceAbove)) {
+                    zoneCountAbove++;
+                }
+            }
+            
             priceLevelAbove += (thStepSizePoints * pointValue);
             // NO NormalizeDouble - keep full precision to match MotiveWave
             stepCountAbove++;
             levelCountAbove++;
         }
+        
+        // ═══════════════════════════════════════════════════════════════
+        // ZONE SUPPORT: Tracking variables for levels below
+        // پشتیبانی Zone: متغیرهای ردیابی برای سطوح پایین
+        // ═══════════════════════════════════════════════════════════════
+        double lastDrawnPriceBelow = midpointPrice;  // Track last structure level
+        double lastTriggerPriceBelow = 0;            // Track last trigger level
+        int zoneCountBelow = 0;
+        
         double priceLevelBelow = midpointPrice - (thStepSizePoints * pointValue);
         // NO NormalizeDouble - keep full precision to match MotiveWave
         int stepCountBelow = 1;
@@ -351,11 +396,37 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             CreateTHLineObject(lineNameBelow, priceLevelBelow, lineColor, lineStyle, lineWidth, tooltipBelow, inpTHLineObjectType, false);
             if(inpShowPipDistanceLabels) CreatePipDistanceLabel(lineNameBelow+"_PipsLabel", priceLevelBelow, pipsToLevelBelow, lineColor, levelInfoBelow);
             
+            // ═══════════════════════════════════════════════════════════
+            // ZONE SUPPORT: Create zone between levels
+            // پشتیبانی Zone: ساخت zone بین سطوح
+            // ═══════════════════════════════════════════════════════════
+            if(inpShowMidZones) {
+                // Determine if this is a structure level or trigger level
+                bool isStructureLevel = (intervals[0] > 0 && stepCountBelow % intervals[0] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[1] > 0 && stepCountBelow % intervals[1] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[2] > 0 && stepCountBelow % intervals[2] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[3] > 0 && stepCountBelow % intervals[3] == 0 && inpShowStructureTHLines) ||
+                                       (intervals[4] > 0 && stepCountBelow % intervals[4] == 0 && inpShowStructureTHLines);
+                
+                string zoneName = prefix + "Zone_Below_" + IntegerToString(stepCountBelow);
+                if(CreateZoneWithTracking(zoneName, priceLevelBelow, isStructureLevel, lineColor,
+                                         lastDrawnPriceBelow, lastTriggerPriceBelow)) {
+                    zoneCountBelow++;
+                }
+            }
+            
             priceLevelBelow -= (thStepSizePoints * pointValue);
             // NO NormalizeDouble - keep full precision to match MotiveWave
             stepCountBelow++;
             levelCountBelow++;
         }
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        if(inpShowMidZones) {
+            Print("✅ DrawTHLevels: Drew ", zoneCountAbove, " zones above, ", 
+                  zoneCountBelow, " zones below");
+        }
+        #endif
     }
 }
 
