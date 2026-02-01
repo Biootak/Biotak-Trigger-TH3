@@ -324,23 +324,27 @@ enum ENUM_TH3_LABEL_POSITION {
     TH3_LABEL_HIDDEN = 3        // Hidden (No labels)
 };
 
-// TH3 Zone Display Style
-// نحوه نمایش Zone های TH3
-enum ENUM_TH3_ZONE_STYLE {
-    TH3_ZONE_LINES = 0,         // Lines Only (Two boundary lines)
-    TH3_ZONE_BOX_FILLED = 1,    // Filled Box (Rectangle with fill)
-    TH3_ZONE_BOX_EMPTY = 2,     // Empty Box (Rectangle outline only)
-    TH3_ZONE_HIDDEN = 3         // Hidden (No zones)
+// Unified Zone Display Style (Used by ALL modes)
+// نحوه نمایش Zone ها (برای تمام مودها)
+enum ENUM_ZONE_STYLE {
+    ZONE_STYLE_LINES = 0,         // Lines Only (Two boundary lines)
+    ZONE_STYLE_BOX_FILLED = 1,    // Filled Box (Rectangle with fill)
+    ZONE_STYLE_BOX_EMPTY = 2,     // Empty Box (Rectangle outline only)
+    ZONE_STYLE_HIDDEN = 3         // Hidden (No zones)
 };
 
-// Factor Zone Display Style
-// نحوه نمایش Zone های Factor
-enum ENUM_FACTOR_ZONE_STYLE {
-    FACTOR_ZONE_LINES = 0,         // Lines Only (Two boundary lines)
-    FACTOR_ZONE_BOX_FILLED = 1,    // Filled Box (Rectangle with fill)
-    FACTOR_ZONE_BOX_EMPTY = 2,     // Empty Box (Rectangle outline only)
-    FACTOR_ZONE_HIDDEN = 3         // Hidden (No zones)
-};
+// Legacy aliases for backward compatibility
+// نام‌های قدیمی برای سازگاری با کد قبلی
+#define ENUM_TH3_ZONE_STYLE ENUM_ZONE_STYLE
+#define ENUM_FACTOR_ZONE_STYLE ENUM_ZONE_STYLE
+#define TH3_ZONE_LINES ZONE_STYLE_LINES
+#define TH3_ZONE_BOX_FILLED ZONE_STYLE_BOX_FILLED
+#define TH3_ZONE_BOX_EMPTY ZONE_STYLE_BOX_EMPTY
+#define TH3_ZONE_HIDDEN ZONE_STYLE_HIDDEN
+#define FACTOR_ZONE_LINES ZONE_STYLE_LINES
+#define FACTOR_ZONE_BOX_FILLED ZONE_STYLE_BOX_FILLED
+#define FACTOR_ZONE_BOX_EMPTY ZONE_STYLE_BOX_EMPTY
+#define FACTOR_ZONE_HIDDEN ZONE_STYLE_HIDDEN
 
 // TH3 Drawing Mode
 // حالت رسم TH3 (Steps یا AB=CD)

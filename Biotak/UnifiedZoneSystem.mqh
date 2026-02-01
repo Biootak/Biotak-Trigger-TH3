@@ -30,7 +30,7 @@ struct SUnifiedZoneConfig {
     double heightPercent;            // درصد ارتفاع zone نسبت به step (0.0-1.0)
     bool separateStructureTrigger;   // آیا structure و trigger جدا باشند؟
     color defaultColor;              // رنگ پیش‌فرض
-    ENUM_FACTOR_ZONE_STYLE style;    // استایل zone (Lines/Filled/Empty/Hidden)
+    ENUM_ZONE_STYLE style;    // استایل zone (Lines/Filled/Empty/Hidden)
 };
 
 //+------------------------------------------------------------------+

@@ -150,7 +150,7 @@ int ValidateInputs()
     }
     
     // 9.4 Zone Styles (validated by ENUM at compile time)
-    // inpMidZoneStyle, inpFactorZoneStyle, inpTH3ZoneStyle are validated by ENUM_FACTOR_ZONE_STYLE
+    // inpMidZoneStyle, inpTH3ZoneStyle are validated by ENUM_ZONE_STYLE
     // No runtime validation needed - compiler enforces valid values
     
     // 10. Historical Periods (non-negative)
@@ -277,8 +277,15 @@ int ValidateInputs()
     }
     
     // Combo Step Mode
-    if(inpSharedLevelWidth <= 0 || inpSharedLevelWidth > 10) {
-        Print("❌ ERROR: Combo Level Width (", inpSharedLevelWidth, ") out of range");
+    if(inpComboLevelWidth <= 0 || inpComboLevelWidth > 10) {
+        Print("❌ ERROR: Combo Level Width (", inpComboLevelWidth, ") out of range");
+        Print("   Valid range: 1 - 10");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // TP Step Mode
+    if(inpTPLevelWidth <= 0 || inpTPLevelWidth > 10) {
+        Print("❌ ERROR: TP Level Width (", inpTPLevelWidth, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }

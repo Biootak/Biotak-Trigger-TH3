@@ -1,10 +1,10 @@
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link "@biotak"
-#property version "3.05"
+#property version "3.06"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.05 - Build Configuration System Added"
-#property description "Debug/Production modes with compile-time optimization"
+#property description "Version 3.06 - Settings Refactored & Optimized"
+#property description "Unified configuration with better organization"
 
 #include "ConstantsAndEnums.mqh"
 
@@ -43,13 +43,13 @@ input bool inpShowStandardTHs = false;  // Show Standard THs
 input int inpMaxTHLevelsAbove = 1000;  // Max Levels Above (10=Custom, 1000=Historical)
 input int inpMaxTHLevelsBelow = 1000;  // Max Levels Below (10=Custom, 1000=Historical)
 
-// 1.4 Visual Style
+// 1.4 Visual Style (Unified)
 input string Group_Separator_Visual = "──── Visual Style ────";
 input group "Visual"
 input string inpFontName = "Arial Black";  // Font Name
 input int inpFontSize = 8;  // Font Size
 input bool inpFontBold = true;  // Font Bold
-input color inpLabelTextColor = clrNavy;  // Label Text Color (Dark for lavender background)
+input color inpLabelTextColor = clrNavy;  // Label Text Color
 
 // 1.5 Mode Change Notifications
 input string Group_Separator_ModeLabel = "──── Mode Change Notifications ────";
@@ -59,13 +59,12 @@ input ENUM_MODE_LABEL_DURATION inpModeLabelDuration = MODE_LABEL_2_SEC;  // Labe
 input ENUM_BASE_CORNER inpModeLabelCorner = CORNER_LEFT_UPPER;  // Label Position
 input int inpModeLabelXDistance = 15;  // X Distance (pixels)
 input int inpModeLabelYDistance = 25;  // Y Distance (pixels)
-input string inpModeLabelFont = "Arial Bold";  // Label Font
 input int inpModeLabelFontSize = 11;  // Label Font Size
 input color inpModeLabelColor = clrNavy;  // Label Color
 
 //============================================================================
 //  SECTION 2: TH CALCULATION
-//============================================================================
+//=================================================================
 
 // 2.1 Calculation Method
 input string Group_Separator_THCalc = "════════════ 2. TH CALCULATION ════════════";
@@ -84,17 +83,17 @@ input double inpBasePriceThresholdPercent = 0.066;  // M1 Power Threshold % (0.0
 input bool inpUseDynamicTradingDay = true; // Use Dynamic Trading Day Detection
 
 // 2.3 Custom Price Settings
-input string Group_Separator_CustomPrice = "──── Custom Price Mode ────";
+input string Group_Separatorrice = "──── Custom Price Mode ────";
 input group "Custom Price"
 input double inpCustomTHStartPrice = 0.0;  // Custom Start Price
 input int inpCustomPriceMaxLevels = 20;  // Max Levels (Above & Below)
-input color inpCustomPriceLevelColor = clrDodgerBlue;  // Custom Price Line Color
-input int inpCustomPriceLevelWidth = 1;  // Custom Price Line Width
+input color inpCustomPriceLevelColor = clrDodgerBlue;  // Line Color
+input int inpCustomPriceLevelWidth = 1;  // Line Width
 
 // 2.4 Historical Data Range
 input string Group_Separator_Historical_Data = "──── Historical Data Range ────";
 input group "Historical Data"
-input ENUM_TIMEFRAMES inpHistoricalTimeframe = PERIOD_MN1;  // Timeframe for Analysis
+input ENUM_TIMEFRAMES inpHist_MN1;  // Timeframe for Analysis
 input int inpHistoricalPeriods = 0;  // Number of Periods (0=Auto)
 
 //============================================================================
@@ -104,7 +103,7 @@ input int inpHistoricalPeriods = 0;  // Number of Periods (0=Auto)
 // 3.1 M Step Mode (Default)
 input string Group_Separator_MStep = "════════════ 3. STEP MODES ════════════";
 input group "3.1 M Step Mode"
-input string Info_MStep_Help = "Formula: C = Control | M = Every 3rd C Level";
+input string Info_MStep = "C = Control | M = Every 3rd C Level";
 input ENUM_MSTEP_BASIS_TYPE inpMStepBasisType = MSTEP_BASIS_C_BASED;  // Basis Type
 input color inpCLevelColor = clrDodgerBlue;  // C Level Color
 input color inpMLevelColor = clrGold;  // M Level Color
@@ -116,9 +115,9 @@ input int inpMLevelWidth = 1;  // M Level Width
 // 3.2 SS/LS Step Mode
 input string Group_Separator_SSLS = "──── 3.2 SS/LS Step Mode ────";
 input group "3.2 SS/LS Mode"
-input string Info_SSLS_Help = "Formula: SS = TH × 1.5 | LS = TH × 2.0 | Alternating";
+input string Info_SSLS = "SS = TH × 1.5 | LS = TH × 2.0 | Alternating";
 input bool inpLSFirst = true;  // Start with LS (then alternates)
-input color inpSSLevelColor = clrGoldenrod;  // SS Level Color (Dark yellow for visibility)
+input color inpSSLevelColor = clrGoldenrod;  // SS Level Color
 input color inpLSLevelColor = clrOrange;  // LS Level Color
 input ENUM_LINE_STYLE inpSSLevelStyle = STYLE_DOT;  // SS Level Style
 input ENUM_LINE_STYLE inpLSLevelStyle = STYLE_DOT;  // LS Level Style
@@ -128,62 +127,64 @@ input int inpLSLevelWidth = 1;  // LS Level Width
 // 3.3 TP Step Mode
 input string Group_Separator_TPStep = "──── 3.3 TP Step Mode ────";
 input group "3.3 TP Mode"
-input string Info_TP_Help = "Formula: TP = TH × 2.25 (E × 3, where E = TH × 0.75)";
+input string Info_TP = "TP = TH × 2.25 (E × 3, where E = TH × 0.75)";
+input color inpTPLevelColor = clrCrimson;  // TP Level Color
+input ENUM_LINE_STYLE inpTPLevelStyle = STYLE_DOT;  // TP Level Style
+input int inpTPLevelWidth = 1;  // TP Level Width
 
 // 3.4 Combo Step Mode
 input string Group_Separator_ComboStep = "──── 3.4 Combo Step Mode ────";
 input group "3.4 Combo Mode"
-input string Info_Combo_Help = "Uses Preset/Operation system (shared with Factor Auto Basis)";
-input color inpSharedLevelColor = clrMagenta;  // Combo Level Color
-input ENUM_LINE_STYLE inpSharedLevelStyle = STYLE_DOT;  // Combo Level Style
-input int inpSharedLevelWidth = 1;  // Combo Level Width
+input string Info_Combo = "Uses Preset/Operation system (shared with Factor Auto)";
+input color inpComboLevelColor = clrMagenta;  // Combo Level Color
+input ENUM_LINE_STYLE inpComboLevelStyle = STYLE_DOT;  // Combo Level Style
+input int inpComboLevelWidth = 1;  // Combo Level Width
 
 // 3.5 Factor Step Mode
 input string Group_Separator_FactorStep = "──── 3.5 Factor Step Mode ────";
 input group "3.5 Factor Mode"
-input string Info_Factor_Help = "Formula: Step = (High - Low) ÷ (Factor × 2)";
+input string Info_Factor = "Step = (High - Low) ÷ (Factor × 2)";
 input ENUM_FACTOR_MODE inpFactorMode = FACTOR_MODE_AUTO;  // Factor Mode (Auto/Manual)
 input ENUM_FACTOR_AUTO_BASIS inpFactorAutoBasis = FACTOR_BASIS_CONTROL;  // Auto Basis
 input double inpFactorValue = 50.0;  // Manual Factor Value
 input double inpFactorAdjustStep = 0.1;  // Factor Adjust Step (keys 1/2)
-input color inpFactorLevelColor = C'0,100,0';  // Factor Level Color (DarkGreen)
+input color inpFactorLevelColor = C'0,100,0';  // Factor Level Color
 input ENUM_LINE_STYLE inpFactorLevelStyle = STYLE_DOT;  // Factor Level Style
 input int inpFactorLevelWidth = 1;  // Factor Level Width
 
-// 3.6 Mid-Range Zones (Unified for All Modes)
-input string Group_Separator_MidZones = "──── 3.6 Mid-Range Zones (All Modes) ────";
+// 3.6 Mid-Range Zones (Unified)
+input string Group_Separator_MidZones = "──── 3.6 Mid-Range Zones ────";
 input group "3.6 Mid-Zones"
-input string Info_Zone_Help = "Zones inherit color from Structure/Trigger levels";
-input bool inpShowMidZones = true;  // Show Mid-Range Zones (All Modes)
-input ENUM_FACTOR_ZONE_STYLE inpMidZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Zone Style (M/SS/LS/TP/Combo)
+input string Info_MidZone = "Zones inherit color from Structure/Trigger levels";
+input bool inpShowMidZones = true;  // Show Mid-Range Zones
+input ENUM_ZONE_STYLE inpMidZoneStyle = ZONE_STYLE_BOX_FILLED;  // Zone Style
 input int inpMidZoneTransparency = 85;  // Zone Transparency (0-100)
-input double inpMidZoneHeightPercent = 12.5;  // Zone Height % of Step (1-100, Default: 12.5%)
-input string Info_Zone_Height_Help = "12.5% = ±6.25% each side | 25% = ±12.5% | 50% = ±25%";
-input ENUM_FACTOR_ZONE_STYLE inpFactorZoneStyle = FACTOR_ZONE_BOX_FILLED;  // Factor Zone Style (Special)
+input double inpMidZoneHeightPercent = 12.5;  // Zone Height % (1-100)
+input string Info_MidZone_Height = "12.5% = ±6.25% | 25% = ±12.5% | 50% = ±25%";
 
 // 3.7 Harmonic Alternating Pattern
 input string Group_Separator_Harmonic = "──── 3.7 Harmonic Pattern ────";
 input group "3.7 Harmonic"
 input bool inpEnableHarmonicPattern = false;  // Enable Harmonic Pattern
-input double inpHarmonicRatio = 1.333;  // Large/Base Ratio (1.01-2.0, 1.333=Golden)
-input string Info_Harmonic_Help = "Ratio: 1.01-2.0 | 1.333=Golden | 1.5=Medium | 2.0=Max";
-input color inpHarmonicBaseColor = C'0,0,128';  // Base Step Color (Navy)
-input color inpHarmonicLargeColor = C'220,20,60';  // Large Step Color (Crimson)
+input double inpHarmonicRatio = 1.333;  // Large/Base Ratio (1.01-2.0)
+input string Info_Harmonic = "1.333=Golden | 1.5=Medium | 2.0=Max";
+input color inpHarmonicBaseColor = C'0,0,128';  // Base Step Color
+input color inpHarmonicLargeColor = C'220,20,60';  // Large Step Color
 input int inpHarmonicBaseWidth = 1;  // Base Step Width
 input int inpHarmonicLargeWidth = 2;  // Large Step Width
 
 // 3.8 Combo Configuration (Shared)
 input string Group_Separator_ComboBasis = "──── 3.8 Combo Configuration ────";
 input group "3.8 Combo Config"
-input string Info_Combo_Note = "Used by: Combo Step Mode + Factor Auto Basis (when = COMBO)";
+input string Info_Combo_Shared = "Used by: Combo Step Mode + Factor Auto Basis";
 input ENUM_COMBO_MODE inpComboMode = COMBO_MODE_PRESET;  // Mode (Preset | Manual)
 input ENUM_COMBO_PRESET inpComboPreset = COMBO_PRESET_BALANCED_MEDIUM;  // Preset
 
-// 3.9 Advanced Combo (Custom Only)
+// 3.9 Advanced Combo (Manl Only)
 input string Group_Separator_ComboAdvanced = "──── 3.9 Advanced Combo ────";
 input group "3.9 Advanced"
 input ENUM_CALCULATOR_TOPOLOGY inpComboTopology = TOPOLOGY_DUAL_GROUP; // Topology
-input string Info_Topology_Help = "Linear: ((A+B)+C)+D | Dual: (A+B) + (C+D)";
+input string Info_Topology = "Linear: ((A+B)+C)+D | Dual: (A+B)+(C+D)";
 input ENUM_COMBO_COMPONENT_ITEM inpComboComp1 = COMP_TRIGGER_SS;  // Component 1
 input ENUM_COMBO_OPERATOR inpComboOp1 = OP_PLUS;  // Operator 1
 input ENUM_COMBO_COMPONENT_ITEM inpComboComp2 = COMP_PATTERN_TH;  // Component 2
@@ -200,9 +201,9 @@ input ENUM_COMBO_COMPONENT_ITEM inpComboComp4 = COMP_IGNORE;  // Component 4
 input string Group_Separator_TH3 = "════════════ 4. TH3 TOOL ════════════";
 input group "4. TH3 Tool"
 input bool inpEnableTH3Tool = true;  // Enable TH3 Tool
-input ENUM_TH3_DRAWING_MODE inpTH3DrawingMode = TH3_MODE_ABCD;  // Drawing Mode (Steps | AB=CD)
+input ENUM_TH3_DRAWING_MODE inpTH3DrawingMode = TH3_MODE_ABCD;  // Drawing Mode
 input double inpTH3BaseStepPercent = 28.125; // Base Step % (Default: 28.125%)
-input color inpTH3LevelColor = clrForestGreen;  // TH3 Level Color (Dark green for visibility)
+input color inpTH3LevelColor = clrForestGreen;  // TH3 Level Color
 input color inpTH3PipTextColor = clrNavy; // TH3 Pip Text Color
 input ENUM_LINE_STYLE inpTH3LevelStyle = STYLE_SOLID;  // TH3 Level Style
 input int inpTH3LevelWidth = 1;  // TH3 Level Width
@@ -212,11 +213,11 @@ input ENUM_TH3_LABEL_POSITION inpTH3LabelPosition = TH3_LABEL_END;  // TH3 Label
 // 4.2 TH3 Zone Display
 input string Group_Separator_TH3Zone = "──── TH3 Zone Display ────";
 input group "TH3 Zone"
-input ENUM_TH3_ZONE_STYLE inpTH3ZoneStyle = TH3_ZONE_LINES;  // Zone Style (Lines recommended)
+input ENUM_ZONE_STYLE inpTH3ZoneStyle = ZONE_STYLE_LINES;  // Zone Style
 input color inpTH3ZoneColor = clrNONE;  // Zone Color (NONE = Use Target Color)
 input int inpTH3ZoneTransparency = 90;  // Zone Transparency (0-100)
-input double inpTH3ZoneHeightPercent = 12.5;  // Zone Height % of Base Unit (1-100, Default: 12.5%)
-input string Info_TH3_Zone_Height_Help = "12.5% = ±6.25% each side | 25% = ±12.5% | 50% = ±25%";
+input double inpTH3ZoneHeightPercent = 12.5;  // Zone Height % (1-100)
+input string Info_TH3_Zone_Height = "12.5% = ±6.25% | 25% = ±12.5% | 50% = ±25%";
 input ENUM_LINE_STYLE inpTH3ZoneBorderStyle = STYLE_DOT;  // Zone Border Style
 input int inpTH3ZoneBorderWidth = 1;  // Zone Border Width
 
@@ -224,8 +225,8 @@ input int inpTH3ZoneBorderWidth = 1;  // Zone Border Width
 input string Group_Separator_ABCD = "──── AB=CD Pattern ────";
 input group "AB=CD Pattern"
 input bool inpABCDShowLabels = true;  // Show A, B, C, D Labels
-input color inpABCDPointColor = clrGold;  // Point Label Color (Dark yellow for visibility)
-input double inpABCDLabelOffsetPercent = 20.0;  // Label Offset (% of avg candle size, 0=auto)
+input color inpABCDPointColor = clrGold;  // Point Label Color
+input double inpABCDLabelOffsetPercent = 20.0;  // Label Offset % (0=auto)
 input color inpABCDLineABColor = clrDodgerBlue;  // Line AB Color
 input int inpABCDLineWidth = 2;  // Line Width
 input bool inpABCDExtendCD = true;  // Extend Targets to Right
@@ -237,7 +238,7 @@ input ENUM_BASE_CORNER inpABCDInfoCorner = CORNER_LEFT_UPPER;  // Info Corner
 input int inpABCDInfoXDistance = 10;  // Info X Distance (pixels)
 input int inpABCDInfoYDistance = 20;  // Info Y Distance (pixels)
 input int inpABCDInfoFontSize = 9;  // Info Font Size
-input color inpABCDInfoColor = clrNavy;  // Info Color (Dark for lavender background)
+input color inpABCDInfoColor = clrNavy;  // Info Color
 
 //============================================================================
 //  SECTION 5: STRUCTURE & TRIGGER LEVELS
@@ -246,8 +247,6 @@ input color inpABCDInfoColor = clrNavy;  // Info Color (Dark for lavender backgr
 // 5.1 Historical High/Low Lines
 input string Group_Separator_Historical = "════════════ 5. LEVELS ════════════";
 input group "5. Historical Lines"
-input string inpHighLineTooltip = "Historical High";  // High Line Tooltip
-input string inpLowLineTooltip = "Historical Low";  // Low Line Tooltip
 input color inpHighLineColor = C'220,20,60';  // High Line Color (Crimson)
 input color inpLowLineColor = C'0,0,128';  // Low Line Color (Navy)
 input ENUM_LINE_STYLE inpHighLineStyle = STYLE_DASHDOT;  // High Line Style
@@ -269,13 +268,13 @@ input string Group_Separator_StructureTH = "──── Structure Levels ──
 input group "Structure Config"
 input bool inpShowStructureTHLines = true;  // Show Structure Lines
 input ENUM_STRUCTURE_BASE_MULTIPLIER inpStructureBaseMultiplier = BASE_MULTIPLIER_2;  // Base Multiplier
-input string Info_Structure_Help = "Base defines hierarchy | Ex: 2→L1:2,L2:4,L3:8,L4:16,L5:32";
+input string Info_Structure = "Base defines hierarchy | Ex: 2→L1:2,L2:4,L3:8,L4:16,L5:32";
 
 // 5.4 Structure Level 1
 input string Group_Separator_Level1 = "──── Structure Level 1 ────";
 input group "Level 1"
 input bool inpShowStructureTHLineLevel1 = true;  // Show Level 1
-input color inpStructureTHLineLevel1Color = C'100,149,237';  // Line Color (CornflowerBlue)
+input color inpStructureTHLineLevel1Color = C'100,149,237';  // Line Color
 input ENUM_LINE_STYLE inpStructureTHLineLevel1Style = STYLE_DOT;  // Line Style
 input int inpStructureTHLineLevel1Width = 1;  // Line Width
 input color inpStructureTHLineLevel1LabelColor = C'100,149,237';  // Label Color
@@ -284,7 +283,7 @@ input color inpStructureTHLineLevel1LabelColor = C'100,149,237';  // Label Color
 input string Group_Separator_Level2 = "──── Structure Level 2 ────";
 input group "Level 2"
 input bool inpShowStructureTHLineLevel2 = true;  // Show Level 2
-input color inpStructureTHLineLevel2Color = C'60,179,113';  // Line Color (MediumSeaGreen)
+input color inpStructureTHLineLevel2Color = C'60,179,113';  // Line Color
 input ENUM_LINE_STYLE inpStructureTHLineLevel2Style = STYLE_DOT;  // Line Style
 input int inpStructureTHLineLevel2Width = 1;  // Line Width
 input color inpStructureTHLineLevel2LabelColor = C'60,179,113';  // Label Color
@@ -293,7 +292,7 @@ input color inpStructureTHLineLevel2LabelColor = C'60,179,113';  // Label Color
 input string Group_Separator_Level3 = "──── Structure Level 3 ────";
 input group "Level 3"
 input bool inpShowStructureTHLineLevel3 = true;  // Show Level 3
-input color inpStructureTHLineLevel3Color = C'138,43,226';  // Line Color (BlueViolet)
+input color inpStructureTHLineLevel3Color = C'138,43,226';  // Line Color
 input ENUM_LINE_STYLE inpStructureTHLineLevel3Style = STYLE_DOT;  // Line Style
 input int inpStructureTHLineLevel3Width = 1;  // Line Width
 input color inpStructureTHLineLevel3LabelColor = C'138,43,226';  // Label Color
@@ -302,7 +301,7 @@ input color inpStructureTHLineLevel3LabelColor = C'138,43,226';  // Label Color
 input string Group_Separator_Level4 = "──── Structure Level 4 ────";
 input group "Level 4"
 input bool inpShowStructureTHLineLevel4 = true;  // Show Level 4
-input color inpStructureTHLineLevel4Color = C'255,140,0';  // Line Color (DarkOrange)
+input color inpStructureTHLineLevel4Color = C'255,140,0';  // Line Color
 input ENUM_LINE_STYLE inpStructureTHLineLevel4Style = STYLE_DOT;  // Line Style
 input int inpStructureTHLineLevel4Width = 1;  // Line Width
 input color inpStructureTHLineLevel4LabelColor = C'255,140,0';  // Label Color
@@ -311,7 +310,7 @@ input color inpStructureTHLineLevel4LabelColor = C'255,140,0';  // Label Color
 input string Group_Separator_Level5 = "──── Structure Level 5 ────";
 input group "Level 5"
 input bool inpShowStructureTHLineLevel5 = true;  // Show Level 5
-input color inpStructureTHLineLevel5Color = C'205,92,92';  // Line Color (IndianRed)
+input color inpStructureTHLineLevel5Color = C'205,92,92';  // Line Color
 input ENUM_LINE_STYLE inpStructureTHLineLevel5Style = STYLE_DOT;  // Line Style
 input int inpStructureTHLineLevel5Width = 1;  // Line Width
 input color inpStructureTHLineLevel5LabelColor = C'205,92,92';  // Label Color
@@ -341,17 +340,27 @@ input string Group_Separator_LineObject = "════════════ 
 input group "7. Line Object"
 input ENUM_LINE_OBJECT_TYPE inpTHLineObjectType = LINE_OBJECT_HORIZONTAL_LINE;  // Line Object Type
 
-// 7.2 Label Positioning
+// 7.2 Label Positioning (Unified)
 input string Group_Separator_Labels = "──── Label Positioning ────";
 input group "Label Position"
-input ENUM_LABEL_CORNER_POSITION inpLabelCornerPosition = LABEL_CORNER_LEFT_BOTTOM;  // Label Corner Position
+input ENUM_LABEL_CORNER_POSITION inpLabelCornerPosition = LABEL_CORNER_LEFT_BOTTOM;  // Label Corner
 input ENUM_LABEL_ARRANGEMENT inpLabelArrangement = LABEL_ARRANGEMENT_HORIZONTAL;  // Label Arrangement
 input int inpInitialX = 20;  // Initial X Position
 input int inpInitialY = 10;  // Initial Y Position
+input int inpLabelSpacing = 18;  // Label Spacing (Unified)
 input int inpHorizontalSpacingFractal = 18;  // Horizontal Spacing (Fractal)
-input int inpHorizontalSpacingStandard = 18;  // Horizontal Spacing (Standard)
 input int inpVerticalSpacingStandard = 18;  // Vertical Spacing (Standard)
-input int inpHorizontalSpacingStructure = 18;  // Horizontal Spacing (Structure)
+input int inpHorizontalSpacingStandard = 18;  // Horizontal Spacing (Standard)
 input int inpVerticalSpacingStructureLabels = 18;  // Vertical Spacing (Structure)
-input int inpLabelSpacing = 18;  // General Label Spacing
 input int inpMaxLabelWidth = 250;  // Maximum Label Width
+
+// 7.3 Historical Line Tooltips
+input string Group_Separator_Tooltips = "──── Line Tooltips ────";
+input group "Tooltips"
+input string inpHighLineTooltip = "Historical High";  // High Line Tooltip
+input string inpLowLineTooltip = "Historical Low";  // Low Line Tooltip
+
+// 7.4 Historical Data Timeframe
+input string Group_Separator_HistoricalTF = "──── Historical Timeframe ────";
+input group "Historical TF"
+input ENUM_TIMEFRAMES inpHistoricalTimeframe = PERIOD_CURRENT;  // Historical Data Timeframe

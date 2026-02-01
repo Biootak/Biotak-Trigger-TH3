@@ -502,7 +502,7 @@ void UpdateTH3FrequencyLabel(double frequency) {
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     
     // Font: use input parameters for customization
-    ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, inpModeLabelFont);
+    ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, inpFontName);
     ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, inpModeLabelFontSize);
     
     // Color: use input parameter for customization

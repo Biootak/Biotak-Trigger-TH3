@@ -30,7 +30,7 @@ bool CreateFactorMidZone(const string zoneName,
                          const double upperPrice,
                          const double lowerPrice,
                          const color zoneColor,
-                         const ENUM_FACTOR_ZONE_STYLE zoneStyle,
+                         const ENUM_ZONE_STYLE zoneStyle,
                          const int transparency)
 {
     // ═══════════════════════════════════════════════════════════════
@@ -3976,7 +3976,7 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
                 string zoneName = objectPrefix + "Factor_Zone_" + IntegerToString(i);
                 if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom, 
                                       inpFactorLevelColor,  // Use Factor level color
-                                      inpFactorZoneStyle, 
+                                      inpMidZoneStyle,  // Use unified zone style
                                       inpMidZoneTransparency)) {
                     zoneCount++;
                     #ifdef ENABLE_DEBUG_LOGS
@@ -3984,7 +3984,7 @@ void DrawFactorLevelsAligned(const string objectPrefix, const double highPrice,
                           " and ", DoubleToString(normalizedPrice, Digits),
                           " | Mid=", DoubleToString(midPoint, Digits),
                           " | Height=", DoubleToString(zoneHeight, Digits),
-                          " | Style=", EnumToString(inpFactorZoneStyle));
+                          " | Style=", EnumToString(inpMidZoneStyle));
                     #endif
                 }
             }
