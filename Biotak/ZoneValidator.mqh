@@ -223,7 +223,11 @@ bool ValidateCompleteConfig(
     }
     
     // Step 4: Calculate and validate zone height
-    outZoneHeight = (stepSize / 2.0) * config.zoneHeightPercent;
+    // GOLD FIX: Unified formula matching all other modes
+    // Formula: zoneHeight = stepSize * heightPercent * 0.5
+    // This means: heightPercent of step, split equally (±half each side of midpoint)
+    // Example: stepSize=100, heightPercent=0.25 → zoneHeight=12.5 (±12.5 from midpoint)
+    outZoneHeight = stepSize * config.zoneHeightPercent * 0.5;
     if(!ValidateZoneHeight(outZoneHeight, stepSize)) {
         return false;
     }

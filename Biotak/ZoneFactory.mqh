@@ -118,9 +118,20 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     // PHASE 2: TIME CALCULATION (Race Condition Prevention)
     // ═══════════════════════════════════════════════════════════════
     
-    // CRITICAL: Cache Bars and Time[0] to avoid race condition
+    // CRITICAL: Atomic read of Bars and Time[0] to avoid race condition
     int safeBars = Bars;
-    datetime currentTime = Time[0];
+    datetime currentTime = (safeBars > 0) ? Time[0] : TimeCurrent();
+    
+    // GOLD FIX: Validate consistency between Bars and Time[0]
+    if(safeBars > 0 && currentTime <= 0) {
+        // Re-read if inconsistent (rare edge case)
+        safeBars = Bars;
+        currentTime = Time[0];
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ CreateZone: Inconsistent Bars/Time detected, re-reading");
+        #endif
+    }
     
     datetime startTime = request.startTime;
     datetime endTime = request.endTime;

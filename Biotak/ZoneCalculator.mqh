@@ -57,6 +57,8 @@ void ClassifyLevels(
         int style = STYLE_SOLID;
         int width = 1;
         
+        // GOLD FIX: For modes like TP/Combo where baseMultiplier=1,
+        // ALL levels should be active (showStructure=true, all are structure)
         if(config.showStructure && isStructure) {
             isActive = true;
             levelColor = config.structColorL1;
@@ -68,6 +70,15 @@ void ClassifyLevels(
             levelColor = config.triggerColor;
             style = config.triggerStyle;
             width = config.triggerWidth;
+        }
+        
+        // FALLBACK: If neither condition met but we have valid config,
+        // use structure settings (for TP/Combo modes)
+        if(!isActive && config.showStructure) {
+            isActive = true;
+            levelColor = config.structColorL1;
+            style = config.structStyleL1;
+            width = config.structWidthL1;
         }
         
         outClassifications[i].isActive = isActive;
@@ -140,15 +151,22 @@ void CalculateZoneGeometries(
     Print("   Zone Height: ", DoubleToString(zoneHeight, Digits));
     Print("───────────────────────────────────────────────────────────");
     
-    // Find Midpoint and Initialize Trackers
-    double lastActivePriceAbove = -1;
-    double lastActivePriceBelow = -1;
+    // GOLD FIX: Initialize ALL trackers (structure + trigger) with midpoint
+    // Track BOTH structure and trigger separately for proper zone creation
+    // This matches the logic in DrawTHLevels (CreateZoneWithTracking)
+    double lastStructurePriceAbove = -1;
+    double lastStructurePriceBelow = -1;
+    double lastTriggerPriceAbove = -1;
+    double lastTriggerPriceBelow = -1;
     bool midpointFound = false;
     
+    // Find and initialize with midpoint
     for(int i = 0; i < count; i++) {
         if(levels[i].logicalStep == 0) {
-            lastActivePriceAbove = levels[i].price;
-            lastActivePriceBelow = levels[i].price;
+            lastStructurePriceAbove = levels[i].price;
+            lastStructurePriceBelow = levels[i].price;
+            lastTriggerPriceAbove = levels[i].price;
+            lastTriggerPriceBelow = levels[i].price;
             midpointFound = true;
             Print("📍 Midpoint Found at Index ", i, ": ", DoubleToString(levels[i].price, Digits));
             break;
@@ -186,25 +204,45 @@ void CalculateZoneGeometries(
             continue;
         }
         
-        // Determine Previous Price
+        // GOLD FIX: Determine Previous Price based on Structure/Trigger type
+        // This ensures zones are drawn between correct levels (matching DrawTHLevels logic)
         double prevPrice = 0;
         bool canCalculate = false;
+        bool isStructure = classifications[i].isStructure;
         
         if(levels[i].logicalStep > 0) {
             // Above midpoint
-            if(lastActivePriceAbove > 0) {
-                prevPrice = lastActivePriceAbove;
-                canCalculate = true;
+            if(isStructure) {
+                if(lastStructurePriceAbove > 0) {
+                    prevPrice = lastStructurePriceAbove;
+                    canCalculate = true;
+                }
+                lastStructurePriceAbove = levels[i].price;
             }
-            lastActivePriceAbove = levels[i].price;
+            else {
+                if(lastTriggerPriceAbove > 0) {
+                    prevPrice = lastTriggerPriceAbove;
+                    canCalculate = true;
+                }
+                lastTriggerPriceAbove = levels[i].price;
+            }
         }
         else {
             // Below midpoint
-            if(lastActivePriceBelow > 0) {
-                prevPrice = lastActivePriceBelow;
-                canCalculate = true;
+            if(isStructure) {
+                if(lastStructurePriceBelow > 0) {
+                    prevPrice = lastStructurePriceBelow;
+                    canCalculate = true;
+                }
+                lastStructurePriceBelow = levels[i].price;
             }
-            lastActivePriceBelow = levels[i].price;
+            else {
+                if(lastTriggerPriceBelow > 0) {
+                    prevPrice = lastTriggerPriceBelow;
+                    canCalculate = true;
+                }
+                lastTriggerPriceBelow = levels[i].price;
+            }
         }
         
         // Calculate Zone Boundaries
@@ -226,6 +264,7 @@ void CalculateZoneGeometries(
                 
                 // DIAGNOSTIC LOG: Zone Created
                 Print("✅ Zone ", validZoneCount, " [Level ", i, ", Step ", levels[i].logicalStep, "]:");
+                Print("   Type: ", isStructure ? "STRUCTURE" : "TRIGGER");
                 Print("   Between: ", DoubleToString(prevPrice, Digits), " → ", DoubleToString(levels[i].price, Digits));
                 Print("   Zone Top: ", DoubleToString(topPrice, Digits));
                 Print("   Zone Mid: ", DoubleToString(midPoint, Digits));
@@ -237,7 +276,8 @@ void CalculateZoneGeometries(
             }
         }
         else {
-            Print("⏭️ Level ", i, " [Step ", levels[i].logicalStep, "]: Cannot Calculate (No Previous Price)");
+            Print("⏭️ Level ", i, " [Step ", levels[i].logicalStep, "]: Cannot Calculate (No Previous ", 
+                  isStructure ? "Structure" : "Trigger", " Price)");
         }
     }
     

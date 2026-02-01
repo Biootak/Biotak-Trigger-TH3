@@ -2916,15 +2916,17 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     // ═══════════════════════════════════════════════════════════════
     SStyleConfig config;
     
-    // Structure Settings
-    config.showStructure = inpShowStructureTHLines;
+    // CRITICAL FIX: TP/Combo modes should ALWAYS show levels
+    // They don't use Structure/Trigger separation like TH mode
+    // So we force showStructure=true to make all levels active
+    config.showStructure = true;  // Force true for TP/Combo
     config.structColorL1 = inpStructureTHLineLevel1Color;
     config.structStyleL1 = inpStructureTHLineLevel1Style;
     config.structWidthL1 = inpStructureTHLineLevel1Width;
-    config.baseMultiplier = GetValidatedBaseMultiplier();
+    config.baseMultiplier = 1;  // All levels are "structure" in TP/Combo
     
-    // Trigger Settings
-    config.showTrigger = IsTriggerLevelsEnabled();
+    // Trigger Settings (not used in TP/Combo, but set for consistency)
+    config.showTrigger = false;  // Not needed for TP/Combo
     config.triggerColor = inpTriggerTHLevelColor;
     config.triggerStyle = inpTriggerTHLevelStyle;
     config.triggerWidth = inpTriggerTHLevelWidth;
@@ -4024,9 +4026,14 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         ObjectsDeleteAll(0, objectPrefix + "Factor_Zone_", -1, -1);
     }
     
-    // Calculate halfStep and zoneHeight once (DRY)
-    double halfStep = stepSize / 2.0;
-    double zoneHeight = halfStep * 0.25;  // 25% of halfStep (12.5% each side)
+    // ═══════════════════════════════════════════════════════════════
+    // ZONE HEIGHT CALCULATION (Unified Formula)
+    // محاسبه ارتفاع Zone (فرمول یکپارچه)
+    // Formula: zoneHeight = stepSize * 0.25 * 0.5 = stepSize * 0.125
+    // This means: 25% of step, split equally (±12.5% each side of midpoint)
+    // ═══════════════════════════════════════════════════════════════
+    const double ZONE_HEIGHT_PERCENT = 0.25;  // 25% of step
+    double zoneHeight = stepSize * ZONE_HEIGHT_PERCENT * 0.5;  // ±12.5% each side
     
     int levelsDrawn = 0;
     int zoneCount = 0;
@@ -4075,20 +4082,26 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         
         double normalizedPrice = NormalizeDouble(levelPrice, Digits);
         
+        // GOLD FIX: Get level color from path system (matching other modes)
+        // This ensures Factor zones match their corresponding level colors
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        
+        bool triggerEnabled = IsTriggerLevelsEnabled();
+        if(!GetPathForLevelOptimized(stepAbove, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Fallback to Factor color if no path found
+            levelColor = inpFactorLevelColor;
+            levelStyle = inpFactorLevelStyle;
+            levelWidth = inpFactorLevelWidth;
+        }
+        
         // Draw zone between previous and current
         if(inpShowMidZones) {
-            double midPoint = (normalizedPrice + prevPrice) / 2.0;
-            double zoneTop = NormalizeDouble(midPoint + zoneHeight, Digits);
-            double zoneBottom = NormalizeDouble(midPoint - zoneHeight, Digits);
-            
-            if(zoneTop <= highPrice && zoneBottom >= lowPrice) {
-                string zoneName = objectPrefix + "Factor_Zone_Above_" + IntegerToString(stepAbove);
-                if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom,
-                                      inpFactorLevelColor,  // Use Factor level color
-                                      inpFactorZoneStyle,
-                                      inpMidZoneTransparency)) {
-                    zoneCount++;
-                }
+            string zoneName = objectPrefix + "Factor_Zone_Above_" + IntegerToString(stepAbove);
+            // GOLD FIX: Use level color (not hardcoded Factor color)
+            if(CreateSimpleZone(zoneName, prevPrice, normalizedPrice, levelColor)) {
+                zoneCount++;
             }
         }
         
@@ -4097,9 +4110,9 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         if(shouldShowLine) {
             if(ObjectFind(0, levelName) < 0) {
                 if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
-                    ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
-                    ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
-                    ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+                    ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+                    ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+                    ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
                     ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
                     ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
                     ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 1);
@@ -4135,20 +4148,25 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         
         double normalizedPrice = NormalizeDouble(levelPrice, Digits);
         
+        // GOLD FIX: Get level color from path system (matching other modes)
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        
+        bool triggerEnabled = IsTriggerLevelsEnabled();
+        if(!GetPathForLevelOptimized(stepBelow, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Fallback to Factor color if no path found
+            levelColor = inpFactorLevelColor;
+            levelStyle = inpFactorLevelStyle;
+            levelWidth = inpFactorLevelWidth;
+        }
+        
         // Draw zone between previous and current
         if(inpShowMidZones) {
-            double midPoint = (normalizedPrice + prevPrice) / 2.0;
-            double zoneTop = NormalizeDouble(midPoint + zoneHeight, Digits);
-            double zoneBottom = NormalizeDouble(midPoint - zoneHeight, Digits);
-            
-            if(zoneTop <= highPrice && zoneBottom >= lowPrice) {
-                string zoneName = objectPrefix + "Factor_Zone_Below_" + IntegerToString(stepBelow);
-                if(CreateFactorMidZone(zoneName, zoneTop, zoneBottom,
-                                      inpFactorLevelColor,  // Use Factor level color
-                                      inpFactorZoneStyle,
-                                      inpMidZoneTransparency)) {
-                    zoneCount++;
-                }
+            string zoneName = objectPrefix + "Factor_Zone_Below_" + IntegerToString(stepBelow);
+            // GOLD FIX: Use level color (not hardcoded Factor color)
+            if(CreateSimpleZone(zoneName, prevPrice, normalizedPrice, levelColor)) {
+                zoneCount++;
             }
         }
         
@@ -4157,9 +4175,9 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         if(shouldShowLine) {
             if(ObjectFind(0, levelName) < 0) {
                 if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
-                    ObjectSetInteger(0, levelName, OBJPROP_COLOR, inpFactorLevelColor);
-                    ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
-                    ObjectSetInteger(0, levelName, OBJPROP_WIDTH, inpFactorLevelWidth);
+                    ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+                    ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+                    ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
                     ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
                     ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
                     ObjectSetInteger(0, levelName, OBJPROP_ZORDER, 1);
