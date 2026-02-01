@@ -263,8 +263,8 @@ input color inpTriggerTHLevelLabelColor = clrDimGray;  // Trigger Label Color
 input string Group_Separator_StructureTH = "──── Structure Levels ────";
 input group "Structure Config"
 input bool inpShowStructureTHLines = true;  // Show Structure Lines
-input ENUM_STRUCTURE_BASE_MULTIPLIER inpStructureBaseMultiplier = BASE_MULTIPLIER_3;  // Base Multiplier
-input string Info_Structure_Help = "Base defines hierarchy | Ex: 3→L1:3,L2:9,L3:27,L4:81,L5:243";
+input ENUM_STRUCTURE_BASE_MULTIPLIER inpStructureBaseMultiplier = BASE_MULTIPLIER_2;  // Base Multiplier
+input string Info_Structure_Help = "Base defines hierarchy | Ex: 2→L1:2,L2:4,L3:8,L4:16,L5:32";
 
 // 5.4 Structure Level 1
 input string Group_Separator_Level1 = "──── Structure Level 1 ────";
