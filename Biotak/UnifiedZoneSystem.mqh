@@ -14,9 +14,9 @@
 #include "ZoneFactory.mqh"
 
 // CONSTANTS: Zone configuration defaults
-#define DEFAULT_ZONE_HEIGHT_PERCENT 0.25  // 25% of step (12.5% each side)
-#define MIN_ZONE_HEIGHT_PERCENT 0.01      // Minimum 1%
-#define MAX_ZONE_HEIGHT_PERCENT 1.0       // Maximum 100%
+#define DEFAULT_ZONE_HEIGHT_PERCENT 0.125  // 12.5% of step (6.25% each side)
+#define MIN_ZONE_HEIGHT_PERCENT 0.01       // Minimum 1%
+#define MAX_ZONE_HEIGHT_PERCENT 1.0        // Maximum 100%
 
 //+------------------------------------------------------------------+
 //| UNIFIED ZONE CONFIGURATION                                        |
@@ -257,6 +257,101 @@ bool CreateSimpleZone(const string zoneName,
 {
     SUnifiedZoneConfig config = GetUnifiedZoneConfig();
     return CreateUnifiedZone(zoneName, prevPrice, currentPrice, config, levelColor);
+}
+
+//+------------------------------------------------------------------+
+//| CREATE ZONE WITH SMART FALLBACK - UNIFIED FOR ALL MODES         |
+//| ساخت Zone با Fallback هوشمند - یکپارچه برای تمام مودها          |
+//|                                                                  |
+//| این تابع برای تمام مودها استفاده می‌شود و به صورت خودکار       |
+//| تشخیص می‌دهد که آیا باید از Structure/Trigger tracking استفاده |
+//| کند یا از fallback ساده.                                        |
+//|                                                                  |
+//| LOGIC:                                                           |
+//| 1. اگر Structure فعال است و سطح Structure است → Structure zone |
+//| 2. اگر Trigger فعال است و سطح Trigger است → Trigger zone      |
+//| 3. در غیر این صورت → Fallback zone با رنگ سطح                  |
+//|                                                                  |
+//| CRITICAL FIX: Added fixedStepSize parameter for consistent zones|
+//|                                                                  |
+//| @param zoneName نام zone                                         |
+//| @param currentPrice قیمت سطح فعلی                                |
+//| @param isStructure آیا این سطح Structure است؟                   |
+//| @param levelColor رنگ سطح                                        |
+//| @param structureEnabled آیا Structure فعال است؟                 |
+//| @param triggerEnabled آیا Trigger فعال است؟                     |
+//| @param lastStructurePrice آخرین قیمت Structure (برای tracking)  |
+//| @param lastTriggerPrice آخرین قیمت Trigger (برای tracking)      |
+//| @param lastFallbackPrice آخرین قیمت Fallback (برای tracking)    |
+//| @param fixedStepSize اندازه ثابت step (0=auto از فاصله)        |
+//| @return true اگر موفق                                            |
+//+------------------------------------------------------------------+
+bool CreateZoneWithSmartFallback(const string zoneName,
+                                 const double currentPrice,
+                                 const bool isStructure,
+                                 const color levelColor,
+                                 const bool structureEnabled,
+                                 const bool triggerEnabled,
+                                 double &lastStructurePrice,
+                                 double &lastTriggerPrice,
+                                 double &lastFallbackPrice,
+                                 const double fixedStepSize = 0)
+{
+    SUnifiedZoneConfig config = GetUnifiedZoneConfig();
+    
+    // Determine which tracking path to use
+    double effectivePrevPrice = 0;
+    bool shouldDraw = false;
+    
+    if(isStructure && structureEnabled) {
+        // Structure zone path
+        effectivePrevPrice = lastStructurePrice;
+        shouldDraw = (lastStructurePrice > 0);
+        lastStructurePrice = currentPrice;
+    }
+    else if(!isStructure && triggerEnabled) {
+        // Trigger zone path
+        effectivePrevPrice = lastTriggerPrice;
+        shouldDraw = (lastTriggerPrice > 0);
+        lastTriggerPrice = currentPrice;
+    }
+    else {
+        // FALLBACK: Neither Structure nor Trigger enabled
+        // Draw zone using level's own color
+        effectivePrevPrice = lastFallbackPrice;
+        shouldDraw = (lastFallbackPrice > 0);
+        lastFallbackPrice = currentPrice;
+    }
+    
+    // Only create zone if we have a previous price
+    if(!shouldDraw || effectivePrevPrice <= 0) {
+        return true; // Not an error, just first level
+    }
+    
+    // CRITICAL FIX: Use fixed step size if provided
+    if(fixedStepSize > 0) {
+        // Calculate zone with fixed step size (for consistent height)
+        double zoneHeight = fixedStepSize * config.heightPercent * 0.5;
+        double midPoint = (effectivePrevPrice + currentPrice) / 2.0;
+        double upperPrice = NormalizeDouble(midPoint + zoneHeight, Digits);
+        double lowerPrice = NormalizeDouble(midPoint - zoneHeight, Digits);
+        
+        SZoneCreationRequest request;
+        request.name = zoneName;
+        request.topPrice = upperPrice;
+        request.bottomPrice = lowerPrice;
+        request.zoneColor = (levelColor == clrNONE) ? config.defaultColor : levelColor;
+        request.transparency = config.transparency;
+        request.filled = true;
+        request.startTime = 0;
+        request.endTime = 0;
+        
+        SZoneCreationResult result = CreateZone(request);
+        return result.success;
+    }
+    
+    // Original method: use distance between levels
+    return CreateUnifiedZone(zoneName, effectivePrevPrice, currentPrice, config, levelColor);
 }
 
 //+------------------------------------------------------------------+

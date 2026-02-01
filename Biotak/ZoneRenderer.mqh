@@ -33,9 +33,9 @@ void ResolveLineStyles(
         outLines[i].isVisible = false;
         
         if(classifications[i].isActive) {
-            // Line visibility controlled by runtime state (g_linesVisible)
-            // نمایش خطوط توسط وضعیت runtime کنترل می‌شه
-            outLines[i].isVisible = g_linesVisible;
+            // Line visibility controlled by config (which uses g_linesVisible)
+            // نمایش خطوط توسط config کنترل می‌شه (که از g_linesVisible استفاده می‌کند)
+            outLines[i].isVisible = config.globalShowLines;
             outLines[i].clr = classifications[i].levelColor;
             outLines[i].style = (ENUM_LINE_STYLE)classifications[i].style;
             outLines[i].width = classifications[i].width;

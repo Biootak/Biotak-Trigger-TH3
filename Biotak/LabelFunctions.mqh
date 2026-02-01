@@ -280,6 +280,9 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             // ═══════════════════════════════════════════════════════════
             // ZONE SUPPORT: Create zone between levels
             // پشتیبانی Zone: ساخت zone بین سطوح
+            // 
+            // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
+            // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
                 // Determine if this is a structure level or trigger level
@@ -290,8 +293,13 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                                        (intervals[4] > 0 && stepCountAbove % intervals[4] == 0 && inpShowStructureTHLines);
                 
                 string zoneName = prefix + "Zone_Above_" + IntegerToString(stepCountAbove);
-                if(CreateZoneWithTracking(zoneName, priceLevelAbove, isStructureLevel, lineColor,
-                                         lastDrawnPriceAbove, lastTriggerPriceAbove)) {
+                
+                // Use unified smart fallback function
+                // Note: We pass lastDrawnPriceAbove as both structure and fallback tracker
+                // because in TH mode, when neither is enabled, we still want to track the last drawn price
+                if(CreateZoneWithSmartFallback(zoneName, priceLevelAbove, isStructureLevel, lineColor,
+                                              inpShowStructureTHLines, triggerEnabled,
+                                              lastDrawnPriceAbove, lastTriggerPriceAbove, lastDrawnPriceAbove)) {
                     zoneCountAbove++;
                 }
             }
@@ -399,6 +407,9 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             // ═══════════════════════════════════════════════════════════
             // ZONE SUPPORT: Create zone between levels
             // پشتیبانی Zone: ساخت zone بین سطوح
+            // 
+            // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
+            // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
                 // Determine if this is a structure level or trigger level
@@ -409,8 +420,11 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                                        (intervals[4] > 0 && stepCountBelow % intervals[4] == 0 && inpShowStructureTHLines);
                 
                 string zoneName = prefix + "Zone_Below_" + IntegerToString(stepCountBelow);
-                if(CreateZoneWithTracking(zoneName, priceLevelBelow, isStructureLevel, lineColor,
-                                         lastDrawnPriceBelow, lastTriggerPriceBelow)) {
+                
+                // Use unified smart fallback function
+                if(CreateZoneWithSmartFallback(zoneName, priceLevelBelow, isStructureLevel, lineColor,
+                                              inpShowStructureTHLines, triggerEnabled,
+                                              lastDrawnPriceBelow, lastTriggerPriceBelow, lastDrawnPriceBelow)) {
                     zoneCountBelow++;
                 }
             }

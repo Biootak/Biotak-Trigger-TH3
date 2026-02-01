@@ -7,6 +7,7 @@
 
 // Include Unified Zone System for consistent zone creation across all modes
 #include "UnifiedZoneSystem.mqh"
+#include "ZoneTrackingHelpers.mqh"
 
 // Note: CalculateFactorStepSize has been moved to THCalculations.mqh
 
@@ -2263,18 +2264,9 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     stepDistances[0] = lsFirst ? lsValue : ssValue;  // First step
     stepDistances[1] = lsFirst ? ssValue : lsValue;  // Second step
     
-    // ═══════════════════════════════════════════════════════════════
-    // CALCULATE zoneHeight for each step type (matching Factor Mode)
-    // محاسبه zoneHeight برای هر نوع گام (مطابق Factor Mode)
-    // Zone height = 25% of halfStep = (stepDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
-    // This means: 12.5% above + 12.5% below midpoint = 25% total
-    // ═══════════════════════════════════════════════════════════════
-    const double ZONE_HEIGHT_PERCENTAGE = 0.25;  // 25% constant (12.5% each side)
-    double zoneHeights[2];
-    zoneHeights[0] = (stepDistances[0] / 2.0) * ZONE_HEIGHT_PERCENTAGE;  // For first step type
-    zoneHeights[1] = (stepDistances[1] / 2.0) * ZONE_HEIGHT_PERCENTAGE;  // For second step type
+    // CRITICAL FIX: Calculate average step size for consistent zone height
+    double avgStepSize = (ssValue + lsValue) / 2.0;
     
-    // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
     int effectiveMaxBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
     
@@ -2315,8 +2307,15 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     double cumulative = 0;
     int zoneCountAbove = 0;  // Track zones drawn above
     
-    // Draw levels above midpoint
-    double lastDrawnPriceAbove = midpointPrice;  // Track last actually drawn level
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove;
+    if(!InitializeZoneTracking(midpointPrice, lastStructurePriceAbove, 
+                               lastTriggerPriceAbove, lastFallbackPriceAbove)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawSSLSLevels: Failed to initialize zone tracking (Above)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
     while(drawnAbove < effectiveMaxAbove) {
         double dist = stepDistances[logicalStep % 2];
@@ -2394,42 +2393,38 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         // DRAW MID-RANGE ZONE (AFTER drawing this level)
         // رسم محدوده میانی (بعد از رسم این سطح)
         // 
-        // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
-        // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
-        // 
-        // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
-        // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
+        // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
+        // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
         // ═══════════════════════════════════════════════════════════
         if(inpShowMidZones) {
-            // Get zone height for this step type
-            // logicalStep starts at 1, so (logicalStep-1) % 2 gives us the step type index
-            int stepTypeIndex = (logicalStep - 1) % 2;
-            // SAFETY: Validate array bounds before access
-            if(stepTypeIndex >= 0 && stepTypeIndex < 2) {
-                double zoneHeight = zoneHeights[stepTypeIndex];
+            // Determine if this is a structure level
+            bool isStructureLevel = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
                 
-                // Get zone color - use current level's color with SAME logic as level drawing
-                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
-                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
-                
-                // If clrNONE returned, use the level's own color
-                if(zoneColor == clrNONE) {
-                    zoneColor = levelColor;  // Use same color as level
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isStructureLevel = true;
+                        break;
+                    }
                 }
-                
-                // Draw zone between last drawn level and current level
-                // Use logicalStep for consistency instead of drawnAbove
-                string zoneName = objectPrefix + "SSLS_Zone_Above_" + IntegerToString(logicalStep);
-                
-                if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceLevel, zoneHeight,
-                                       zoneColor, inpMidZoneTransparency)) {
-                    zoneCountAbove++;
-                }
+            }
+            
+            string zoneName = objectPrefix + "SSLS_Zone_Above_" + IntegerToString(logicalStep);
+            
+            // CRITICAL FIX: Pass avgStepSize for consistent zone height
+            // CRITICAL FIX: Use separate tracking variables (matching Factor Mode)
+            if(CreateZoneWithSmartFallback(zoneName, priceLevel, isStructureLevel, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove,
+                                          avgStepSize)) {  // Pass average step size
+                zoneCountAbove++;
             }
         }
         
-        // Update last drawn price for next zone
-        lastDrawnPriceAbove = priceLevel;
+        // Note: lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove
+        // are updated inside CreateZoneWithSmartFallback
     }
     
     // Draw levels below midpoint
@@ -2437,7 +2432,16 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     logicalStep = 0;
     cumulative = 0;
     int zoneCountBelow = 0;  // Track zones drawn below
-    double lastDrawnPriceBelow = midpointPrice;  // Track last actually drawn level
+    
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow;
+    if(!InitializeZoneTracking(midpointPrice, lastStructurePriceBelow, 
+                               lastTriggerPriceBelow, lastFallbackPriceBelow)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawSSLSLevels: Failed to initialize zone tracking (Below)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
     while(drawnBelow < effectiveMaxBelow) {
         double dist = stepDistances[logicalStep % 2];
@@ -2502,41 +2506,38 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         // DRAW MID-RANGE ZONE (AFTER drawing this level)
         // رسم محدوده میانی (بعد از رسم این سطح)
         // 
-        // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
-        // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
-        // 
-        // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
-        // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
+        // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
+        // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
         // ═══════════════════════════════════════════════════════════
         if(inpShowMidZones) {
-            // Get zone height for this step type
-            int stepTypeIndex = (logicalStep - 1) % 2;
-            // SAFETY: Validate array bounds before access
-            if(stepTypeIndex >= 0 && stepTypeIndex < 2) {
-                double zoneHeight = zoneHeights[stepTypeIndex];
+            // Determine if this is a structure level
+            bool isStructureLevel = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
                 
-                // Get zone color - use current level's color with SAME logic as level drawing
-                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
-                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
-                
-                // If clrNONE returned, use the level's own color
-                if(zoneColor == clrNONE) {
-                    zoneColor = levelColor;  // Use same color as level
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isStructureLevel = true;
+                        break;
+                    }
                 }
-                
-                // Draw zone between last drawn level and current level
-                // Use logicalStep for consistency instead of drawnBelow
-                string zoneName = objectPrefix + "SSLS_Zone_Below_" + IntegerToString(logicalStep);
-                
-                if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceLevel, zoneHeight,
-                                       zoneColor, inpMidZoneTransparency)) {
-                    zoneCountBelow++;
-                }
+            }
+            
+            string zoneName = objectPrefix + "SSLS_Zone_Below_" + IntegerToString(logicalStep);
+            
+            // CRITICAL FIX: Pass avgStepSize for consistent zone height
+            // CRITICAL FIX: Use separate tracking variables (matching Factor Mode)
+            if(CreateZoneWithSmartFallback(zoneName, priceLevel, isStructureLevel, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow,
+                                          avgStepSize)) {  // Pass average step size
+                zoneCountBelow++;
             }
         }
         
-        // Update last drawn price for next zone
-        lastDrawnPriceBelow = priceLevel;
+        // Note: lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow
+        // are updated inside CreateZoneWithSmartFallback
     }
     
     #ifdef ENABLE_DEBUG_LOGS
@@ -2549,6 +2550,99 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
 
 //+------------------------------------------------------------------+
 //| Draw M levels based on Control ladder                           |
+//+------------------------------------------------------------------+
+//| UNIFIED HELPER: Draw Single Level with Unified Logic             |
+//| تابع کمکی یکپارچه: رسم یک سطح با منطق یکپارچه                    |
+//|                                                                  |
+//| This function encapsulates the common logic used by all modes   |
+//| این تابع منطق مشترک همه مودها را در بر می‌گیرد                   |
+//+------------------------------------------------------------------+
+bool DrawUnifiedLevel(
+    const string levelName,
+    const double price,
+    const int logicalStep,
+    const bool triggerEnabled,
+    const bool structureEnabled,
+    const int baseMultiplier,
+    const color fallbackColor,
+    const ENUM_LINE_STYLE fallbackStyle,
+    const int fallbackWidth,
+    const string tooltip)
+{
+    // Get path for this level - check Structure first, then Trigger
+    color levelColor;
+    ENUM_LINE_STYLE levelStyle;
+    int levelWidth;
+    
+    if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+        // Got path from structure levels
+    } else if(triggerEnabled) {
+        // Use Trigger color (unified across all modes)
+        levelColor = inpTriggerTHLevelColor;
+        levelStyle = inpTriggerTHLevelStyle;
+        levelWidth = inpTriggerTHLevelWidth;
+    } else {
+        // Use fallback color (mode-specific)
+        levelColor = fallbackColor;
+        levelStyle = fallbackStyle;
+        levelWidth = fallbackWidth;
+    }
+    
+    // Create or update the level line
+    if(ObjectFind(0, levelName) < 0) {
+        if(!ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, price)) {
+            return false;
+        }
+    }
+    
+    ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+    ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+    ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
+    ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+    ObjectSetDouble(0, levelName, OBJPROP_PRICE, price);
+    ObjectSetString(0, levelName, OBJPROP_TOOLTIP, tooltip);
+    
+    return true;
+}
+
+//+------------------------------------------------------------------+
+//| UNIFIED HELPER: Draw Single Zone with Unified Logic              |
+//| تابع کمکی یکپارچه: رسم یک زون با منطق یکپارچه                    |
+//+------------------------------------------------------------------+
+bool DrawUnifiedZone(
+    const string zoneName,
+    const double currentPrice,
+    const int logicalStep,
+    const bool triggerEnabled,
+    const bool structureEnabled,
+    const int baseMultiplier,
+    const color levelColor,
+    double &lastDrawnPrice,
+    double &lastTriggerPrice)
+{
+    if(!inpShowMidZones) return false;
+    
+    // Check if current level is a structure level
+    bool isCurrentStructure = false;
+    if(structureEnabled) {
+        int intervals[];
+        GetCachedIntervals(baseMultiplier, intervals);
+        
+        for(int j = 0; j < 5; j++) {
+            if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                isCurrentStructure = true;
+                break;
+            }
+        }
+    }
+    
+    // Use unified zone creation
+    return CreateZoneWithSmartFallback(zoneName, currentPrice, isCurrentStructure, levelColor,
+                                      structureEnabled, triggerEnabled,
+                                      lastDrawnPrice, lastTriggerPrice, lastDrawnPrice);
+}
+
 //+------------------------------------------------------------------+
 void DrawMLevels(const string objectPrefix, const double midpointPrice, const double controlDistance,
                  const int maxLevelsAbove = 0, const int maxLevelsBelow = 0)
@@ -2567,15 +2661,6 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     if(inpShowMidZones) {
         ObjectsDeleteAll(0, objectPrefix + "M_Zone_", -1, -1);
     }
-    
-    // ═══════════════════════════════════════════════════════════════
-    // CALCULATE zoneHeight ONCE (matching Factor Mode)
-    // محاسبه zoneHeight یکبار (مطابق Factor Mode)
-    // Zone height = 25% of halfStep = (controlDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE
-    // This means: 12.5% above + 12.5% below midpoint = 25% total
-    // ═══════════════════════════════════════════════════════════════
-    const double ZONE_HEIGHT_PERCENTAGE = 0.25;  // 25% constant (12.5% each side)
-    double zoneHeight = (controlDistance / 2.0) * ZONE_HEIGHT_PERCENTAGE;
     
     // Use adaptive level counts if provided, otherwise use input parameters
     int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
@@ -2618,8 +2703,16 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     int drawnAbove = 0;
     int zoneCountAbove = 0;  // Track zones drawn above
     double priceAbove = midpointPrice + controlDistance;
-    double lastDrawnPriceAbove = midpointPrice;  // Track last structure level price
-    double lastTriggerPriceAbove = 0;  // Track last trigger level price (separate)
+    
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove;
+    if(!InitializeZoneTracking(midpointPrice, lastStructurePriceAbove, 
+                               lastTriggerPriceAbove, lastFallbackPriceAbove)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawMLevels: Failed to initialize zone tracking (Above)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical high boundary
@@ -2688,8 +2781,8 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // DRAW MID-RANGE ZONE (AFTER drawing this level)
             // رسم محدوده میانی (بعد از رسم این سطح)
             // 
-            // CRITICAL FIX: Draw zones separately for Structure and Trigger
-            // Zone‌های Structure و Trigger رو جداگانه رسم کن
+            // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
+            // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
                 // Check if current level is a structure level
@@ -2707,48 +2800,14 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                     }
                 }
                 
-                // Determine zone color and whether to draw
-                color zoneColor = clrNONE;
-                bool shouldDrawZone = false;
-                double lastPrice = 0;
-                
-                if(isCurrentStructure) {
-                    // Structure zone: draw between structure levels only
-                    // Use the SAME color as the structure level itself
-                    zoneColor = levelColor;  // Use level's own color (already determined above)
-                    lastPrice = lastDrawnPriceAbove;
-                    shouldDrawZone = true;
-                    
-                    // Update last structure price
-                    lastDrawnPriceAbove = priceAbove;
-                }
-                else if(triggerEnabled) {
-                    // Trigger zone: draw between trigger levels only
-                    zoneColor = inpTriggerTHLevelColor;
-                    lastPrice = lastTriggerPriceAbove;
-                    shouldDrawZone = (lastTriggerPriceAbove > 0); // Only if we have a previous trigger level
-                    
-                    // Update last trigger price
-                    lastTriggerPriceAbove = priceAbove;
-                }
-                else {
-                    // FALLBACK: Neither Structure nor Trigger enabled
-                    // Draw zones between C/M levels using their specific colors
-                    zoneColor = levelColor;  // Use the level's color (C or M)
-                    lastPrice = lastDrawnPriceAbove;
-                    shouldDrawZone = true;
-                    
-                    // Update last drawn price
-                    lastDrawnPriceAbove = priceAbove;
-                }
-                
-                // Draw zone if needed
-                if(shouldDrawZone && lastPrice > 0) {
-                    string zoneName = objectPrefix + "M_Zone_Above_" + IntegerToString(logicalStep);
-                    if(CreateGenericMidZone(zoneName, lastPrice, priceAbove, zoneHeight,
-                                           zoneColor, inpMidZoneTransparency)) {
-                        zoneCountAbove++;
-                    }
+                string zoneName = objectPrefix + "M_Zone_Above_" + IntegerToString(logicalStep);
+                // CRITICAL FIX: Pass controlDistance for consistent zone height
+                // CRITICAL FIX: Use separate tracking variables (matching Factor Mode)
+                if(CreateZoneWithSmartFallback(zoneName, priceAbove, isCurrentStructure, levelColor,
+                                              structureEnabled, triggerEnabled,
+                                              lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove,
+                                              controlDistance)) {  // Pass fixed step size
+                    zoneCountAbove++;
                 }
             }
         }
@@ -2763,8 +2822,16 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     int drawnBelow = 0;
     int zoneCountBelow = 0;  // Track zones drawn below
     double priceBelow = midpointPrice - controlDistance;
-    double lastDrawnPriceBelow = midpointPrice;  // Track last structure level price
-    double lastTriggerPriceBelow = 0;  // Track last trigger level price (separate)
+    
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow;
+    if(!InitializeZoneTracking(midpointPrice, lastStructurePriceBelow, 
+                               lastTriggerPriceBelow, lastFallbackPriceBelow)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawMLevels: Failed to initialize zone tracking (Below)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical low boundary
@@ -2833,8 +2900,8 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // DRAW MID-RANGE ZONE (AFTER drawing this level)
             // رسم محدوده میانی (بعد از رسم این سطح)
             // 
-            // CRITICAL FIX: Draw zones separately for Structure and Trigger
-            // Zone‌های Structure و Trigger رو جداگانه رسم کن
+            // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
+            // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
                 // Check if current level is a structure level
@@ -2852,48 +2919,14 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
                     }
                 }
                 
-                // Determine zone color and whether to draw
-                color zoneColor = clrNONE;
-                bool shouldDrawZone = false;
-                double lastPrice = 0;
-                
-                if(isCurrentStructure) {
-                    // Structure zone: draw between structure levels only
-                    // Use the SAME color as the structure level itself
-                    zoneColor = levelColor;  // Use level's own color (already determined above)
-                    lastPrice = lastDrawnPriceBelow;
-                    shouldDrawZone = true;
-                    
-                    // Update last structure price
-                    lastDrawnPriceBelow = priceBelow;
-                }
-                else if(triggerEnabled) {
-                    // Trigger zone: draw between trigger levels only
-                    zoneColor = inpTriggerTHLevelColor;
-                    lastPrice = lastTriggerPriceBelow;
-                    shouldDrawZone = (lastTriggerPriceBelow > 0); // Only if we have a previous trigger level
-                    
-                    // Update last trigger price
-                    lastTriggerPriceBelow = priceBelow;
-                }
-                else {
-                    // FALLBACK: Neither Structure nor Trigger enabled
-                    // Draw zones between C/M levels using their specific colors
-                    zoneColor = levelColor;  // Use the level's color (C or M)
-                    lastPrice = lastDrawnPriceBelow;
-                    shouldDrawZone = true;
-                    
-                    // Update last drawn price
-                    lastDrawnPriceBelow = priceBelow;
-                }
-                
-                // Draw zone if needed
-                if(shouldDrawZone && lastPrice > 0) {
-                    string zoneName = objectPrefix + "M_Zone_Below_" + IntegerToString(logicalStep);
-                    if(CreateGenericMidZone(zoneName, lastPrice, priceBelow, zoneHeight,
-                                           zoneColor, inpMidZoneTransparency)) {
-                        zoneCountBelow++;
-                    }
+                string zoneName = objectPrefix + "M_Zone_Below_" + IntegerToString(logicalStep);
+                // CRITICAL FIX: Pass controlDistance for consistent zone height
+                // CRITICAL FIX: Use separate tracking variables (matching Factor Mode)
+                if(CreateZoneWithSmartFallback(zoneName, priceBelow, isCurrentStructure, levelColor,
+                                              structureEnabled, triggerEnabled,
+                                              lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow,
+                                              controlDistance)) {  // Pass fixed step size
+                    zoneCountBelow++;
                 }
             }
         }
@@ -2922,82 +2955,280 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
                           const double stepSizePrice, const string modeName,
                           const int maxLevelsAbove = 0, const int maxLevelsBelow = 0)
 {
+    // CRITICAL DEBUG: Always log entry
+    Print("═══════════════════════════════════════════════════════════");
+    Print("🔍 DrawTHLevelsWithStep CALLED");
+    Print("   Mode: ", modeName);
+    Print("   Midpoint: ", DoubleToString(midpointPrice, Digits));
+    Print("   Step Size: ", DoubleToString(stepSizePrice, Digits));
+    Print("   Max Above: ", maxLevelsAbove);
+    Print("   Max Below: ", maxLevelsBelow);
+    Print("   g_linesVisible: ", g_linesVisible ? "TRUE" : "FALSE");
+    Print("═══════════════════════════════════════════════════════════");
+    
     if(stepSizePrice <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("DrawTHLevelsWithStep: Invalid step size");
-        #endif
+        Print("❌ DrawTHLevelsWithStep: Invalid step size - ABORTING");
         return;
     }
     
     // Note: ClearAllLevels is called in DrawLevelsBasedOnMode before this function
     
     // ═══════════════════════════════════════════════════════════════
-    // PIPELINE PHASE 1: CONFIGURATION
+    // CLEANUP OLD ZONES
+    // پاکسازی محدوده‌های قدیمی
     // ═══════════════════════════════════════════════════════════════
-    SStyleConfig config;
+    if(inpShowMidZones) {
+        ObjectsDeleteAll(0, objectPrefix + modeName + "_Zone_", -1, -1);
+    }
     
-    // CRITICAL FIX: TP/Combo modes should ALWAYS show levels
-    // They don't use Structure/Trigger separation like TH mode
-    // So we force showStructure=true to make all levels active
-    config.showStructure = true;  // Force true for TP/Combo
-    config.structColorL1 = inpStructureTHLineLevel1Color;
-    config.structStyleL1 = inpStructureTHLineLevel1Style;
-    config.structWidthL1 = inpStructureTHLineLevel1Width;
-    config.baseMultiplier = 1;  // All levels are "structure" in TP/Combo
+    // Use adaptive level counts if provided, otherwise use input parameters
+    int effectiveMaxAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
+    int effectiveMaxBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
     
-    // Trigger Settings (not used in TP/Combo, but set for consistency)
-    config.showTrigger = false;  // Not needed for TP/Combo
-    config.triggerColor = inpTriggerTHLevelColor;
-    config.triggerStyle = inpTriggerTHLevelStyle;
-    config.triggerWidth = inpTriggerTHLevelWidth;
+    // OPTIMIZATION: Cache frequently called values BEFORE the loop
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    bool structureEnabled = inpShowStructureTHLines;
+    int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
+    bool isCustomPriceMode = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     
-    // Global Settings
-    config.globalShowLines = g_linesVisible;  // Use runtime state instead of input parameter
+    // Draw level at midpoint (step 0)
+    color midpointColor = clrNONE;
+    ENUM_LINE_STYLE midpointStyle = STYLE_SOLID;
+    int midpointWidth = 1;
+    if(GetPathForLevelOptimized(0, midpointColor, midpointStyle, midpointWidth, triggerEnabled)) {
+        // Use structure/trigger path if available
+    } else {
+        // Use C color for midpoint
+        midpointColor = inpCLevelColor;
+        midpointStyle = inpCLevelStyle;
+        midpointWidth = inpCLevelWidth;
+    }
     
-    // Zone Settings
-    config.showZones = inpShowMidZones;
-    config.zoneTransparency = inpMidZoneTransparency;
-    config.zoneHeightPercent = 0.25; // 25% total (12.5% above + 12.5% below midpoint)
+    string midpointName = objectPrefix + modeName + "_Midpoint_0";
+    if(ObjectFind(0, midpointName) < 0) {
+        ObjectCreate(0, midpointName, OBJ_HLINE, 0, 0, midpointPrice);
+    }
+    ObjectSetInteger(0, midpointName, OBJPROP_COLOR, midpointColor);
+    ObjectSetInteger(0, midpointName, OBJPROP_STYLE, midpointStyle);
+    ObjectSetInteger(0, midpointName, OBJPROP_WIDTH, midpointWidth);
+    ObjectSetInteger(0, midpointName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, midpointName, OBJPROP_SELECTED, false);
+    ObjectSetDouble(0, midpointName, OBJPROP_PRICE, midpointPrice);
+    ObjectSetString(0, midpointName, OBJPROP_TOOLTIP, 
+                   "Midpoint (Start) - " + DoubleToString(midpointPrice, Digits));
     
-    // Counts
-    int countAbove = (maxLevelsAbove > 0) ? maxLevelsAbove : inpMaxTHLevelsAbove;
-    int countBelow = (maxLevelsBelow > 0) ? maxLevelsBelow : inpMaxTHLevelsBelow;
+    // Draw levels above midpoint
+    int logicalStep = 1;
+    int drawnAbove = 0;
+    int zoneCountAbove = 0;
+    double priceAbove = midpointPrice + stepSizePrice;
     
-    // ═══════════════════════════════════════════════════════════════
-    // PIPELINE PHASE 2: CALCULATION
-    // ═══════════════════════════════════════════════════════════════
-    SLevelRawData levels[];
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove;
+    if(!InitializeZoneTracking(midpointPrice, lastStructurePriceAbove, 
+                               lastTriggerPriceAbove, lastFallbackPriceAbove)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawTHLevelsWithStep: Failed to initialize zone tracking (Above)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
     // Determine limits based on mode
-    double maxPriceLimit = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) ? 0 : g_highestHigh;
-    double minPriceLimit = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) ? 0 : g_lowestLow;
-    bool ignoreLimits = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
+    double maxPriceLimit = (isCustomPriceMode) ? 0 : g_highestHigh;
+    double minPriceLimit = (isCustomPriceMode) ? 0 : g_lowestLow;
     
-    CalculateLinearLevels(midpointPrice, stepSizePrice, countAbove, countBelow, 
-                         maxPriceLimit, minPriceLimit, ignoreLimits, levels);
+    while(drawnAbove < effectiveMaxAbove && (isCustomPriceMode || priceAbove <= maxPriceLimit)) {
+        // Check if this step should be drawn (matching M Mode logic)
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
+                logicalStep++;
+                priceAbove += stepSizePrice;
+                continue;
+            }
+        } else {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            if(logicalStep % baseMultiplier != 0) {
+                logicalStep++;
+                priceAbove += stepSizePrice;
+                continue;
+            }
+        }
+        
+        // Get path for this level - check Structure first, then Trigger (matching M Mode)
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Got path from structure levels
+        } else if(triggerEnabled) {
+            // Use Trigger color (matching M Mode exactly)
+            levelColor = inpTriggerTHLevelColor;
+            levelStyle = inpTriggerTHLevelStyle;
+            levelWidth = inpTriggerTHLevelWidth;
+        } else {
+            // Use C color for structure
+            levelColor = inpCLevelColor;
+            levelStyle = inpCLevelStyle;
+            levelWidth = inpCLevelWidth;
+        }
+        
+        // Draw the level
+        string levelName = objectPrefix + modeName + "_Above_" + IntegerToString(logicalStep);
+        
+        if(ObjectFind(0, levelName) < 0) {
+            ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, priceAbove);
+        }
+        
+        ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+        ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+        ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+        ObjectSetDouble(0, levelName, OBJPROP_PRICE, priceAbove);
+        ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
+                       "Level " + IntegerToString(logicalStep) + 
+                       " (" + DoubleToString(priceAbove, Digits) + ")");
+        
+        drawnAbove++;
+        
+        // Draw zone (matching M Mode logic)
+        if(inpShowMidZones) {
+            // Check if current level is a structure level
+            bool isCurrentStructure = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
+                
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isCurrentStructure = true;
+                        break;
+                    }
+                }
+            }
+            
+            string zoneName = objectPrefix + modeName + "_Zone_Above_" + IntegerToString(logicalStep);
+            // CRITICAL FIX: Pass stepSizePrice for consistent zone height
+            // CRITICAL FIX: Use separate tracking variables (matching Factor Mode)
+            if(CreateZoneWithSmartFallback(zoneName, priceAbove, isCurrentStructure, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove,
+                                          stepSizePrice)) {  // Pass fixed step size
+                zoneCountAbove++;
+            }
+        }
+        
+        logicalStep++;
+        priceAbove += stepSizePrice;
+    }
     
-    // ═══════════════════════════════════════════════════════════════
-    // PIPELINE PHASE 3: STYLE RESOLUTION
-    // ═══════════════════════════════════════════════════════════════
-    SLineRenderInfo lines[];
-    SZoneRenderInfo zones[];
+    // Draw levels below midpoint
+    logicalStep = 1;
+    int drawnBelow = 0;
+    int zoneCountBelow = 0;
+    double priceBelow = midpointPrice - stepSizePrice;
     
-    // Use Linear Resolver to get correct Zone Logic
-    ResolveStylesLinear(levels, stepSizePrice, config, objectPrefix + modeName + "_", lines, zones);
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow;
+    if(!InitializeZoneTracking(midpointPrice, lastStructurePriceBelow, 
+                               lastTriggerPriceBelow, lastFallbackPriceBelow)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawTHLevelsWithStep: Failed to initialize zone tracking (Below)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
-    // ═══════════════════════════════════════════════════════════════
-    // PIPELINE PHASE 4: RENDERING
-    // ═══════════════════════════════════════════════════════════════
+    while(drawnBelow < effectiveMaxBelow && (isCustomPriceMode || priceBelow >= minPriceLimit) && priceBelow > 0) {
+        // Check if this step should be drawn (matching M Mode logic)
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
+                logicalStep++;
+                priceBelow -= stepSizePrice;
+                continue;
+            }
+        } else {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            if(logicalStep % baseMultiplier != 0) {
+                logicalStep++;
+                priceBelow -= stepSizePrice;
+                continue;
+            }
+        }
+        
+        // Get path for this level - check Structure first, then Trigger (matching M Mode)
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Got path from structure levels
+        } else if(triggerEnabled) {
+            // Use Trigger color (matching M Mode exactly)
+            levelColor = inpTriggerTHLevelColor;
+            levelStyle = inpTriggerTHLevelStyle;
+            levelWidth = inpTriggerTHLevelWidth;
+        } else {
+            // Use C color for structure
+            levelColor = inpCLevelColor;
+            levelStyle = inpCLevelStyle;
+            levelWidth = inpCLevelWidth;
+        }
+        
+        // Draw the level
+        string levelName = objectPrefix + modeName + "_Below_" + IntegerToString(logicalStep);
+        
+        if(ObjectFind(0, levelName) < 0) {
+            ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, priceBelow);
+        }
+        
+        ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
+        ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+        ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, levelName, OBJPROP_SELECTED, false);
+        ObjectSetDouble(0, levelName, OBJPROP_PRICE, priceBelow);
+        ObjectSetString(0, levelName, OBJPROP_TOOLTIP, 
+                       "Level " + IntegerToString(logicalStep) + 
+                       " (" + DoubleToString(priceBelow, Digits) + ")");
+        
+        drawnBelow++;
+        
+        // Draw zone (matching M Mode logic)
+        if(inpShowMidZones) {
+            // Check if current level is a structure level
+            bool isCurrentStructure = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
+                
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isCurrentStructure = true;
+                        break;
+                    }
+                }
+            }
+            
+            string zoneName = objectPrefix + modeName + "_Zone_Below_" + IntegerToString(logicalStep);
+            // CRITICAL FIX: Pass stepSizePrice for consistent zone height
+            // CRITICAL FIX: Use separate tracking variables (matching Factor Mode)
+            if(CreateZoneWithSmartFallback(zoneName, priceBelow, isCurrentStructure, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow,
+                                          stepSizePrice)) {  // Pass fixed step size
+                zoneCountBelow++;
+            }
+        }
+        
+        logicalStep++;
+        priceBelow -= stepSizePrice;
+    }
     
-    // Clear old objects first (using the unified cleaner)
-    Cleanup(objectPrefix + modeName + "_");
-    
-    // Render the batch
-    RenderBatch(lines, zones);
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ DrawTHLevelsWithStep (Pipeline): Rendered ", ArraySize(lines), " lines and ", ArraySize(zones), " zones.");
-    #endif
+    Print("✅ DrawTHLevelsWithStep COMPLETED for mode: ", modeName);
+    Print("   Levels drawn: Above=", drawnAbove, ", Below=", drawnBelow);
+    Print("   Zones drawn: Above=", zoneCountAbove, ", Below=", zoneCountBelow);
+    Print("═══════════════════════════════════════════════════════════");
 }
 
 //+------------------------------------------------------------------+
@@ -3853,6 +4084,9 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
     // Calculate large step
     double largeStepSize = baseStepSize * harmonicRatio;
     
+    // CRITICAL FIX: Calculate average step size for consistent zone height
+    double avgStepSize = (baseStepSize + largeStepSize) / 2.0;
+    
     // ═══════════════════════════════════════════════════════════════
     // CLEANUP OLD OBJECTS (including zones)
     // پاکسازی اشیاء قدیمی (شامل zone ها)
@@ -3893,9 +4127,25 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
     }
     
     // Draw levels above center (alternating pattern, respects maxLevelsAbove)
+    // UNIFIED LOGIC: Uses M Mode color logic with Harmonic pattern
     double cumulative = 0;
     int levelsAboveCount = 0;
-    double prevPriceAbove = normalizedCenter;  // Track for zones
+    
+    // OPTIMIZATION: Cache frequently called values BEFORE the loop
+    // OPTIMIZATION: Cache frequently called values BEFORE the loop
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    bool structureEnabled = inpShowStructureTHLines;
+    int baseMultiplier = GetValidatedBaseMultiplier();
+    
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove;
+    if(!InitializeZoneTracking(normalizedCenter, lastStructurePriceAbove, 
+                               lastTriggerPriceAbove, lastFallbackPriceAbove)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawFactorLevelsHarmonicFromCenter: Failed to initialize zone tracking (Above)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
     for(int i = 0; i < maxLevelsAbove; i++) {
         double step = (i % 2 == 0) ? baseStepSize : largeStepSize;
@@ -3904,46 +4154,102 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
         
         if(priceLevel > highPrice) break;
         
+        int logicalStep = i + 1;  // Harmonic uses sequential steps
+        
+        // Check if this step should be drawn (matching M Mode logic)
+        // Note: Harmonic pattern is special, but still respects Structure/Trigger
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
+                continue;  // Skip this step but don't break the pattern
+            }
+        } else {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            if(logicalStep % baseMultiplier != 0) {
+                continue;
+            }
+        }
+        
         double normalizedPrice = NormalizeDouble(priceLevel, Digits);
         bool isBase = (i % 2 == 0);
-        color levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
         
-        string levelName = objectPrefix + "Factor_Harmonic_Above_" + IntegerToString(i+1);
+        // Get path for this level - check Structure first, then Trigger (matching M Mode)
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Got path from structure levels
+        } else if(triggerEnabled) {
+            // Use Trigger color (matching M Mode exactly)
+            levelColor = inpTriggerTHLevelColor;
+            levelStyle = inpTriggerTHLevelStyle;
+            levelWidth = inpTriggerTHLevelWidth;
+        } else {
+            // Fallback to Harmonic colors
+            levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
+            levelStyle = inpFactorLevelStyle;
+            levelWidth = isBase ? inpHarmonicBaseWidth : inpHarmonicLargeWidth;
+        }
+        
+        string levelName = objectPrefix + "Factor_Harmonic_Above_" + IntegerToString(logicalStep);
         
         if(shouldShowLine && ObjectFind(0, levelName) < 0) {
             if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
                 ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
-                ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
-                ObjectSetInteger(0, levelName, OBJPROP_WIDTH, isBase ? inpHarmonicBaseWidth : inpHarmonicLargeWidth);
+                ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+                ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
                 ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
                 ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
                 ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
                 ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
                     StringFormat("Harmonic +%d (%s) | %s | F=%.2f",
-                        i+1, (isBase ? "Base" : "Large"), DoubleToString(normalizedPrice, Digits), factor));
+                        logicalStep, (isBase ? "Base" : "Large"), DoubleToString(normalizedPrice, Digits), factor));
                 levelsDrawn++;
                 levelsAboveCount++;
             }
         }
         
-        // ═══════════════════════════════════════════════════════════
-        // ZONE SUPPORT: Create zone between levels
-        // پشتیبانی Zone: ساخت zone بین سطوح
-        // ═══════════════════════════════════════════════════════════
+        // Draw zone (matching M Mode logic with CreateZoneWithSmartFallback)
         if(inpShowMidZones) {
-            string zoneName = objectPrefix + "Factor_Harmonic_Zone_Above_" + IntegerToString(i+1);
-            if(CreateSimpleZone(zoneName, prevPriceAbove, normalizedPrice, levelColor)) {
+            // Check if current level is a structure level
+            bool isCurrentStructure = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
+                
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isCurrentStructure = true;
+                        break;
+                    }
+                }
+            }
+            
+            string zoneName = objectPrefix + "Factor_Harmonic_Zone_Above_" + IntegerToString(logicalStep);
+            // CRITICAL FIX: Pass avgStepSize for consistent zone height
+            if(CreateZoneWithSmartFallback(zoneName, normalizedPrice, isCurrentStructure, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove,
+                                          avgStepSize)) {  // Pass average step size
                 zoneCount++;
             }
         }
-        
-        prevPriceAbove = normalizedPrice;
     }
     
     // Draw levels below center (alternating pattern, respects maxLevelsBelow)
+    // UNIFIED LOGIC: Uses M Mode color logic with Harmonic pattern
     cumulative = 0;
     int levelsBelowCount = 0;
-    double prevPriceBelow = normalizedCenter;  // Track for zones
+    
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow;
+    if(!InitializeZoneTracking(normalizedCenter, lastStructurePriceBelow, 
+                               lastTriggerPriceBelow, lastFallbackPriceBelow)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawFactorLevelsHarmonicFromCenter: Failed to initialize zone tracking (Below)");
+        #endif
+        return;  // Abort if initialization failed
+    }
     
     for(int i = 0; i < maxLevelsBelow; i++) {
         double step = (i % 2 == 0) ? baseStepSize : largeStepSize;
@@ -3952,40 +4258,85 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
         
         if(priceLevel < lowPrice) break;
         
+        int logicalStep = i + 1;  // Harmonic uses sequential steps
+        
+        // Check if this step should be drawn (matching M Mode logic)
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
+                continue;  // Skip this step but don't break the pattern
+            }
+        } else {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            if(logicalStep % baseMultiplier != 0) {
+                continue;
+            }
+        }
+        
         double normalizedPrice = NormalizeDouble(priceLevel, Digits);
         bool isBase = (i % 2 == 0);
-        color levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
         
-        string levelName = objectPrefix + "Factor_Harmonic_Below_" + IntegerToString(i+1);
+        // Get path for this level - check Structure first, then Trigger (matching M Mode)
+        color levelColor;
+        ENUM_LINE_STYLE levelStyle;
+        int levelWidth;
+        
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Got path from structure levels
+        } else if(triggerEnabled) {
+            // Use Trigger color (matching M Mode exactly)
+            levelColor = inpTriggerTHLevelColor;
+            levelStyle = inpTriggerTHLevelStyle;
+            levelWidth = inpTriggerTHLevelWidth;
+        } else {
+            // Fallback to Harmonic colors
+            levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
+            levelStyle = inpFactorLevelStyle;
+            levelWidth = isBase ? inpHarmonicBaseWidth : inpHarmonicLargeWidth;
+        }
+        
+        string levelName = objectPrefix + "Factor_Harmonic_Below_" + IntegerToString(logicalStep);
         
         if(shouldShowLine && ObjectFind(0, levelName) < 0) {
             if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
                 ObjectSetInteger(0, levelName, OBJPROP_COLOR, levelColor);
-                ObjectSetInteger(0, levelName, OBJPROP_STYLE, inpFactorLevelStyle);
-                ObjectSetInteger(0, levelName, OBJPROP_WIDTH, isBase ? inpHarmonicBaseWidth : inpHarmonicLargeWidth);
+                ObjectSetInteger(0, levelName, OBJPROP_STYLE, levelStyle);
+                ObjectSetInteger(0, levelName, OBJPROP_WIDTH, levelWidth);
                 ObjectSetInteger(0, levelName, OBJPROP_SELECTABLE, false);
                 ObjectSetInteger(0, levelName, OBJPROP_BACK, false);
                 ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
                 ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
                     StringFormat("Harmonic -%d (%s) | %s | F=%.2f",
-                        i+1, (isBase ? "Base" : "Large"), DoubleToString(normalizedPrice, Digits), factor));
+                        logicalStep, (isBase ? "Base" : "Large"), DoubleToString(normalizedPrice, Digits), factor));
                 levelsDrawn++;
                 levelsBelowCount++;
             }
         }
         
-        // ═══════════════════════════════════════════════════════════
-        // ZONE SUPPORT: Create zone between levels
-        // پشتیبانی Zone: ساخت zone بین سطوح
-        // ═══════════════════════════════════════════════════════════
+        // Draw zone (matching M Mode logic with CreateZoneWithSmartFallback)
         if(inpShowMidZones) {
-            string zoneName = objectPrefix + "Factor_Harmonic_Zone_Below_" + IntegerToString(i+1);
-            if(CreateSimpleZone(zoneName, prevPriceBelow, normalizedPrice, levelColor)) {
+            // Check if current level is a structure level
+            bool isCurrentStructure = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
+                
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isCurrentStructure = true;
+                        break;
+                    }
+                }
+            }
+            
+            string zoneName = objectPrefix + "Factor_Harmonic_Zone_Below_" + IntegerToString(logicalStep);
+            // CRITICAL FIX: Pass avgStepSize for consistent zone height
+            if(CreateZoneWithSmartFallback(zoneName, normalizedPrice, isCurrentStructure, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow,
+                                          avgStepSize)) {  // Pass average step size
                 zoneCount++;
             }
         }
-        
-        prevPriceBelow = normalizedPrice;
     }
     
     #ifdef ENABLE_DEBUG_LOGS
@@ -4091,42 +4442,95 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     // ═══════════════════════════════════════════════════════════════
     // DRAW LEVELS ABOVE CENTER (respects maxLevelsAbove)
     // رسم سطوح بالای مرکز (با احترام به maxLevelsAbove)
+    // UNIFIED LOGIC: Matches M Mode exactly
     // ═══════════════════════════════════════════════════════════════
-    int stepAbove = 1;
+    
+    // OPTIMIZATION: Cache frequently called values BEFORE the loop
+    bool triggerEnabled = IsTriggerLevelsEnabled();
+    bool structureEnabled = inpShowStructureTHLines;
+    int baseMultiplier = GetValidatedBaseMultiplier();
+    
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove;
+    if(!InitializeZoneTracking(normalizedCenter, lastStructurePriceAbove, 
+                               lastTriggerPriceAbove, lastFallbackPriceAbove)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawFactorLevelsFromCenter: Failed to initialize zone tracking (Above)");
+        #endif
+        return;  // Abort if initialization failed
+    }
+    
+    int logicalStep = 1;
     int levelsAboveCount = 0;
     double prevPrice = normalizedCenter;
     
     while(levelsAboveCount < maxLevelsAbove) {
-        double levelPrice = centerPrice + (stepSize * stepAbove);
+        double levelPrice = centerPrice + (stepSize * logicalStep);
         if(levelPrice > highPrice) break;  // Stop at boundary
+        
+        // Check if this step should be drawn (matching M Mode logic)
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
+                logicalStep++;
+                continue;
+            }
+        } else {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            if(logicalStep % baseMultiplier != 0) {
+                logicalStep++;
+                continue;
+            }
+        }
         
         double normalizedPrice = NormalizeDouble(levelPrice, Digits);
         
-        // GOLD FIX: Get level color from path system (matching other modes)
-        // This ensures Factor zones match their corresponding level colors
+        // Get path for this level - check Structure first, then Trigger (matching M Mode)
         color levelColor;
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        bool triggerEnabled = IsTriggerLevelsEnabled();
-        if(!GetPathForLevelOptimized(stepAbove, levelColor, levelStyle, levelWidth, triggerEnabled)) {
-            // Fallback to Factor color if no path found
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Got path from structure levels
+        } else if(triggerEnabled) {
+            // Use Trigger color (matching M Mode exactly)
+            levelColor = inpTriggerTHLevelColor;
+            levelStyle = inpTriggerTHLevelStyle;
+            levelWidth = inpTriggerTHLevelWidth;
+        } else {
+            // Fallback to Factor color
             levelColor = inpFactorLevelColor;
             levelStyle = inpFactorLevelStyle;
             levelWidth = inpFactorLevelWidth;
         }
         
-        // Draw zone between previous and current
+        // Draw zone between previous and current (matching M Mode logic)
         if(inpShowMidZones) {
-            string zoneName = objectPrefix + "Factor_Zone_Above_" + IntegerToString(stepAbove);
-            // GOLD FIX: Use level color (not hardcoded Factor color)
-            if(CreateSimpleZone(zoneName, prevPrice, normalizedPrice, levelColor)) {
+            // Check if current level is a structure level
+            bool isCurrentStructure = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
+                
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isCurrentStructure = true;
+                        break;
+                    }
+                }
+            }
+            
+            string zoneName = objectPrefix + "Factor_Zone_Above_" + IntegerToString(logicalStep);
+            // CRITICAL FIX: Pass stepSize for consistent zone height
+            if(CreateZoneWithSmartFallback(zoneName, normalizedPrice, isCurrentStructure, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceAbove, lastTriggerPriceAbove, lastFallbackPriceAbove,
+                                          stepSize)) {  // Pass fixed step size
                 zoneCount++;
             }
         }
         
         // Draw level
-        string levelName = objectPrefix + "Factor_Above_" + IntegerToString(stepAbove);
+        string levelName = objectPrefix + "Factor_Above_" + IntegerToString(logicalStep);
         if(shouldShowLine) {
             if(ObjectFind(0, levelName) < 0) {
                 if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
@@ -4139,7 +4543,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
                     ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
                     ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
                         StringFormat("Factor +%d | %s | F=%.2f",
-                            stepAbove, DoubleToString(normalizedPrice, Digits), factor));
+                            logicalStep, DoubleToString(normalizedPrice, Digits), factor));
                     levelsDrawn++;
                 }
             }
@@ -4150,48 +4554,98 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         }
         
         prevPrice = normalizedPrice;
-        stepAbove++;
+        logicalStep++;
         levelsAboveCount++;
     }
     
     // ═══════════════════════════════════════════════════════════════
+    // ═══════════════════════════════════════════════════════════════
     // DRAW LEVELS BELOW CENTER (respects maxLevelsBelow)
     // رسم سطوح پایین مرکز (با احترام به maxLevelsBelow)
+    // UNIFIED LOGIC: Matches M Mode exactly
     // ═══════════════════════════════════════════════════════════════
-    int stepBelow = 1;
+    
+    // Initialize zone tracking with validation (Gold Version)
+    double lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow;
+    if(!InitializeZoneTracking(normalizedCenter, lastStructurePriceBelow, 
+                               lastTriggerPriceBelow, lastFallbackPriceBelow)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ DrawFactorLevelsFromCenter: Failed to initialize zone tracking (Below)");
+        #endif
+        return;  // Abort if initialization failed
+    }
+    
+    logicalStep = 1;
     int levelsBelowCount = 0;
     prevPrice = normalizedCenter;
     
     while(levelsBelowCount < maxLevelsBelow) {
-        double levelPrice = centerPrice - (stepSize * stepBelow);
+        double levelPrice = centerPrice - (stepSize * logicalStep);
         if(levelPrice < lowPrice) break;  // Stop at boundary
+        
+        // Check if this step should be drawn (matching M Mode logic)
+        if(structureEnabled || triggerEnabled) {
+            if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
+                logicalStep++;
+                continue;
+            }
+        } else {
+            // Neither structure nor trigger enabled - draw every baseMultiplier-th step
+            if(logicalStep % baseMultiplier != 0) {
+                logicalStep++;
+                continue;
+            }
+        }
         
         double normalizedPrice = NormalizeDouble(levelPrice, Digits);
         
-        // GOLD FIX: Get level color from path system (matching other modes)
+        // Get path for this level - check Structure first, then Trigger (matching M Mode)
         color levelColor;
         ENUM_LINE_STYLE levelStyle;
         int levelWidth;
         
-        bool triggerEnabled = IsTriggerLevelsEnabled();
-        if(!GetPathForLevelOptimized(stepBelow, levelColor, levelStyle, levelWidth, triggerEnabled)) {
-            // Fallback to Factor color if no path found
+        if(GetPathForLevelOptimized(logicalStep, levelColor, levelStyle, levelWidth, triggerEnabled)) {
+            // Got path from structure levels
+        } else if(triggerEnabled) {
+            // Use Trigger color (matching M Mode exactly)
+            levelColor = inpTriggerTHLevelColor;
+            levelStyle = inpTriggerTHLevelStyle;
+            levelWidth = inpTriggerTHLevelWidth;
+        } else {
+            // Fallback to Factor color
             levelColor = inpFactorLevelColor;
             levelStyle = inpFactorLevelStyle;
             levelWidth = inpFactorLevelWidth;
         }
         
-        // Draw zone between previous and current
+        // Draw zone between previous and current (matching M Mode logic)
         if(inpShowMidZones) {
-            string zoneName = objectPrefix + "Factor_Zone_Below_" + IntegerToString(stepBelow);
-            // GOLD FIX: Use level color (not hardcoded Factor color)
-            if(CreateSimpleZone(zoneName, prevPrice, normalizedPrice, levelColor)) {
+            // Check if current level is a structure level
+            bool isCurrentStructure = false;
+            if(structureEnabled) {
+                int intervals[];
+                GetCachedIntervals(baseMultiplier, intervals);
+                
+                for(int j = 0; j < 5; j++) {
+                    if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                        isCurrentStructure = true;
+                        break;
+                    }
+                }
+            }
+            
+            string zoneName = objectPrefix + "Factor_Zone_Below_" + IntegerToString(logicalStep);
+            // CRITICAL FIX: Pass stepSize for consistent zone height
+            if(CreateZoneWithSmartFallback(zoneName, normalizedPrice, isCurrentStructure, levelColor,
+                                          structureEnabled, triggerEnabled,
+                                          lastStructurePriceBelow, lastTriggerPriceBelow, lastFallbackPriceBelow,
+                                          stepSize)) {  // Pass fixed step size
                 zoneCount++;
             }
         }
         
         // Draw level
-        string levelName = objectPrefix + "Factor_Below_" + IntegerToString(stepBelow);
+        string levelName = objectPrefix + "Factor_Below_" + IntegerToString(logicalStep);
         if(shouldShowLine) {
             if(ObjectFind(0, levelName) < 0) {
                 if(ObjectCreate(0, levelName, OBJ_HLINE, 0, 0, normalizedPrice)) {
@@ -4204,7 +4658,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
                     ObjectSetInteger(0, levelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
                     ObjectSetString(0, levelName, OBJPROP_TOOLTIP,
                         StringFormat("Factor -%d | %s | F=%.2f",
-                            stepBelow, DoubleToString(normalizedPrice, Digits), factor));
+                            logicalStep, DoubleToString(normalizedPrice, Digits), factor));
                     levelsDrawn++;
                 }
             }
@@ -4215,7 +4669,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
         }
         
         prevPrice = normalizedPrice;
-        stepBelow++;
+        logicalStep++;
         levelsBelowCount++;
     }
     

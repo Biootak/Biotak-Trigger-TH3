@@ -114,6 +114,9 @@ void CalculateLinearLevels(double startPrice, double stepSize,
     for(int i = 1; i <= countBelow; i++) {
         double price = startPrice - (i * stepSize);
         
+        // CRITICAL: Never allow negative prices
+        if(price <= 0) break;
+        
         // Safety Check: Stop if out of bounds
         if(!ignoreLimits && minPriceLimit > 0 && price < minPriceLimit) break;
         
@@ -125,6 +128,13 @@ void CalculateLinearLevels(double startPrice, double stepSize,
     
     // Resize to actual count
     ArrayResize(outLevels, validCount);
+    
+    // DIAGNOSTIC LOG
+    Print("✅ CalculateLinearLevels: Generated ", validCount, " levels");
+    Print("   Start Price: ", DoubleToString(startPrice, Digits));
+    Print("   Step Size: ", DoubleToString(stepSize, Digits));
+    Print("   Requested Above: ", countAbove, ", Generated: ", validCount - 1 - (validCount - 1 - countAbove));
+    Print("   Requested Below: ", countBelow);
 }
 
 //+------------------------------------------------------------------+
