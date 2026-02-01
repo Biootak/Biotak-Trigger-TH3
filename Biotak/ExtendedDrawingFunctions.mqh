@@ -2261,11 +2261,10 @@ color GetZoneColorForLevel(const int currentStep, const bool triggerEnabled, con
         }
     }
     
-    // PRIORITY 2: If Trigger is enabled, use Trigger color
-    // اولویت ۲: اگر Trigger فعال است، از رنگ Trigger استفاده کن
-    if(triggerEnabled) {
-        return inpTriggerTHLevelColor;
-    }
+    // PRIORITY 2: If Trigger is enabled, DON'T use trigger color for zones
+    // اولویت ۲: اگر Trigger فعال است، از رنگ Trigger برای zone استفاده نکن
+    // Zones should ONLY be drawn between structure levels, not trigger levels
+    // Zone‌ها فقط باید بین structure levels رسم بشن، نه trigger levels
     
     // PRIORITY 3: Fallback to mode's default color
     // اولویت ۳: استفاده از رنگ پیش‌فرض mode
@@ -2656,7 +2655,8 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     int drawnAbove = 0;
     int zoneCountAbove = 0;  // Track zones drawn above
     double priceAbove = midpointPrice + controlDistance;
-    double lastDrawnPriceAbove = midpointPrice;  // Track last actually drawn level
+    double lastDrawnPriceAbove = midpointPrice;  // Track last structure level price
+    double lastTriggerPriceAbove = 0;  // Track last trigger level price (separate)
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical high boundary
@@ -2725,32 +2725,59 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // DRAW MID-RANGE ZONE (AFTER drawing this level)
             // رسم محدوده میانی (بعد از رسم این سطح)
             // 
-            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
-            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
-            // 
-            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
-            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
+            // CRITICAL FIX: Draw zones separately for Structure and Trigger
+            // Zone‌های Structure و Trigger رو جداگانه رسم کن
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
-                // Get zone color - use current level's color with SAME logic as level drawing
-                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
-                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
-                
-                // If clrNONE returned, use the level's own color
-                if(zoneColor == clrNONE) {
-                    zoneColor = levelColor;  // Use same color as level
+                // Check if current level is a structure level
+                bool isCurrentStructure = false;
+                if(inpShowStructureTHLines) {
+                    int intervals[];
+                    GetCachedIntervals(baseMultiplier, intervals);
+                    
+                    // Check if this step matches any structure level
+                    for(int j = 0; j < 5; j++) {
+                        if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                            isCurrentStructure = true;
+                            break;
+                        }
+                    }
                 }
                 
-                // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + "M_Zone_Above_" + IntegerToString(logicalStep);
-                if(CreateGenericMidZone(zoneName, lastDrawnPriceAbove, priceAbove, zoneHeight,
-                                       zoneColor, inpMidZoneTransparency)) {
-                    zoneCountAbove++;
+                // Determine zone color and whether to draw
+                color zoneColor = clrNONE;
+                bool shouldDrawZone = false;
+                double lastPrice = 0;
+                
+                if(isCurrentStructure) {
+                    // Structure zone: draw between structure levels only
+                    // Use the SAME color as the structure level itself
+                    zoneColor = levelColor;  // Use level's own color (already determined above)
+                    lastPrice = lastDrawnPriceAbove;
+                    shouldDrawZone = true;
+                    
+                    // Update last structure price
+                    lastDrawnPriceAbove = priceAbove;
+                }
+                else if(triggerEnabled) {
+                    // Trigger zone: draw between trigger levels only
+                    zoneColor = inpTriggerTHLevelColor;
+                    lastPrice = lastTriggerPriceAbove;
+                    shouldDrawZone = (lastTriggerPriceAbove > 0); // Only if we have a previous trigger level
+                    
+                    // Update last trigger price
+                    lastTriggerPriceAbove = priceAbove;
+                }
+                
+                // Draw zone if needed
+                if(shouldDrawZone && lastPrice > 0) {
+                    string zoneName = objectPrefix + "M_Zone_Above_" + IntegerToString(logicalStep);
+                    if(CreateGenericMidZone(zoneName, lastPrice, priceAbove, zoneHeight,
+                                           zoneColor, inpMidZoneTransparency)) {
+                        zoneCountAbove++;
+                    }
                 }
             }
-            
-            // Update last drawn price for next zone
-            lastDrawnPriceAbove = priceAbove;
         }
         
         // ALWAYS increment counters (matching Java line 285-286)
@@ -2763,7 +2790,8 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     int drawnBelow = 0;
     int zoneCountBelow = 0;  // Track zones drawn below
     double priceBelow = midpointPrice - controlDistance;
-    double lastDrawnPriceBelow = midpointPrice;  // Track last actually drawn level
+    double lastDrawnPriceBelow = midpointPrice;  // Track last structure level price
+    double lastTriggerPriceBelow = 0;  // Track last trigger level price (separate)
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical low boundary
@@ -2832,32 +2860,59 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // DRAW MID-RANGE ZONE (AFTER drawing this level)
             // رسم محدوده میانی (بعد از رسم این سطح)
             // 
-            // LOGIC: Draw zone between LAST DRAWN level and CURRENT level
-            // منطق: رسم zone بین آخرین سطح رسم شده و سطح فعلی
-            // 
-            // ZONE COLOR: Uses the SAME color as Structure/Trigger levels
-            // رنگ ZONE: از همان رنگ سطوح ساختاری/تریگری استفاده می‌کند
+            // CRITICAL FIX: Draw zones separately for Structure and Trigger
+            // Zone‌های Structure و Trigger رو جداگانه رسم کن
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
-                // Get zone color - use current level's color with SAME logic as level drawing
-                // رنگ zone - از همان منطق رسم سطوح استفاده می‌کند
-                color zoneColor = GetZoneColorForLevel(logicalStep, triggerEnabled, baseMultiplier);
-                
-                // If clrNONE returned, use the level's own color
-                if(zoneColor == clrNONE) {
-                    zoneColor = levelColor;  // Use same color as level
+                // Check if current level is a structure level
+                bool isCurrentStructure = false;
+                if(inpShowStructureTHLines) {
+                    int intervals[];
+                    GetCachedIntervals(baseMultiplier, intervals);
+                    
+                    // Check if this step matches any structure level
+                    for(int j = 0; j < 5; j++) {
+                        if(intervals[j] > 0 && logicalStep % intervals[j] == 0) {
+                            isCurrentStructure = true;
+                            break;
+                        }
+                    }
                 }
                 
-                // Draw zone between last drawn level and current level
-                string zoneName = objectPrefix + "M_Zone_Below_" + IntegerToString(logicalStep);
-                if(CreateGenericMidZone(zoneName, lastDrawnPriceBelow, priceBelow, zoneHeight,
-                                       zoneColor, inpMidZoneTransparency)) {
-                    zoneCountBelow++;
+                // Determine zone color and whether to draw
+                color zoneColor = clrNONE;
+                bool shouldDrawZone = false;
+                double lastPrice = 0;
+                
+                if(isCurrentStructure) {
+                    // Structure zone: draw between structure levels only
+                    // Use the SAME color as the structure level itself
+                    zoneColor = levelColor;  // Use level's own color (already determined above)
+                    lastPrice = lastDrawnPriceBelow;
+                    shouldDrawZone = true;
+                    
+                    // Update last structure price
+                    lastDrawnPriceBelow = priceBelow;
+                }
+                else if(triggerEnabled) {
+                    // Trigger zone: draw between trigger levels only
+                    zoneColor = inpTriggerTHLevelColor;
+                    lastPrice = lastTriggerPriceBelow;
+                    shouldDrawZone = (lastTriggerPriceBelow > 0); // Only if we have a previous trigger level
+                    
+                    // Update last trigger price
+                    lastTriggerPriceBelow = priceBelow;
+                }
+                
+                // Draw zone if needed
+                if(shouldDrawZone && lastPrice > 0) {
+                    string zoneName = objectPrefix + "M_Zone_Below_" + IntegerToString(logicalStep);
+                    if(CreateGenericMidZone(zoneName, lastPrice, priceBelow, zoneHeight,
+                                           zoneColor, inpMidZoneTransparency)) {
+                        zoneCountBelow++;
+                    }
                 }
             }
-            
-            // Update last drawn price for next zone
-            lastDrawnPriceBelow = priceBelow;
         }
         
         // ALWAYS increment counters (matching Java line 313-314)

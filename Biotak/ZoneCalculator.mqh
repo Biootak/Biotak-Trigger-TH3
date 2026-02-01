@@ -32,6 +32,18 @@ void ClassifyLevels(
     int count = ArraySize(levels);
     ArrayResize(outClassifications, count);
     
+    // DIAGNOSTIC LOG: Configuration State
+    Print("═══════════════════════════════════════════════════════════");
+    Print("🔍 ZONE CLASSIFICATION DIAGNOSTIC");
+    Print("═══════════════════════════════════════════════════════════");
+    Print("📋 Config State:");
+    Print("   showStructure: ", config.showStructure ? "TRUE" : "FALSE");
+    Print("   showTrigger: ", config.showTrigger ? "TRUE" : "FALSE");
+    Print("   baseMultiplier: ", config.baseMultiplier);
+    Print("   structColorL1: ", ColorToString(config.structColorL1));
+    Print("   triggerColor: ", ColorToString(config.triggerColor));
+    Print("───────────────────────────────────────────────────────────");
+    
     for(int i = 0; i < count; i++) {
         // Determine if Structure Level
         bool isStructure = (levels[i].logicalStep == 0) || 
@@ -62,14 +74,35 @@ void ClassifyLevels(
         outClassifications[i].levelColor = levelColor;
         outClassifications[i].style = style;
         outClassifications[i].width = width;
+        
+        // DIAGNOSTIC LOG: Per-Level Classification
+        if(isActive) {
+            Print("📍 Level ", i, " [Step ", levels[i].logicalStep, "]:");
+            Print("   Price: ", DoubleToString(levels[i].price, Digits));
+            Print("   Type: ", isStructure ? "STRUCTURE" : "TRIGGER");
+            Print("   Color: ", ColorToString(levelColor));
+            Print("   Active: ", isActive ? "YES" : "NO");
+        }
     }
     
     #ifdef ENABLE_DEBUG_LOGS
     int activeCount = 0;
+    int structureCount = 0;
+    int triggerCount = 0;
     for(int i = 0; i < count; i++) {
-        if(outClassifications[i].isActive) activeCount++;
+        if(outClassifications[i].isActive) {
+            activeCount++;
+            if(outClassifications[i].isStructure) structureCount++;
+            else triggerCount++;
+        }
     }
-    Print("✅ ClassifyLevels: ", activeCount, " active levels out of ", count);
+    Print("───────────────────────────────────────────────────────────");
+    Print("✅ ClassifyLevels Summary:");
+    Print("   Total Levels: ", count);
+    Print("   Active Levels: ", activeCount);
+    Print("   Structure Levels: ", structureCount);
+    Print("   Trigger Levels: ", triggerCount);
+    Print("═══════════════════════════════════════════════════════════");
     #endif
 }
 
@@ -98,6 +131,15 @@ void CalculateZoneGeometries(
     
     ArrayResize(outGeometries, count);
     
+    // DIAGNOSTIC LOG: Start
+    Print("═══════════════════════════════════════════════════════════");
+    Print("🔍 ZONE GEOMETRY CALCULATION DIAGNOSTIC");
+    Print("═══════════════════════════════════════════════════════════");
+    Print("📋 Input Parameters:");
+    Print("   Total Levels: ", count);
+    Print("   Zone Height: ", DoubleToString(zoneHeight, Digits));
+    Print("───────────────────────────────────────────────────────────");
+    
     // Find Midpoint and Initialize Trackers
     double lastActivePriceAbove = -1;
     double lastActivePriceBelow = -1;
@@ -108,6 +150,7 @@ void CalculateZoneGeometries(
             lastActivePriceAbove = levels[i].price;
             lastActivePriceBelow = levels[i].price;
             midpointFound = true;
+            Print("📍 Midpoint Found at Index ", i, ": ", DoubleToString(levels[i].price, Digits));
             break;
         }
     }
@@ -124,15 +167,24 @@ void CalculateZoneGeometries(
     // Calculate Zone Geometries
     int validZoneCount = 0;
     
+    Print("───────────────────────────────────────────────────────────");
+    Print("🎨 Zone Calculation Process:");
+    
     for(int i = 0; i < count; i++) {
         outGeometries[i].isValid = false;
         outGeometries[i].linkedLevelIndex = i;
         
         // Skip if level is not active
-        if(!classifications[i].isActive) continue;
+        if(!classifications[i].isActive) {
+            Print("⏭️ Level ", i, " [Step ", levels[i].logicalStep, "]: SKIPPED (Inactive)");
+            continue;
+        }
         
         // Skip midpoint (no zone for midpoint itself)
-        if(levels[i].logicalStep == 0) continue;
+        if(levels[i].logicalStep == 0) {
+            Print("⏭️ Level ", i, " [Step 0]: SKIPPED (Midpoint - no zone)");
+            continue;
+        }
         
         // Determine Previous Price
         double prevPrice = 0;
@@ -140,7 +192,7 @@ void CalculateZoneGeometries(
         
         if(levels[i].logicalStep > 0) {
             // Above midpoint
-            if(lastActivePriceAbove > 0) {  // FIXED: بررسی > 0 به جای != -1
+            if(lastActivePriceAbove > 0) {
                 prevPrice = lastActivePriceAbove;
                 canCalculate = true;
             }
@@ -148,7 +200,7 @@ void CalculateZoneGeometries(
         }
         else {
             // Below midpoint
-            if(lastActivePriceBelow > 0) {  // FIXED: بررسی > 0 به جای != -1
+            if(lastActivePriceBelow > 0) {
                 prevPrice = lastActivePriceBelow;
                 canCalculate = true;
             }
@@ -171,17 +223,26 @@ void CalculateZoneGeometries(
                 outGeometries[i].bottomPrice = NormalizeDouble(bottomPrice, Digits);
                 outGeometries[i].midPoint = NormalizeDouble(midPoint, Digits);
                 validZoneCount++;
+                
+                // DIAGNOSTIC LOG: Zone Created
+                Print("✅ Zone ", validZoneCount, " [Level ", i, ", Step ", levels[i].logicalStep, "]:");
+                Print("   Between: ", DoubleToString(prevPrice, Digits), " → ", DoubleToString(levels[i].price, Digits));
+                Print("   Zone Top: ", DoubleToString(topPrice, Digits));
+                Print("   Zone Mid: ", DoubleToString(midPoint, Digits));
+                Print("   Zone Bottom: ", DoubleToString(bottomPrice, Digits));
+                Print("   Color: ", ColorToString(classifications[i].levelColor));
             }
             else {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ CalculateZoneGeometries: Invalid geometry at index ", i, 
-                      ": ", validation.errorMessage);
-                #endif
+                Print("❌ Level ", i, " [Step ", levels[i].logicalStep, "]: Invalid Geometry - ", validation.errorMessage);
             }
+        }
+        else {
+            Print("⏭️ Level ", i, " [Step ", levels[i].logicalStep, "]: Cannot Calculate (No Previous Price)");
         }
     }
     
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ CalculateZoneGeometries: ", validZoneCount, " valid zones calculated");
-    #endif
+    Print("───────────────────────────────────────────────────────────");
+    Print("✅ CalculateZoneGeometries Summary:");
+    Print("   Valid Zones Created: ", validZoneCount);
+    Print("═══════════════════════════════════════════════════════════");
 }
