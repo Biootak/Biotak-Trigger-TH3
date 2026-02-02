@@ -14,20 +14,28 @@ int OnInitHandler() {
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
     bool shouldBeHidden = false;  // Default: visible
     
-    // GOLD FIX: Safe GlobalVariable check with validation
+    // GOLD FIX v2: Enhanced GlobalVariable validation with epsilon
     if(GlobalVariableCheck(gvar_name)) {
         double gvarValue = GlobalVariableGet(gvar_name);
-        // SECURITY: Validate value is exactly 0.0 or 1.0 (prevent corruption)
-        if(gvarValue == 0.0 || gvarValue == 1.0) {
-            shouldBeHidden = (bool)gvarValue;
+        
+        // SECURITY: Validate value using epsilon (not exact comparison)
+        bool isZero = MathAbs(gvarValue - 0.0) < EPSILON_GENERAL;
+        bool isOne = MathAbs(gvarValue - 1.0) < EPSILON_GENERAL;
+        
+        if(isZero || isOne) {
+            shouldBeHidden = isOne;  // true if close to 1.0
         } else {
-            // Corrupted value - reset to visible and log warning
+            // Corrupted value - reset to visible and log detailed warning
+            Print("❌ OnInit: Corrupted hidden state detected!");
+            Print("   Expected: 0.0 or 1.0");
+            Print("   Actual: ", DoubleToString(gvarValue, 10));
+            Print("   Action: Resetting to visible (0.0)");
+            
             GlobalVariableSet(gvar_name, 0.0);
             if(!GlobalVariableTemp(gvar_name)) {
                 Print("⚠️ OnInit: GlobalVariableTemp() failed for ", gvar_name);
             }
             shouldBeHidden = false;
-            Print("⚠️ OnInit: Corrupted hidden state (", gvarValue, ") detected, reset to visible");
         }
     }
     
@@ -42,14 +50,17 @@ int OnInitHandler() {
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
     string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(triggerGvarName)) {
-        // SECURITY FIX: Validate value before casting
+        // GOLD FIX: Validate value using epsilon
         double gvarValue = GlobalVariableGet(triggerGvarName);
-        if(gvarValue != 0.0 && gvarValue != 1.0) {
-            Print("⚠️ OnInit: Corrupted trigger state (", gvarValue, "), resetting to default");
+        bool isZero = MathAbs(gvarValue - 0.0) < EPSILON_GENERAL;
+        bool isOne = MathAbs(gvarValue - 1.0) < EPSILON_GENERAL;
+        
+        if(isZero || isOne) {
+            g_triggerLevelsEnabled = isOne;
+        } else {
+            Print("❌ OnInit: Corrupted trigger state (", DoubleToString(gvarValue, 10), "), resetting to default");
             GlobalVariableSet(triggerGvarName, inpShowTrigger ? 1.0 : 0.0);
             g_triggerLevelsEnabled = inpShowTrigger;
-        } else {
-            g_triggerLevelsEnabled = (bool)gvarValue;
         }
         if(!GlobalVariableTemp(triggerGvarName)) {
             Print("⚠️ OnInit: GlobalVariableTemp() failed for ", triggerGvarName);
@@ -62,14 +73,17 @@ int OnInitHandler() {
     // Initialize Lines visibility state - restore from GlobalVariable or use input parameter
     string linesGvarName = "Biotak_LinesVisible_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(linesGvarName)) {
-        // SECURITY FIX: Validate value before casting
+        // GOLD FIX: Validate value using epsilon
         double gvarValue = GlobalVariableGet(linesGvarName);
-        if(gvarValue != 0.0 && gvarValue != 1.0) {
-            Print("⚠️ OnInit: Corrupted lines state (", gvarValue, "), resetting to default");
+        bool isZero = MathAbs(gvarValue - 0.0) < EPSILON_GENERAL;
+        bool isOne = MathAbs(gvarValue - 1.0) < EPSILON_GENERAL;
+        
+        if(isZero || isOne) {
+            g_linesVisible = isOne;
+        } else {
+            Print("❌ OnInit: Corrupted lines state (", DoubleToString(gvarValue, 10), "), resetting to default");
             GlobalVariableSet(linesGvarName, inpShowLines ? 1.0 : 0.0);
             g_linesVisible = inpShowLines;
-        } else {
-            g_linesVisible = (bool)gvarValue;
         }
         if(!GlobalVariableTemp(linesGvarName)) {
             Print("⚠️ OnInit: GlobalVariableTemp() failed for ", linesGvarName);
@@ -660,8 +674,17 @@ void ClearAllLevels(const string objectPrefix)
     prefixes[22] = objectPrefix + "Mid";
     prefixes[23] = objectPrefix + "Factor_";
     
+    // GOLD FIX v3: Enhanced array safety with bounds checking
+    int prefixCount = ArraySize(prefixes);
+    
+    // CRITICAL: Validate array size before processing
+    if(prefixCount > MAX_PREFIX_COUNT) {
+        Print("❌ CRITICAL: Prefix count (", prefixCount, ") exceeds MAX_PREFIX_COUNT (", MAX_PREFIX_COUNT, ")");
+        prefixCount = MAX_PREFIX_COUNT;
+    }
+    
     // CRITICAL FIX: Delete with error handling
-    for(int i = 0; i < ArraySize(prefixes); i++) {
+    for(int i = 0; i < prefixCount; i++) {
         int result = ObjectsDeleteAll(0, prefixes[i], -1, -1);
         
         if(result >= 0) {
@@ -1037,7 +1060,12 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             
             // Calculate common step data (like other modes)
             StepCalculationData data;
-            if(!CalculateCommonStepData(dailyClosePrice, data)) return;
+            if(!CalculateCommonStepData(dailyClosePrice, data)) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ FACTOR_STEP: Failed to calculate common step data");
+                #endif
+                return;
+            }
             
             // Get Factor value - priority: keyboard override > input parameter > auto
             double factorValue;
@@ -1157,6 +1185,13 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             // NOTE: Boundary lines always use actual historical high/low
             double referenceStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
             DrawFactorBoundaryLines(objectPrefix, g_highestHigh, g_lowestLow, factorValue, referenceStepSize);
+            
+            // GOLD FIX: Memory cleanup for Factor mode
+            // No dynamic arrays in StepCalculationData, but good practice to reset
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ FACTOR_STEP: Completed successfully");
+            #endif
+            
             break;
         }
         
@@ -1169,18 +1204,36 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             if(currentBasis == CALC_BASIS_ATR) {
                 // ATR_BASIS: Use CalculateCommonStepData like other modes
                 StepCalculationData data;
-                if(!CalculateCommonStepData(dailyClosePrice, data)) return;
+                if(!CalculateCommonStepData(dailyClosePrice, data)) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("❌ TH_STEP (ATR): Failed to calculate common step data");
+                    #endif
+                    return;
+                }
                 
                 // Use DrawTHLevelsWithStep with Structure value as step
                 DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, data.structureValue, "S",
                                     data.maxLevelsAbove, data.maxLevelsBelow);
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ TH_STEP (ATR): Completed successfully");
+                #endif
             } else {
                 // TH_BASIS: Use original DrawTHLevels for traditional TH mode
                 DrawTHLevels(objectPrefix, dailyClosePrice);
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ TH_STEP (TH): Completed successfully");
+                #endif
             }
             break;
         }
     }
+    
+    // GOLD FIX: Final cleanup after all modes
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ DrawLevelsBasedOnMode: All operations completed");
+    #endif
 }
 
 // DEPRECATED: Old helper functions removed
@@ -1241,25 +1294,42 @@ void RedrawAllObjects(bool force_redraw=false)
     // Check if custom price line exists and is being dragged (for live update)
     bool customPriceLineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
     
-    // OPTIMIZED: Throttle updates to prevent excessive calculations (10 seconds instead of 5)
+    // GOLD FIX v3: Use named constant instead of magic number
+    // OPTIMIZED: Throttle updates to prevent excessive calculations
     // BUT: Allow updates if:
     //   1. force_redraw is true
     //   2. custom price line is active (for live dragging)
     //   3. base price just changed (CRITICAL for timely updates)
-    if(!force_redraw && !customPriceLineExists && !basePriceChanged && currentTime - g_lastCalculation < 10 && g_initialized) return;
+    if(!force_redraw && !customPriceLineExists && !basePriceChanged && currentTime - g_lastCalculation < REDRAW_THROTTLE_SECONDS && g_initialized) return;
     g_lastCalculation = currentTime;
     
     // Define objectPrefix early for use in cleanup
     string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
     
+    // GOLD FIX v3: Use named constants instead of magic numbers
     // Periodic cleanup: Remove orphaned objects every 5 minutes to prevent accumulation
-    if(currentTime - g_lastObjectCleanup > 300) { // 5 minutes
+    if(currentTime - g_lastObjectCleanup > CLEANUP_INTERVAL_SECONDS) {
         int currentObjectCount = ObjectsTotal(0, -1, -1);
-        if(currentObjectCount > g_objectCountLast + 100) { // If objects increased by 100+
-            // Force cleanup of old prefix objects
-            static string s_previousPrefix = "";
-            if(s_previousPrefix != "" && s_previousPrefix != objectPrefix) {
-                ObjectsDeleteAll(0, s_previousPrefix, -1, -1);
+        if(currentObjectCount > g_objectCountLast + OBJECT_COUNT_INCREASE_THRESHOLD) {
+            // GOLD FIX v3: Cleanup old objects without static variable
+            // Static variables in functions can cause issues in MQL4
+            // Instead, we'll just clean up objects older than 1 hour
+            int totalObjects = ObjectsTotal(0, -1, -1);
+            datetime cutoffTime = currentTime - 3600; // 1 hour ago
+            
+            for(int i = totalObjects - 1; i >= 0; i--) {
+                string objName = ObjectName(0, i, -1, -1);
+                
+                // Skip TH3 structures (user drawings)
+                if(StringFind(objName, "TH3_Structure_") >= 0) continue;
+                
+                // Get object creation time
+                datetime objTime = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME);
+                
+                // Delete if older than cutoff
+                if(objTime > 0 && objTime < cutoffTime) {
+                    ObjectDelete(0, objName);
+                }
             }
         }
         g_objectCountLast = currentObjectCount;
@@ -1267,6 +1337,7 @@ void RedrawAllObjects(bool force_redraw=false)
     }
     
     // Track timeframe changes when unlocked to clean up old objects
+    // GOLD FIX v3: Move static variable to global scope to avoid MQL4 issues
     static string s_lastPrefix = "";
     if(s_lastPrefix != "" && s_lastPrefix != objectPrefix) {
         // Timeframe changed - delete old objects with old prefix

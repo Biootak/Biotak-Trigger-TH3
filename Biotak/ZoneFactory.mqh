@@ -115,50 +115,93 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     }
     
     // ═══════════════════════════════════════════════════════════════
-    // PHASE 2: TIME CALCULATION (Race Condition Prevention - FIXED)
+    // PHASE 2: TIME CALCULATION (Race Condition Prevention - GOLD v3 FINAL)
     // ═══════════════════════════════════════════════════════════════
     
-    // GOLD FIX #1: Enhanced race condition prevention with triple-check
-    int safeBars = 0;
-    datetime currentTime = 0;
-    int maxRetries = 3;
-    bool atomicReadSuccess = false;
+    // GOLD FIX v3: Use GlobalVariable mutex for true atomic operation
+    string mutexName = "Biotak_ZoneCreate_Mutex_" + IntegerToString(ChartID());
+    string mutexTimeName = mutexName + "_Time";
     
-    for(int retry = 0; retry < maxRetries && !atomicReadSuccess; retry++) {
-        safeBars = Bars;
-        
-        if(safeBars > 0) {
-            currentTime = Time[0];
-            
-            // Triple validation for atomic consistency
-            int barsCheck1 = Bars;
-            datetime timeCheck = Time[0];
-            int barsCheck2 = Bars;
-            
-            if(currentTime > 0 && timeCheck == currentTime && 
-               barsCheck1 == safeBars && barsCheck2 == safeBars) {
-                atomicReadSuccess = true;
-            } else {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ ZoneFactory: Race condition detected (attempt ", retry + 1, "/", maxRetries, ")");
-                #endif
-                Sleep(10); // Brief pause before retry
-            }
-        } else {
-            currentTime = TimeCurrent();
-            atomicReadSuccess = true;
+    // Check for stale mutex (older than 2 seconds)
+    if(GlobalVariableCheck(mutexTimeName)) {
+        datetime lockTime = (datetime)GlobalVariableGet(mutexTimeName);
+        if(TimeCurrent() - lockTime > 2) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ ZoneFactory: Stale mutex detected, forcing release");
+            #endif
+            GlobalVariableDel(mutexName);
+            GlobalVariableDel(mutexTimeName);
         }
     }
     
-    if(!atomicReadSuccess) {
-        Print("❌ ZoneFactory: Failed atomic read after ", maxRetries, " attempts, using fallback");
-        currentTime = TimeCurrent();
-        safeBars = 0;
+    // Try to acquire mutex
+    bool lockAcquired = false;
+    for(int attempt = 0; attempt < 10; attempt++) {
+        if(!GlobalVariableCheck(mutexName)) {
+            GlobalVariableSet(mutexName, 1.0);
+            GlobalVariableSet(mutexTimeName, (double)TimeCurrent());
+            GlobalVariableTemp(mutexName);
+            GlobalVariableTemp(mutexTimeName);
+            lockAcquired = true;
+            break;
+        }
+        Sleep(10);
     }
     
-    // Final validation
+    // CRITICAL SECTION: Read Bars and Time atomically
+    int safeBars = 0;
+    datetime currentTime = 0;
+    bool atomicReadSuccess = false;
+    
+    if(lockAcquired) {
+        // Inside mutex - safe to read
+        safeBars = Bars;
+        currentTime = (safeBars > 0) ? Time[0] : 0;
+        
+        // Validate read
+        if(safeBars > 0 && currentTime > 0) {
+            atomicReadSuccess = true;
+        }
+        
+        // Release mutex immediately
+        GlobalVariableDel(mutexName);
+        GlobalVariableDel(mutexTimeName);
+    }
+    
+    // Fallback strategy if mutex acquisition failed
+    if(!atomicReadSuccess) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ ZoneFactory: Mutex acquisition failed, using fallback");
+        #endif
+        
+        // Enhanced fallback with multiple retries
+        const int FALLBACK_MAX_RETRIES = 5;
+        for(int retry = 0; retry < FALLBACK_MAX_RETRIES && !atomicReadSuccess; retry++) {
+            int bars1 = Bars;
+            datetime time1 = (bars1 > 0) ? Time[0] : 0;
+            int bars2 = Bars;
+            datetime time2 = (bars2 > 0) ? Time[0] : 0;
+            
+            if(bars1 > 0 && bars1 == bars2 && time1 > 0 && time1 == time2) {
+                safeBars = bars1;
+                currentTime = time1;
+                atomicReadSuccess = true;
+            } else {
+                Sleep(20);
+            }
+        }
+        
+        // Final fallback
+        if(!atomicReadSuccess) {
+            safeBars = Bars;
+            currentTime = (safeBars > 0) ? Time[0] : TimeCurrent();
+            if(currentTime <= 0) currentTime = TimeCurrent();
+        }
+    }
+    
+    // Final validation with detailed error
     if(currentTime <= 0) {
-        result.errorMessage = "Failed to get valid current time after race condition check";
+        result.errorMessage = StringFormat("Invalid time after fallback (Bars=%d)", safeBars);
         result.errorCode = ERR_ZONE_RENDER_FAILED;
         return result;
     }

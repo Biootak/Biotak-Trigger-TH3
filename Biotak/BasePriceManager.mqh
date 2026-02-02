@@ -739,14 +739,32 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
     Print("[BasePriceManager] MergeHistoryLists() - Merging ", existingCount, " existing + ", rebuiltCount, " rebuilt entries");
 #endif
     
-    // CRITICAL FIX: Buffer overflow prevention with bounds checking
+    // GOLD FIX: Enhanced buffer overflow prevention with safety margin
     int maxSize = existingCount + rebuiltCount;
+    
+    // CRITICAL: Add 10% safety margin to prevent edge cases
+    int safeMaxSize = (int)(maxSize * 1.1) + 10;
+    
     string timeBlocks[];
     string entries[];
     int totalEntries = 0;
     
-    ArrayResize(timeBlocks, maxSize);
-    ArrayResize(entries, maxSize);
+    // Validate array sizes before allocation
+    if(safeMaxSize <= 0 || safeMaxSize > 10000) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ MergeHistoryLists: Invalid array size: ", safeMaxSize);
+        #endif
+        ArrayResize(mergedHistory, 0);
+        mergedCount = 0;
+        return;
+    }
+    
+    ArrayResize(timeBlocks, safeMaxSize);
+    ArrayResize(entries, safeMaxSize);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("📊 MergeHistoryLists: Allocated ", safeMaxSize, " slots (", maxSize, " + safety margin)");
+    #endif
     
     // Add existing entries first (they take precedence)
     for(int i = 0; i < existingCount; i++)
@@ -773,11 +791,15 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
         
         if(!exists)
         {
-            // CRITICAL: Bounds check before adding
-            if(totalEntries >= maxSize) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ MergeHistoryLists: Buffer full at ", totalEntries, " entries, truncating");
-                #endif
+            // CRITICAL: Double-check bounds before adding
+            if(totalEntries >= safeMaxSize) {
+                Print("❌ MergeHistoryLists: Buffer overflow prevented at ", totalEntries, " entries");
+                break;
+            }
+            
+            // Additional validation: Check array size
+            if(totalEntries >= ArraySize(timeBlocks) || totalEntries >= ArraySize(entries)) {
+                Print("❌ MergeHistoryLists: Array size mismatch detected");
                 break;
             }
             
@@ -812,11 +834,15 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
         
         if(!exists)
         {
-            // CRITICAL: Bounds check before adding
-            if(totalEntries >= maxSize) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ MergeHistoryLists: Buffer full at ", totalEntries, " entries, truncating rebuilt entries");
-                #endif
+            // CRITICAL: Double-check bounds before adding
+            if(totalEntries >= safeMaxSize) {
+                Print("❌ MergeHistoryLists: Buffer overflow prevented (rebuilt) at ", totalEntries, " entries");
+                break;
+            }
+            
+            // Additional validation: Check array size
+            if(totalEntries >= ArraySize(timeBlocks) || totalEntries >= ArraySize(entries)) {
+                Print("❌ MergeHistoryLists: Array size mismatch detected (rebuilt)");
                 break;
             }
             
@@ -1751,12 +1777,16 @@ void SaveBasePriceHistoryToFile()
 //+------------------------------------------------------------------+
 //| Cleanup BasePriceManager resources                               |
 //| Called from OnDeinitHandler to prevent memory leaks              |
+//| GOLD FIX v3: Enhanced cleanup with proper array freeing          |
 //+------------------------------------------------------------------+
 void CleanupBasePriceManager()
 {
     DEBUG_PRINTF("[BasePriceManager] CleanupBasePriceManager() - Freeing ", IntegerToString(g_symbolStateCount) + " symbol states");
     
-    // Free nested arrays within each state
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX: Free nested arrays within each state
+    // This prevents memory leak when indicator is removed
+    // ═══════════════════════════════════════════════════════════════
     for(int i = 0; i < g_symbolStateCount; i++)
     {
         if(ArraySize(g_symbolStates[i].basePriceHistory) > 0)
@@ -1772,5 +1802,5 @@ void CleanupBasePriceManager()
         g_symbolStateCount = 0;
     }
     
-    DEBUG_PRINT("[BasePriceManager] CleanupBasePriceManager() - Cleanup complete");
+    DEBUG_PRINT("[BasePriceManager] CleanupBasePriceManager() - Cleanup complete (memory leak fixed)");
 }

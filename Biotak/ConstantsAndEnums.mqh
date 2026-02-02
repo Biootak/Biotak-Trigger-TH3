@@ -8,6 +8,16 @@
 #define CPU_WARNING_MS 100            // Warning if OnCalculate takes >100ms
 #define CPU_CRITICAL_MS 500           // Critical if OnCalculate takes >500ms
 
+// Array Safety Constants (GOLD FIX v3)
+#define MAX_PREFIX_COUNT 50           // Maximum number of object prefixes (with safety margin)
+#define OBJECT_COUNT_INCREASE_THRESHOLD 100  // Trigger cleanup if objects increased by 100
+#define REDRAW_THROTTLE_SECONDS 10    // Minimum 10 seconds between redraws
+#define CLEANUP_INTERVAL_SECONDS 300  // 5 minutes between periodic cleanups
+
+// Division Safety Constants (GOLD FIX v3)
+#define MIN_SAFE_DIVISIONS 0.001      // Minimum divisions to prevent precision loss
+#define MAX_SAFE_FACTOR 10000.0       // Maximum factor value to prevent overflow
+
 // تعریف ثابت‌های مورد نیاز برای تنظیم خصوصیات آبجکت‌ها
 #ifndef OBJPROP_BOLD
 #define OBJPROP_BOLD 5

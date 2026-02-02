@@ -59,17 +59,29 @@ double CalculateTH(const double price, const int digits, const double percentage
         return 0;
     }
     
-    // OPTIMIZATION: Enhanced cache with hash-based comparison
+    // GOLD FIX: Enhanced cache with epsilon-based comparison
     static double s_lastPrice = 0.0;
     static int s_lastDigits = -1;
     static double s_lastPercentage = 0.0;
     static double s_lastResult = 0.0;
     
-    // FIX: Use exact comparison with normalized values
+    // Normalize values for comparison
     double normalizedPrice = NormalizeDouble(price, digits);
     double normalizedPercentage = NormalizeDouble(percentage, 6);
     
-    if(normalizedPrice == s_lastPrice && digits == s_lastDigits && normalizedPercentage == s_lastPercentage) {
+    // CRITICAL: Use epsilon for floating-point comparison (not ==)
+    bool priceMatch = MathAbs(normalizedPrice - s_lastPrice) < EPSILON_PRICE;
+    bool percentageMatch = MathAbs(normalizedPercentage - s_lastPercentage) < EPSILON_PERCENTAGE;
+    bool digitsMatch = (digits == s_lastDigits);
+    
+    if(priceMatch && percentageMatch && digitsMatch) {
+        #ifdef ENABLE_DEBUG_LOGS
+        static int s_cacheHits = 0;
+        s_cacheHits++;
+        if(s_cacheHits % 100 == 0) {
+            Print("✅ CalculateTH: Cache hit #", s_cacheHits);
+        }
+        #endif
         return s_lastResult;
     }
     
@@ -186,6 +198,7 @@ static double s_cachedFactorLow = 0;
 static double s_cachedFactorValue = 0;
 static double s_cachedFactorStepSize = 0;
 static int s_cachedFactorPeriod = 0;  // Track timeframe for cache invalidation
+static int s_cachedHistoricalPeriods = -1;  // GOLD FIX v3: Track historical periods
 
 // Tolerance for cache comparison (relative to price)
 // Note: EPSILON is defined in FloatingPointHelper.mqh as EPSILON_GENERAL
@@ -211,10 +224,14 @@ void InvalidateFactorCache() {
 }
 
 double CalculateFactorStepSize(const double highPrice, const double lowPrice, const double factor) {
-    // FIX: Invalidate cache if timeframe OR historical range changed
-    if(s_cachedFactorPeriod != Period()) {
+    // GOLD FIX v3: Enhanced cache invalidation with all conditions
+    bool periodChanged = (s_cachedFactorPeriod != Period());
+    bool historicalPeriodsChanged = (s_cachedHistoricalPeriods != inpHistoricalPeriods);
+    
+    if(periodChanged || historicalPeriodsChanged) {
         InvalidateFactorCache();
         s_cachedFactorPeriod = Period();
+        s_cachedHistoricalPeriods = inpHistoricalPeriods;
     }
     
     // ═══════════════════════════════════════════════════════════════
@@ -279,22 +296,32 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // CRITICAL FIX #5: Safe division calculation
+    // GOLD FIX v3: Enhanced safe division with proper threshold
     // ═══════════════════════════════════════════════════════════════
     double divisions = factor * 2.0;
     
-    // Validate divisions result for overflow/underflow
-    if(divisions < EPSILON_GENERAL) {
-        Print("❌ CalculateFactorStepSize: Invalid divisions calculated (too small): ", divisions);
+    // CRITICAL: Use MIN_SAFE_DIVISIONS instead of EPSILON_GENERAL
+    // EPSILON_GENERAL (1e-9) is too small and can cause precision loss
+    if(divisions < MIN_SAFE_DIVISIONS) {
+        Print("❌ CalculateFactorStepSize: Divisions too small (", DoubleToString(divisions, 10), 
+              ") - minimum required: ", DoubleToString(MIN_SAFE_DIVISIONS, 10));
         return 0;
     }
+    
+    // Validate divisions result for overflow
     if(divisions > 1000000.0) {
         Print("❌ CalculateFactorStepSize: Invalid divisions calculated (too large): ", divisions);
         return 0;
     }
     
-    // Calculate step size
-    double stepSize = range / divisions;
+    // Use SafeDivide from FloatingPointHelper for additional safety
+    double stepSize = SafeDivide(range, divisions, 0.0, MIN_SAFE_DIVISIONS);
+    
+    // Validate SafeDivide result
+    if(stepSize <= 0) {
+        Print("❌ CalculateFactorStepSize: SafeDivide returned invalid result");
+        return 0;
+    }
     
     // ═══════════════════════════════════════════════════════════════
     // CRITICAL FIX #6: Validate result is reasonable

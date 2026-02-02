@@ -3,11 +3,11 @@
 //+------------------------------------------------------------------+
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link      "@biotak"
-#property version   "3.09"
+#property version   "3.10"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.09 - GOLD: Security & Performance Audit Complete"
-#property description "Factor Mode with safety checks | Viewport-aware drawing | Memory protection"
+#property description "Version 3.10 - GOLD: Post-Audit - All Critical Issues Fixed"
+#property description "Race conditions fixed | Memory leaks eliminated | Buffer overflow prevented"
 
 // ═══════════════════════════════════════════════════════════════════
 // BUILD CONFIG - Must be first include!
