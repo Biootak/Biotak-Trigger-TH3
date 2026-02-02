@@ -297,6 +297,11 @@ void UpdateStepModeLabel() {
     // CRITICAL: Must be done BEFORE creating new label
     ClearAllModeLabels();
     
+    // CRITICAL FIX: Don't show label if indicator is hidden
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    if(isHidden) return; // Don't show mode labels when hidden
+    
     // GOLD FIX: Check if object exists before creating
     if(ObjectFind(0, g_stepModeLabelName) < 0) {
         ObjectCreate(0, g_stepModeLabelName, OBJ_LABEL, 0, 0, 0);
@@ -345,6 +350,11 @@ void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
     // Clear ALL temporary labels first (prevents overlap)
     ClearAllModeLabels();
     
+    // CRITICAL FIX: Don't show label if indicator is hidden
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    if(isHidden) return; // Don't show mode labels when hidden
+    
     // GOLD FIX: Check if object exists before creating
     if(ObjectFind(0, g_basisModeLabelName) < 0) {
         ObjectCreate(0, g_basisModeLabelName, OBJ_LABEL, 0, 0, 0);
@@ -388,6 +398,11 @@ void UpdateFactorLabel(double factorValue) {
     
     // Clear ALL temporary labels first (prevents overlap)
     ClearAllModeLabels();
+    
+    // CRITICAL FIX: Don't show label if indicator is hidden
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    if(isHidden) return; // Don't show mode labels when hidden
     
     // Calculate step size for display
     double stepSize = 0;
@@ -446,6 +461,11 @@ void UpdateTH3FrequencyLabel(double frequency) {
     
     // Clear ALL temporary labels first (prevents overlap)
     ClearAllModeLabels();
+    
+    // CRITICAL FIX: Don't show label if indicator is hidden
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    if(isHidden) return; // Don't show mode labels when hidden
     
     // Calculate step information based on current TH3 structure range
     string stepInfo = "";

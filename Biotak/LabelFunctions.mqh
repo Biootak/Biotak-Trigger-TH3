@@ -531,6 +531,20 @@ bool CreateTHLabel(const string objectPrefix, const string timeframeName, const 
     }
     ObjectSetInteger(0, mainObjName, OBJPROP_XDISTANCE, labelXDistance);
     ObjectSetInteger(0, stepsObjName, OBJPROP_XDISTANCE, labelXDistance);
+    
+    // CRITICAL FIX: Respect Hide state (F key)
+    // Labels should be hidden when indicator is hidden
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    
+    if(isHidden) {
+        ObjectSetInteger(0, mainObjName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        ObjectSetInteger(0, stepsObjName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+    } else {
+        ObjectSetInteger(0, mainObjName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+        // stepsObjName visibility is already handled above based on arrangement
+    }
+    
     return true;
 }
 

@@ -26,12 +26,16 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
     ObjectSetInteger(0, name, OBJPROP_SELECTABLE, isSelectable);
     ObjectSetInteger(0, name, OBJPROP_BACK, false);
     
-    // CRITICAL: Respect g_linesVisible state (controlled by L key)
-    // کنترل نمایش خطوط با دکمه L
-    if(g_linesVisible) {
-        ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
-    } else {
+    // CRITICAL FIX: Respect BOTH Hide state (F key) AND Lines visibility (L key)
+    // چک کردن هم دکمه F (مخفی کردن همه) و هم دکمه L (مخفی کردن خطوط)
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    
+    if(isHidden || !g_linesVisible) {
+        // Hidden by F key OR hidden by L key
         ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+    } else {
+        ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
     }
     
     return true;
@@ -62,5 +66,17 @@ bool CreatePipDistanceLabel(const string name, const double price, const double 
     ObjectSetInteger(0, name, OBJPROP_YDISTANCE, 2);
     ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, name, OBJPROP_BACK, false);
+    
+    // CRITICAL FIX: Respect Hide state (F key)
+    // Labels should be hidden when indicator is hidden
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    
+    if(isHidden) {
+        ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+    } else {
+        ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+    }
+    
     return true;
 }

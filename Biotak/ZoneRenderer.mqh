@@ -144,6 +144,7 @@ void ResolveZoneStyles(
 //|                                                                  |
 //| REFACTORED: Now uses ZoneFactory for consistency and DRY        |
 //| REFACTOR شده: حالا از ZoneFactory برای یکپارچگی استفاده می‌کند  |
+//| FIXED: Respects Hide state when rendering zones                 |
 //+------------------------------------------------------------------+
 void RenderZones(const SZoneRenderInfo &zones[])
 {
@@ -156,6 +157,11 @@ void RenderZones(const SZoneRenderInfo &zones[])
         #endif
         count = MAX_ZONES_PER_CHART;
     }
+    
+    // CRITICAL FIX: Check if indicator is hidden
+    // اگر اندیکاتور مخفی است، زون‌ها را رسم نکن
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     // Performance tracking
     int zonesCreated = 0;
@@ -188,6 +194,12 @@ void RenderZones(const SZoneRenderInfo &zones[])
         
         if(result.success) {
             zonesCreated++;
+            
+            // CRITICAL FIX: If indicator is hidden, hide the zone immediately
+            // اگر اندیکاتور مخفی است، زون را فوراً مخفی کن
+            if(isHidden) {
+                ObjectSetInteger(0, zones[i].name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+            }
         }
         else {
             zonesFailed++;
@@ -209,18 +221,25 @@ void RenderZones(const SZoneRenderInfo &zones[])
     g_zoneMetrics.totalRenderCalls++;
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ RenderZones (Factory): Processed=", zonesCreated, ", Failed=", zonesFailed);
+    Print("✅ RenderZones (Factory): Processed=", zonesCreated, ", Failed=", zonesFailed, 
+          ", Hidden=", (isHidden ? "YES" : "NO"));
     #endif
 }
 
 //+------------------------------------------------------------------+
 //| Render Lines                                                      |
 //| رسم خطوط                                                          |
+//| FIXED: Respects Hide state and Lines visibility toggle          |
 //+------------------------------------------------------------------+
 void RenderLines(const SLineRenderInfo &lines[])
 {
     int count = ArraySize(lines);
     int visibleCount = 0;
+    
+    // CRITICAL FIX: Check if indicator is hidden
+    // اگر اندیکاتور مخفی است، خطوط را رسم نکن
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     for(int i = 0; i < count; i++) {
         // Create or update line object
@@ -255,17 +274,20 @@ void RenderLines(const SLineRenderInfo &lines[])
         
         // Control visibility via TIMEFRAMES property (hide/show without deleting)
         // کنترل نمایش از طریق TIMEFRAMES (مخفی/نمایش بدون حذف)
-        if(lines[i].isVisible) {
-            ObjectSetInteger(0, lines[i].name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
-            visibleCount++;
+        // CRITICAL FIX: Respect both Hide state AND Lines visibility toggle
+        if(isHidden || !lines[i].isVisible) {
+            // Hidden by F key OR hidden by L key
+            ObjectSetInteger(0, lines[i].name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
         }
         else {
-            ObjectSetInteger(0, lines[i].name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+            ObjectSetInteger(0, lines[i].name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+            visibleCount++;
         }
     }
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ RenderLines: Rendered ", visibleCount, " visible lines out of ", count);
+    Print("✅ RenderLines: Rendered ", visibleCount, " visible lines out of ", count,
+          ", Hidden=", (isHidden ? "YES" : "NO"));
     #endif
 }
 

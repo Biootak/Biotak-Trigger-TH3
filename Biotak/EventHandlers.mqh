@@ -4,25 +4,13 @@
 //+------------------------------------------------------------------+
 
 int OnInitHandler() {
-    // Check if indicator is hidden - if so, hide TH levels but keep TH3 structures
+    // CRITICAL FIX: Always initialize indicator fully, even if hidden
+    // This ensures objects exist and can be shown later with F key
+    // We'll hide objects at the END of initialization, not at the beginning
+    
+    // Check hidden state but DON'T return early
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-    if(GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name)) {
-        // Indicator is hidden - hide TH levels but preserve TH3 tool objects
-        int total = ObjectsTotal(0, -1, -1);
-        for(int i = total - 1; i >= 0; i--)
-        {
-            string objName = ObjectName(0, i, -1, -1);
-            
-            // Hide only TH level objects (with prefix)
-            if(StringFind(objName, inpObjectPrefix) == 0)
-            {
-                ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-            }
-            // TH3 objects remain visible (user drawings should persist)
-        }
-        CleanupCustomPriceObjects(false, true);
-        return INIT_SUCCEEDED;
-    }
+    bool shouldBeHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
     string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
@@ -262,6 +250,31 @@ int OnInitHandler() {
     // مقداردهی اولیه سیستم یادگیری
     // ========================================
     InitializeLearningSystem();
+    
+    // ========================================
+    // CRITICAL FIX: Hide objects if indicator should be hidden
+    // This must be done AFTER full initialization
+    // ========================================
+    if(shouldBeHidden) {
+        // Indicator should be hidden - hide TH levels but preserve TH3 tool objects
+        int total = ObjectsTotal(0, -1, -1);
+        for(int i = total - 1; i >= 0; i--)
+        {
+            string objName = ObjectName(0, i, -1, -1);
+            
+            // Hide only TH level objects (with prefix)
+            if(StringFind(objName, inpObjectPrefix) == 0)
+            {
+                ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+            }
+            // TH3 objects remain visible (user drawings should persist)
+        }
+        CleanupCustomPriceObjects(false, true);
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("🔒 Indicator initialized in HIDDEN state - objects created but hidden");
+        #endif
+    }
     
     return INIT_SUCCEEDED;
 }
@@ -1476,25 +1489,44 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             else
             {
                 // Show all hidden TH level objects
+                // CRITICAL FIX: Force complete recreation of all objects
+                // This ensures zones and all objects are properly recreated
+                
+                // Step 1: Delete ALL TH level objects (force clean slate)
+                string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+                ClearAllLevels(objectPrefix);
+                
+                // Step 2: Reset state flags to force complete redraw
+                g_calculatedOnce = false;
+                g_redrawTHLevelsNeeded = true;
+                g_initialized = true; // Keep initialized state
+                
+                // Step 3: Immediately redraw all objects, bypassing the throttle
+                // This will recreate all zones, lines, and labels from scratch
+                RedrawAllObjects(true);
+                
+                // Step 4: Apply Trigger state filter to newly created objects
+                // CRITICAL FIX: Respect Trigger state when showing objects
                 int total = ObjectsTotal(0, -1, -1);
                 for(int i = total - 1; i >= 0; i--)
                 {
                     string objName = ObjectName(0, i, -1, -1);
                     
-                    // Show TH level objects
+                    // Check TH level objects
                     if(StringFind(objName, inpObjectPrefix) == 0)
                     {
-                        ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                        // CRITICAL FIX: Identify Trigger objects by NAME pattern (not color)
+                        // This is more reliable than color-based detection
+                        bool isTriggerObject = (StringFind(objName, "TriggerTH_Up_") >= 0 || 
+                                               StringFind(objName, "TriggerTH_Down_") >= 0);
+                        
+                        // If Trigger is disabled, hide Trigger objects
+                        if(isTriggerObject && !g_triggerLevelsEnabled)
+                        {
+                            ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                        }
                     }
-                    
-                    // TH3 objects remain as they were (already visible)
                 }
-                
-                // Reset state flags to ensure a full redraw is triggered
-                g_calculatedOnce = false;
-                g_redrawTHLevelsNeeded = true;
-                // Immediately redraw all objects, bypassing the throttle
-                RedrawAllObjects(true);
             }
             ChartRedraw(); // Redraw chart to apply visual changes
         }

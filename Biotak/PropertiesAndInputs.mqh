@@ -258,10 +258,10 @@ input string inpLowLineTooltip = "Historical Low";  // Low Tooltip
 input string Group_Separator_TriggerLevels = "──── 5.2 Trigger ────";
 input group "5.2 Trigger"
 input bool inpShowTrigger = false;  // Show Trigger
-input color inpTriggerColor = C'255,140,0';  // Color (Dark Orange - Alert/Trigger color)
+input color inpTriggerColor = C'192,192,192';  // Color (Silver - Neutral & Professional)
 input ENUM_LINE_STYLE inpTriggerStyle = STYLE_DOT;  // Style
 input int inpTriggerWidth = 1;  // Width
-input color inpTriggerLabelColor = C'255,140,0';  // Label Color (Dark Orange)
+input color inpTriggerLabelColor = C'192,192,192';  // Label Color (Silver)
 
 // 5.3 Structure Levels
 input string Group_Separator_StructureLevels = "──── 5.3 Structure ────";

@@ -17,6 +17,7 @@
 //|                                                                  |
 //| ARCHITECTURE: Now uses UnifiedZoneSystem for consistency         |
 //| معماری: حالا از UnifiedZoneSystem برای یکپارچگی استفاده می‌کنه  |
+//| FIXED: Respects Hide state when creating zones                  |
 //|                                                                  |
 //| @param zoneName Unique name for the zone object                 |
 //| @param upperPrice Top boundary of the zone                      |
@@ -79,6 +80,17 @@ bool CreateFactorMidZone(const string zoneName,
     
     SZoneCreationResult result = CreateZone(request);
     
+    // CRITICAL FIX: If indicator is hidden, hide the zone immediately
+    // اگر اندیکاتور مخفی است، زون را فوراً مخفی کن
+    if(result.success) {
+        string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+        bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+        
+        if(isHidden) {
+            ObjectSetInteger(0, zoneName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        }
+    }
+    
     return result.success;
 }
 
@@ -87,6 +99,7 @@ bool CreateFactorMidZone(const string zoneName,
 //| ساخت Zone Factor - استایل خطوط (قدیمی)                          |
 //|                                                                  |
 //| این تابع فقط برای LINES style استفاده می‌شود                     |
+//| FIXED: Respects Hide state when creating line zones             |
 //+------------------------------------------------------------------+
 bool CreateFactorMidZone_LinesStyle(const string zoneName,
                                     const double upperPrice,
@@ -106,6 +119,10 @@ bool CreateFactorMidZone_LinesStyle(const string zoneName,
     if(ObjectFind(0, lineTop) >= 0) ObjectDelete(0, lineTop);
     if(ObjectFind(0, lineBottom) >= 0) ObjectDelete(0, lineBottom);
     
+    // CRITICAL FIX: Check if indicator is hidden
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    
     // Create top line (dotted)
     if(ObjectCreate(0, lineTop, OBJ_HLINE, 0, 0, upperPrice)) {
         ObjectSetInteger(0, lineTop, OBJPROP_COLOR, zoneColor);
@@ -114,6 +131,11 @@ bool CreateFactorMidZone_LinesStyle(const string zoneName,
         ObjectSetInteger(0, lineTop, OBJPROP_BACK, true);
         ObjectSetInteger(0, lineTop, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(0, lineTop, OBJPROP_ZORDER, 0);
+        
+        // CRITICAL FIX: Hide if indicator is hidden
+        if(isHidden) {
+            ObjectSetInteger(0, lineTop, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        }
     }
     
     // Create bottom line (dotted)
@@ -124,6 +146,11 @@ bool CreateFactorMidZone_LinesStyle(const string zoneName,
         ObjectSetInteger(0, lineBottom, OBJPROP_BACK, true);
         ObjectSetInteger(0, lineBottom, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(0, lineBottom, OBJPROP_ZORDER, 0);
+        
+        // CRITICAL FIX: Hide if indicator is hidden
+        if(isHidden) {
+            ObjectSetInteger(0, lineBottom, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        }
     }
     
     return true;
