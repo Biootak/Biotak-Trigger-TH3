@@ -1722,8 +1722,8 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
             Print("✅ Created Line AB");
             #endif
         }
-        ObjectSetInteger(0, lineAB, OBJPROP_COLOR, inpABCDLineABColor);
-        ObjectSetInteger(0, lineAB, OBJPROP_WIDTH, inpABCDLineWidth);
+        ObjectSetInteger(0, lineAB, OBJPROP_COLOR, inpABCDLineColor);
+        ObjectSetInteger(0, lineAB, OBJPROP_WIDTH, inpABCDWidth);
         ObjectSetInteger(0, lineAB, OBJPROP_STYLE, STYLE_SOLID);
         ObjectSetInteger(0, lineAB, OBJPROP_RAY_RIGHT, false);
         ObjectSetInteger(0, lineAB, OBJPROP_SELECTABLE, false);
@@ -2614,3 +2614,4 @@ int FindOptimalFrequencyForABCD_WithLearningData(
     
     return resultCount;
 }
+

@@ -27,7 +27,7 @@ int OnInitHandler() {
         GlobalVariableTemp(triggerGvarName); // Ignore failure - not critical
     } else {
         // First time - use input parameter
-        g_triggerLevelsEnabled = inpShowTriggerTHLevels;
+        g_triggerLevelsEnabled = inpShowTrigger;
     }
     
     // Initialize Lines visibility state - restore from GlobalVariable or use input parameter
@@ -1981,7 +1981,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             g_lockedPeriod = 0;
             
             // Reset trigger levels to input parameter
-            g_triggerLevelsEnabled = inpShowTriggerTHLevels;
+            g_triggerLevelsEnabled = inpShowTrigger;
             
             // Reset lines visibility to input parameter
             g_linesVisible = inpShowLines;
@@ -2357,3 +2357,4 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         }
     }
 }
+

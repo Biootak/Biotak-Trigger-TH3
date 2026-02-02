@@ -34,7 +34,7 @@ static double g_lastCustomPriceLinePos = 0.0; // Last known position of custom p
 static bool g_customPriceKeyboardOverride = false; // Flag: user pressed C key to override input parameter
 
 // Trigger Levels toggle state (controlled by hotkey T)
-static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowTriggerTHLevels initially)
+static bool g_triggerLevelsEnabled = true; // Default: enabled (follows inpShowTrigger initially)
 
 // Lines visibility toggle state (controlled by hotkey L)
 static bool g_linesVisible = true; // Default: visible (follows inpShowLines initially)

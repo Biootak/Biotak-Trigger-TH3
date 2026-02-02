@@ -38,7 +38,7 @@ int ValidateInputs()
     // 3. Structure Base Multiplier (2-9)
     // NOTE: ENUM_STRUCTURE_BASE_MULTIPLIER enforces valid range at UI level
     // However, presets or programmatic changes might bypass this, so we auto-correct
-    int baseMultiplier = (int)inpStructureBaseMultiplier;
+    int baseMultiplier = (int)inpStructureBase;
     
     // AUTO-CORRECTION: If invalid value detected, auto-correct to default (3)
     if(baseMultiplier < 2 || baseMultiplier > 9) {
@@ -73,18 +73,18 @@ int ValidateInputs()
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpHighLineWidth <= 0 || inpHighLineWidth > 10) {
-        Print("❌ ERROR: High Line Width (", inpHighLineWidth, ") out of range");
+    if(inpHighWidth <= 0 || inpHighWidth > 10) {
+        Print("❌ ERROR: High Line Width (", inpHighWidth, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpLowLineWidth <= 0 || inpLowLineWidth > 10) {
-        Print("❌ ERROR: Low Line Width (", inpLowLineWidth, ") out of range");
+    if(inpLowWidth <= 0 || inpLowWidth > 10) {
+        Print("❌ ERROR: Low Line Width (", inpLowWidth, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpTriggerTHLevelWidth <= 0 || inpTriggerTHLevelWidth > 10) {
-        Print("❌ ERROR: Trigger Level Width (", inpTriggerTHLevelWidth, ") out of range");
+    if(inpTriggerWidth <= 0 || inpTriggerWidth > 10) {
+        Print("❌ ERROR: Trigger Level Width (", inpTriggerWidth, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
@@ -95,10 +95,8 @@ int ValidateInputs()
         Print("   X: ", inpInitialX, ", Y: ", inpInitialY);
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpHorizontalSpacingFractal < 0 || inpVerticalSpacingStandard < 0 ||
-       inpHorizontalSpacingStandard < 0 || inpVerticalSpacingStructureLabels < 0 ||
-       inpLabelSpacing < 0) {
-        Print("❌ ERROR: All spacing values must be non-negative");
+    if(inpLabelSpacing < 0) {
+        Print("❌ ERROR: Label spacing must be non-negative");
         return INIT_PARAMETERS_INCORRECT;
     }
     
@@ -213,7 +211,7 @@ int ValidateInputs()
             Print("   Custom Price will be ignored in Harmonic Mode");
         }
         
-        if(inpShowStructureTHLines || inpShowTriggerTHLevels) {
+        if(inpShowStructure || inpShowTrigger) {
             Print("ℹ️ INFO: Harmonic Pattern Priority");
             Print("   Harmonic colors will override Structure/Trigger colors");
         }
@@ -300,13 +298,13 @@ int ValidateInputs()
         Print("   Recommended: 28.125 (default)");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpTH3LevelWidth <= 0 || inpTH3LevelWidth > 10) {
-        Print("❌ ERROR: TH3 Level Width (", inpTH3LevelWidth, ") out of range");
+    if(inpTH3Width <= 0 || inpTH3Width > 10) {
+        Print("❌ ERROR: TH3 Level Width (", inpTH3Width, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpABCDLineWidth <= 0 || inpABCDLineWidth > 10) {
-        Print("❌ ERROR: AB=CD Line Width (", inpABCDLineWidth, ") out of range");
+    if(inpABCDWidth <= 0 || inpABCDWidth > 10) {
+        Print("❌ ERROR: AB=CD Line Width (", inpABCDWidth, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
@@ -331,28 +329,28 @@ int ValidateInputs()
     // ═══════════════════════════════════════════════════════════════
     
     // Validate all 5 structure level widths
-    if(inpStructureTHLineLevel1Width <= 0 || inpStructureTHLineLevel1Width > 10) {
-        Print("❌ ERROR: Structure Level 1 Width (", inpStructureTHLineLevel1Width, ") out of range");
+    if(inpStructureL1Width <= 0 || inpStructureL1Width > 10) {
+        Print("❌ ERROR: Structure Level 1 Width (", inpStructureL1Width, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpStructureTHLineLevel2Width <= 0 || inpStructureTHLineLevel2Width > 10) {
-        Print("❌ ERROR: Structure Level 2 Width (", inpStructureTHLineLevel2Width, ") out of range");
+    if(inpStructureL2Width <= 0 || inpStructureL2Width > 10) {
+        Print("❌ ERROR: Structure Level 2 Width (", inpStructureL2Width, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpStructureTHLineLevel3Width <= 0 || inpStructureTHLineLevel3Width > 10) {
-        Print("❌ ERROR: Structure Level 3 Width (", inpStructureTHLineLevel3Width, ") out of range");
+    if(inpStructureL3Width <= 0 || inpStructureL3Width > 10) {
+        Print("❌ ERROR: Structure Level 3 Width (", inpStructureL3Width, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpStructureTHLineLevel4Width <= 0 || inpStructureTHLineLevel4Width > 10) {
-        Print("❌ ERROR: Structure Level 4 Width (", inpStructureTHLineLevel4Width, ") out of range");
+    if(inpStructureL4Width <= 0 || inpStructureL4Width > 10) {
+        Print("❌ ERROR: Structure Level 4 Width (", inpStructureL4Width, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
-    if(inpStructureTHLineLevel5Width <= 0 || inpStructureTHLineLevel5Width > 10) {
-        Print("❌ ERROR: Structure Level 5 Width (", inpStructureTHLineLevel5Width, ") out of range");
+    if(inpStructureL5Width <= 0 || inpStructureL5Width > 10) {
+        Print("❌ ERROR: Structure Level 5 Width (", inpStructureL5Width, ") out of range");
         Print("   Valid range: 1 - 10");
         return INIT_PARAMETERS_INCORRECT;
     }
@@ -382,3 +380,4 @@ int ValidateInputs()
     
     return INIT_SUCCEEDED;
 }
+

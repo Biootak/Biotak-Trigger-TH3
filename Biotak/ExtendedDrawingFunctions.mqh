@@ -2006,7 +2006,7 @@ int CalculateStructureInterval(const int baseMultiplier, const int level) {
 //| @return Valid base multiplier (2-9, default: 3)                 |
 //+------------------------------------------------------------------+
 int GetValidatedBaseMultiplier() {
-    int baseMultiplier = (int)inpStructureBaseMultiplier;
+    int baseMultiplier = (int)inpStructureBase;
     
     // AUTO-CORRECTION: Ensure value is in valid range (2-9)
     if(baseMultiplier < 2 || baseMultiplier > 9) {
@@ -2106,7 +2106,7 @@ void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
 //+------------------------------------------------------------------+
 bool GetPathForLevelOptimized(const int stepCount, color &outColor, ENUM_LINE_STYLE &outStyle, int &outWidth, const bool triggerEnabled) {
     // First check structure levels (matching Java getPathForLevel line 131-136)
-    if(inpShowStructureTHLines) {
+    if(inpShowStructure) {
         // Get validated base multiplier (auto-corrects if invalid)
         int baseMultiplier = GetValidatedBaseMultiplier();
         
@@ -2118,51 +2118,51 @@ bool GetPathForLevelOptimized(const int stepCount, color &outColor, ENUM_LINE_ST
         // (e.g., step 16 with base=4 is both L2 and multiple of L1, but L2 takes priority)
         
         // Level 5: base^5
-        if(intervals[4] > 0 && stepCount % intervals[4] == 0 && inpShowStructureTHLineLevel5) {
-            outColor = inpStructureTHLineLevel5Color;
-            outStyle = inpStructureTHLineLevel5Style;
-            outWidth = inpStructureTHLineLevel5Width;
+        if(intervals[4] > 0 && stepCount % intervals[4] == 0 && inpShowStructureL5) {
+            outColor = inpStructureL5Color;
+            outStyle = inpStructureL5Style;
+            outWidth = inpStructureL5Width;
             return true;
         }
         
         // Level 4: base^4
-        if(intervals[3] > 0 && stepCount % intervals[3] == 0 && inpShowStructureTHLineLevel4) {
-            outColor = inpStructureTHLineLevel4Color;
-            outStyle = inpStructureTHLineLevel4Style;
-            outWidth = inpStructureTHLineLevel4Width;
+        if(intervals[3] > 0 && stepCount % intervals[3] == 0 && inpShowStructureL4) {
+            outColor = inpStructureL4Color;
+            outStyle = inpStructureL4Style;
+            outWidth = inpStructureL4Width;
             return true;
         }
         
         // Level 3: base^3
-        if(intervals[2] > 0 && stepCount % intervals[2] == 0 && inpShowStructureTHLineLevel3) {
-            outColor = inpStructureTHLineLevel3Color;
-            outStyle = inpStructureTHLineLevel3Style;
-            outWidth = inpStructureTHLineLevel3Width;
+        if(intervals[2] > 0 && stepCount % intervals[2] == 0 && inpShowStructureL3) {
+            outColor = inpStructureL3Color;
+            outStyle = inpStructureL3Style;
+            outWidth = inpStructureL3Width;
             return true;
         }
         
         // Level 2: base^2
-        if(intervals[1] > 0 && stepCount % intervals[1] == 0 && inpShowStructureTHLineLevel2) {
-            outColor = inpStructureTHLineLevel2Color;
-            outStyle = inpStructureTHLineLevel2Style;
-            outWidth = inpStructureTHLineLevel2Width;
+        if(intervals[1] > 0 && stepCount % intervals[1] == 0 && inpShowStructureL2) {
+            outColor = inpStructureL2Color;
+            outStyle = inpStructureL2Style;
+            outWidth = inpStructureL2Width;
             return true;
         }
         
         // Level 1: base^1
-        if(intervals[0] > 0 && stepCount % intervals[0] == 0 && inpShowStructureTHLineLevel1) {
-            outColor = inpStructureTHLineLevel1Color;
-            outStyle = inpStructureTHLineLevel1Style;
-            outWidth = inpStructureTHLineLevel1Width;
+        if(intervals[0] > 0 && stepCount % intervals[0] == 0 && inpShowStructureL1) {
+            outColor = inpStructureL1Color;
+            outStyle = inpStructureL1Style;
+            outWidth = inpStructureL1Width;
             return true;
         }
     }
     
     // If Trigger lines are enabled, all steps use trigger path (matching Java line 139-140)
     if(triggerEnabled) {
-        outColor = inpTriggerTHLevelColor;
-        outStyle = inpTriggerTHLevelStyle;
-        outWidth = inpTriggerTHLevelWidth;
+        outColor = inpTriggerColor;
+        outStyle = inpTriggerStyle;
+        outWidth = inpTriggerWidth;
         return true;
     }
     
@@ -2194,7 +2194,7 @@ color GetZoneColorForLevel(const int currentStep, const bool triggerEnabled, con
     
     // PRIORITY 1: Check structure levels first (L5 > L4 > L3 > L2 > L1)
     // اولویت ۱: ابتدا سطوح ساختاری را بررسی کن
-    if(inpShowStructureTHLines) {
+    if(inpShowStructure) {
         // VALIDATION: Ensure baseMultiplier is valid before using it
         // Use GetValidatedBaseMultiplier for consistency
         int validatedMultiplier = baseMultiplier;
@@ -2208,20 +2208,20 @@ color GetZoneColorForLevel(const int currentStep, const bool triggerEnabled, con
         
         // Check from highest to lowest level (same as GetPathForLevelOptimized)
         // SAFETY: Check intervals[i] > 0 to avoid division by zero
-        if(intervals[4] > 0 && currentStep % intervals[4] == 0 && inpShowStructureTHLineLevel5) {
-            return inpStructureTHLineLevel5Color;
+        if(intervals[4] > 0 && currentStep % intervals[4] == 0 && inpShowStructureL5) {
+            return inpStructureL5Color;
         }
-        if(intervals[3] > 0 && currentStep % intervals[3] == 0 && inpShowStructureTHLineLevel4) {
-            return inpStructureTHLineLevel4Color;
+        if(intervals[3] > 0 && currentStep % intervals[3] == 0 && inpShowStructureL4) {
+            return inpStructureL4Color;
         }
-        if(intervals[2] > 0 && currentStep % intervals[2] == 0 && inpShowStructureTHLineLevel3) {
-            return inpStructureTHLineLevel3Color;
+        if(intervals[2] > 0 && currentStep % intervals[2] == 0 && inpShowStructureL3) {
+            return inpStructureL3Color;
         }
-        if(intervals[1] > 0 && currentStep % intervals[1] == 0 && inpShowStructureTHLineLevel2) {
-            return inpStructureTHLineLevel2Color;
+        if(intervals[1] > 0 && currentStep % intervals[1] == 0 && inpShowStructureL2) {
+            return inpStructureL2Color;
         }
-        if(intervals[0] > 0 && currentStep % intervals[0] == 0 && inpShowStructureTHLineLevel1) {
-            return inpStructureTHLineLevel1Color;
+        if(intervals[0] > 0 && currentStep % intervals[0] == 0 && inpShowStructureL1) {
+            return inpStructureL1Color;
         }
     }
     
@@ -2272,7 +2272,7 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
     
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     bool triggerEnabled = IsTriggerLevelsEnabled();
-    bool structureEnabled = inpShowStructureTHLines;
+    bool structureEnabled = inpShowStructure;
     int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     bool checkCustomPrice = (g_thStartPointType != TH_START_POINT_CUSTOM_PRICE);
     
@@ -2578,9 +2578,9 @@ bool DrawUnifiedLevel(
         // Got path from structure levels
     } else if(triggerEnabled) {
         // Use Trigger color (unified across all modes)
-        levelColor = inpTriggerTHLevelColor;
-        levelStyle = inpTriggerTHLevelStyle;
-        levelWidth = inpTriggerTHLevelWidth;
+        levelColor = inpTriggerColor;
+        levelStyle = inpTriggerStyle;
+        levelWidth = inpTriggerWidth;
     } else {
         // Use fallback color (mode-specific)
         levelColor = fallbackColor;
@@ -2668,7 +2668,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     bool triggerEnabled = IsTriggerLevelsEnabled();
-    bool structureEnabled = inpShowStructureTHLines;
+    bool structureEnabled = inpShowStructure;
     int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     bool isCustomPriceMode = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     
@@ -2746,9 +2746,9 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger if enabled (matching Java line 276-278)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Neither Structure nor Trigger - use C/M specific colors
             levelColor = isM ? inpMLevelColor : inpCLevelColor;
@@ -2787,7 +2787,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             if(inpShowMidZones) {
                 // Check if current level is a structure level
                 bool isCurrentStructure = false;
-                if(inpShowStructureTHLines) {
+                if(inpShowStructure) {
                     int intervals[];
                     GetCachedIntervals(baseMultiplier, intervals);
                     
@@ -2865,9 +2865,9 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger if enabled (matching Java line 304-306)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Neither Structure nor Trigger - use C/M specific colors
             levelColor = isM2 ? inpMLevelColor : inpCLevelColor;
@@ -2906,7 +2906,7 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
             if(inpShowMidZones) {
                 // Check if current level is a structure level
                 bool isCurrentStructure = false;
-                if(inpShowStructureTHLines) {
+                if(inpShowStructure) {
                     int intervals[];
                     GetCachedIntervals(baseMultiplier, intervals);
                     
@@ -2987,7 +2987,7 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     bool triggerEnabled = IsTriggerLevelsEnabled();
-    bool structureEnabled = inpShowStructureTHLines;
+    bool structureEnabled = inpShowStructure;
     int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     bool isCustomPriceMode = (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     
@@ -3063,9 +3063,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger color (matching M Mode exactly)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Use C color for structure
             levelColor = inpCLevelColor;
@@ -3165,9 +3165,9 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger color (matching M Mode exactly)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Use C color for structure
             levelColor = inpCLevelColor;
@@ -3311,13 +3311,13 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
             // Fall back: if Trigger is on, use Trigger; else use Structure L1 (matching Java)
             // OPTIMIZATION: Use cached triggerEnabled instead of IsTriggerLevelsEnabled()
             if(triggerEnabled) {
-                levelColor = inpTriggerTHLevelColor;
-                levelStyle = inpTriggerTHLevelStyle;
-                levelWidth = inpTriggerTHLevelWidth;
+                levelColor = inpTriggerColor;
+                levelStyle = inpTriggerStyle;
+                levelWidth = inpTriggerWidth;
             } else {
-                levelColor = inpStructureTHLineLevel1Color;
-                levelStyle = inpStructureTHLineLevel1Style;
-                levelWidth = inpStructureTHLineLevel1Width;
+                levelColor = inpStructureL1Color;
+                levelStyle = inpStructureL1Style;
+                levelWidth = inpStructureL1Width;
             }
         }
         
@@ -3374,13 +3374,13 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
             // Fall back: if Trigger is on, use Trigger; else use Structure L1 (matching Java)
             // OPTIMIZATION: Use cached triggerEnabled instead of IsTriggerLevelsEnabled()
             if(triggerEnabled) {
-                levelColor = inpTriggerTHLevelColor;
-                levelStyle = inpTriggerTHLevelStyle;
-                levelWidth = inpTriggerTHLevelWidth;
+                levelColor = inpTriggerColor;
+                levelStyle = inpTriggerStyle;
+                levelWidth = inpTriggerWidth;
             } else {
-                levelColor = inpStructureTHLineLevel1Color;
-                levelStyle = inpStructureTHLineLevel1Style;
-                levelWidth = inpStructureTHLineLevel1Width;
+                levelColor = inpStructureL1Color;
+                levelStyle = inpStructureL1Style;
+                levelWidth = inpStructureL1Width;
             }
         }
         
@@ -3449,9 +3449,9 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
         ObjectCreate(0, highLineName, OBJ_HLINE, 0, 0, highPrice);
     }
     ObjectSetDouble(0, highLineName, OBJPROP_PRICE, highPrice);
-    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, inpHighLineColor);
-    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, inpHighLineStyle);
-    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, inpHighLineWidth);
+    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, inpHighColor);
+    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, inpHighStyle);
+    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, inpHighWidth);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, highLineName, OBJPROP_TOOLTIP, 
@@ -3464,9 +3464,9 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
         ObjectCreate(0, lowLineName, OBJ_HLINE, 0, 0, lowPrice);
     }
     ObjectSetDouble(0, lowLineName, OBJPROP_PRICE, lowPrice);
-    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, inpLowLineColor);
-    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, inpLowLineStyle);
-    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, inpLowLineWidth);
+    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, inpLowColor);
+    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, inpLowStyle);
+    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, inpLowWidth);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, lowLineName, OBJPROP_TOOLTIP, 
@@ -3480,7 +3480,7 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, highLabelName, OBJPROP_PRICE, highPrice);
     ObjectSetInteger(0, highLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, inpHighLineColor);
+    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, inpHighColor);
     ObjectSetInteger(0, highLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, highLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
     ObjectSetString(0, highLabelName, OBJPROP_FONT, "Arial");
@@ -3496,7 +3496,7 @@ void DrawFactorBoundaryLines(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, lowLabelName, OBJPROP_PRICE, lowPrice);
     ObjectSetInteger(0, lowLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, inpLowLineColor);
+    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, inpLowColor);
     ObjectSetInteger(0, lowLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, lowLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     ObjectSetString(0, lowLabelName, OBJPROP_FONT, "Arial");
@@ -3655,7 +3655,7 @@ void DrawFactorLevelsHarmonic(const string objectPrefix, const double highPrice,
     // ═══════════════════════════════════════════════════════════════
     
     bool triggerEnabled = IsTriggerLevelsEnabled();
-    bool structureEnabled = inpShowStructureTHLines;
+    bool structureEnabled = inpShowStructure;
     int baseMultiplier = GetValidatedBaseMultiplier(); // Use central validation
     
     // ═══════════════════════════════════════════════════════════════
@@ -4134,7 +4134,7 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     bool triggerEnabled = IsTriggerLevelsEnabled();
-    bool structureEnabled = inpShowStructureTHLines;
+    bool structureEnabled = inpShowStructure;
     int baseMultiplier = GetValidatedBaseMultiplier();
     
     // Initialize zone tracking with validation (Gold Version)
@@ -4181,9 +4181,9 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger color (matching M Mode exactly)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Fallback to Harmonic colors
             levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
@@ -4284,9 +4284,9 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger color (matching M Mode exactly)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Fallback to Harmonic colors
             levelColor = isBase ? inpHarmonicBaseColor : inpHarmonicLargeColor;
@@ -4447,7 +4447,7 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     
     // OPTIMIZATION: Cache frequently called values BEFORE the loop
     bool triggerEnabled = IsTriggerLevelsEnabled();
-    bool structureEnabled = inpShowStructureTHLines;
+    bool structureEnabled = inpShowStructure;
     int baseMultiplier = GetValidatedBaseMultiplier();
     
     // Initialize zone tracking with validation (Gold Version)
@@ -4493,9 +4493,9 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger color (matching M Mode exactly)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Fallback to Factor color
             levelColor = inpFactorLevelColor;
@@ -4608,9 +4608,9 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
             // Got path from structure levels
         } else if(triggerEnabled) {
             // Use Trigger color (matching M Mode exactly)
-            levelColor = inpTriggerTHLevelColor;
-            levelStyle = inpTriggerTHLevelStyle;
-            levelWidth = inpTriggerTHLevelWidth;
+            levelColor = inpTriggerColor;
+            levelStyle = inpTriggerStyle;
+            levelWidth = inpTriggerWidth;
         } else {
             // Fallback to Factor color
             levelColor = inpFactorLevelColor;
@@ -4781,9 +4781,9 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
         ObjectCreate(0, highLineName, OBJ_HLINE, 0, 0, highPrice);
     }
     ObjectSetDouble(0, highLineName, OBJPROP_PRICE, highPrice);
-    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, inpHighLineColor);
-    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, inpHighLineStyle);
-    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, inpHighLineWidth);
+    ObjectSetInteger(0, highLineName, OBJPROP_COLOR, inpHighColor);
+    ObjectSetInteger(0, highLineName, OBJPROP_STYLE, inpHighStyle);
+    ObjectSetInteger(0, highLineName, OBJPROP_WIDTH, inpHighWidth);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, highLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, highLineName, OBJPROP_TOOLTIP, 
@@ -4796,9 +4796,9 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
         ObjectCreate(0, lowLineName, OBJ_HLINE, 0, 0, lowPrice);
     }
     ObjectSetDouble(0, lowLineName, OBJPROP_PRICE, lowPrice);
-    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, inpLowLineColor);
-    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, inpLowLineStyle);
-    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, inpLowLineWidth);
+    ObjectSetInteger(0, lowLineName, OBJPROP_COLOR, inpLowColor);
+    ObjectSetInteger(0, lowLineName, OBJPROP_STYLE, inpLowStyle);
+    ObjectSetInteger(0, lowLineName, OBJPROP_WIDTH, inpLowWidth);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTABLE, false);
     ObjectSetInteger(0, lowLineName, OBJPROP_SELECTED, false);
     ObjectSetString(0, lowLineName, OBJPROP_TOOLTIP, 
@@ -4812,7 +4812,7 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, highLabelName, OBJPROP_PRICE, highPrice);
     ObjectSetInteger(0, highLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, inpHighLineColor);
+    ObjectSetInteger(0, highLabelName, OBJPROP_COLOR, inpHighColor);
     ObjectSetInteger(0, highLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, highLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
     ObjectSetString(0, highLabelName, OBJPROP_FONT, "Arial");
@@ -4828,7 +4828,7 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
     }
     ObjectSetDouble(0, lowLabelName, OBJPROP_PRICE, lowPrice);
     ObjectSetInteger(0, lowLabelName, OBJPROP_TIME, TimeCurrent());
-    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, inpLowLineColor);
+    ObjectSetInteger(0, lowLabelName, OBJPROP_COLOR, inpLowColor);
     ObjectSetInteger(0, lowLabelName, OBJPROP_FONTSIZE, 8);
     ObjectSetInteger(0, lowLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     ObjectSetString(0, lowLabelName, OBJPROP_FONT, "Arial");
@@ -4949,3 +4949,5 @@ void ClearFactorLevels(const string objectPrefix)
         }
     }
 }
+
+

@@ -631,3 +631,4 @@ bool CreateGenericMidZone(const string zoneName, const double prevPrice, const d
 }
 
 #endif // UTILITY_FUNCTIONS_MQH
+
