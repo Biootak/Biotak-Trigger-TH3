@@ -8,12 +8,8 @@
 #include "MarketHoursDetector.mqh"
 #include "DynamicTradingDayDetector.mqh"
 
-// Forward declarations
-#ifdef ENABLE_DEBUG_LOGS
+// Forward declaration - function is defined at the end of this file
 void SaveBasePriceHistoryToFile();
-#else
-void SaveBasePriceHistoryToFile() {}
-#endif
 
 // Constants
 #define BLOCK_MINUTES 30                                 // 30-minute blocks
@@ -1675,6 +1671,13 @@ void SaveBasePriceHistoryToFile()
 #ifdef ENABLE_DEBUG_LOGS
     Print("[BasePriceManager] SaveHistoryToFile: Saved ", g_historyCount, " entries to ", filename);
 #endif
+}
+#else
+// Stub function when debug logs are disabled
+void SaveBasePriceHistoryToFile()
+{
+    // Debug logs disabled - no operation
+    return;
 }
 #endif
 

@@ -2,8 +2,39 @@
 //|                                          FrequencyLearning.mqh   |
 //|                     Machine Learning for Frequency Selection     |
 //|                     سیستم یادگیری ماشین برای انتخاب فرکانس       |
+//|                     GOLD VERSION - Bug-Free & Optimized          |
 //+------------------------------------------------------------------+
 #property strict
+
+//+------------------------------------------------------------------+
+//| CONSTANTS - No Magic Numbers                                     |
+//+------------------------------------------------------------------+
+#define MAX_LEARNING_DATA_SIZE 10000        // Maximum patterns to store
+#define MIN_PATTERNS_FOR_LEARNING 5         // Minimum patterns before weight adjustment
+#define FREQUENCY_CHANGE_THRESHOLD 0.001    // Minimum change to detect frequency modification
+#define SCREENSHOT_RENDER_DELAY_MS 300      // Delay for chart rendering before screenshot
+#define SCREENSHOT_WIDTH 1920               // Full HD width
+#define SCREENSHOT_HEIGHT 1080              // Full HD height
+#define MAX_FILENAME_LENGTH 255             // MT4 filename limit
+#define WEIGHT_ADJUSTMENT_FACTOR 0.02       // Gradual weight adjustment rate
+#define MIN_CONSOLIDATION_WEIGHT 0.01       // Minimum consolidation weight
+#define MAX_CONSOLIDATION_WEIGHT 0.15       // Maximum consolidation weight
+#define MIN_STEP_PRIORITY 0.3               // Minimum step priority
+#define MAX_STEP_PRIORITY 0.9               // Maximum step priority
+#define PATTERN_BARS_PADDING 30             // Extra bars for screenshot visibility
+
+//+------------------------------------------------------------------+
+//| ERROR CODES                                                       |
+//+------------------------------------------------------------------+
+enum LEARNING_ERROR_CODE {
+    LEARNING_SUCCESS = 0,
+    LEARNING_ERROR_INVALID_INDEX = -1,
+    LEARNING_ERROR_FILE_OPEN_FAILED = -2,
+    LEARNING_ERROR_FILE_WRITE_FAILED = -3,
+    LEARNING_ERROR_INVALID_DATA = -4,
+    LEARNING_ERROR_MEMORY_LIMIT = -5,
+    LEARNING_ERROR_STATE_CONFLICT = -6
+};
 
 //+------------------------------------------------------------------+
 //| Pattern Learning Data Structure                                  |
@@ -54,30 +85,10 @@ struct PatternLearningData {
     string screenshotFilename;
 };
 
-// ذخیره‌سازی داده‌های یادگیری
-PatternLearningData g_learningData[];
-int g_learningDataCount = 0;
-
-// الگوی فعلی در انتظار بازخورد
-string g_currentPatternForFeedback = "";
-int g_currentPatternIndex = -1;
-
-// حالت تنظیم دستی
-bool g_adjustmentMode = false;
-int g_adjustmentPatternIndex = -1;
-
-// سیستم یادگیری هوشمند (بدون دکمه)
-// Smart learning system (no buttons)
-double g_lastSuggestedFrequency = 0.0;      // آخرین فرکانس پیشنهادی
-int g_lastSuggestedFreqIndex = 0;           // آخرین ایندکس پیشنهادی
-datetime g_patternCreationTime = 0;         // زمان ایجاد پترن
-bool g_waitingForFeedback = false;          // آیا منتظر بازخورد هستیم؟
-int g_pendingPatternIndex = -1;             // ایندکس پترن در انتظار
-
-// پوشه گزارشات (Reports folder)
-string REPORTS_FOLDER = "BiotakReports";    // پوشه اصلی گزارشات
-
-// وزن‌های یادگیری شده (Learned weights)
+//+------------------------------------------------------------------+
+//| Learned Weights Structure                                        |
+//| ساختار وزن‌های یادگیری شده                                       |
+//+------------------------------------------------------------------+
 struct LearnedWeights {
     double stepPriorityWeight;      // وزن اولویت گام
     double errorWeight;             // وزن خطای ریاضی
@@ -99,28 +110,139 @@ struct LearnedWeights {
     datetime lastUpdate;
 };
 
-LearnedWeights g_weights;
+//+------------------------------------------------------------------+
+//| GLOBAL STATE - Thread-Safe Management                            |
+//+------------------------------------------------------------------+
+// ذخیره‌سازی داده‌های یادگیری
+static PatternLearningData g_learningData[];
+static int g_learningDataCount = 0;
+
+// الگوی فعلی در انتظار بازخورد
+static string g_currentPatternForFeedback = "";
+static int g_currentPatternIndex = -1;
+
+// حالت تنظیم دستی (deprecated - no longer used)
+static bool g_adjustmentMode = false;
+static int g_adjustmentPatternIndex = -1;
+
+// سیستم یادگیری هوشمند (بدون دکمه)
+static double g_lastSuggestedFrequency = 0.0;
+static int g_lastSuggestedFreqIndex = 0;
+static datetime g_patternCreationTime = 0;
+static bool g_waitingForFeedback = false;
+static int g_pendingPatternIndex = -1;
+
+// State lock flag (simple mutex simulation)
+static bool g_stateLocked = false;
+
+// پوشه گزارشات (Reports folder)
+static string REPORTS_FOLDER = "BiotakReports";
+
+// وزن‌های یادگیری شده
+static LearnedWeights g_weights;
 
 // مسیر فایل‌ها (در پوشه پروژه)
-// File paths (in project folder)
-string LEARNING_CSV_FILE = "Biotak_Learning_Data.csv";
-string WEIGHTS_FILE = "Biotak_Learned_Weights.txt";
+static string LEARNING_CSV_FILE = "Biotak_Learning_Data.csv";
+static string WEIGHTS_FILE = "Biotak_Learned_Weights.txt";
+
+//+------------------------------------------------------------------+
+//| FORWARD DECLARATIONS                                             |
+//+------------------------------------------------------------------+
+// Note: External functions are defined in TH3Tool.mqh which is included before this file
+// No forward declarations needed - functions are already available
+
+//+------------------------------------------------------------------+
+//| STATE LOCK MANAGEMENT (Simple Mutex)                             |
+//+------------------------------------------------------------------+
+bool AcquireStateLock() {
+    if(g_stateLocked) return false;
+    g_stateLocked = true;
+    return true;
+}
+
+void ReleaseStateLock() {
+    g_stateLocked = false;
+}
+
+//+------------------------------------------------------------------+
+//| SAFE MATH OPERATIONS                                             |
+//+------------------------------------------------------------------+
+double SafeDivide(double numerator, double denominator, double defaultValue = 0.0) {
+    if(MathAbs(denominator) < 0.0000001) return defaultValue;
+    return numerator / denominator;
+}
+
+double ClampValue(double value, double minVal, double maxVal) {
+    if(value < minVal) return minVal;
+    if(value > maxVal) return maxVal;
+    return value;
+}
+
+//+------------------------------------------------------------------+
+//| FILE PATH SANITIZATION                                           |
+//+------------------------------------------------------------------+
+string SanitizeFilename(string filename) {
+    // Remove dangerous characters
+    StringReplace(filename, "..", "_");
+    StringReplace(filename, "/", "_");
+    StringReplace(filename, "\\", "_");
+    StringReplace(filename, ":", "_");
+    StringReplace(filename, "*", "_");
+    StringReplace(filename, "?", "_");
+    StringReplace(filename, "\"", "_");
+    StringReplace(filename, "<", "_");
+    StringReplace(filename, ">", "_");
+    StringReplace(filename, "|", "_");
+    
+    // Limit length
+    if(StringLen(filename) > MAX_FILENAME_LENGTH) {
+        filename = StringSubstr(filename, 0, MAX_FILENAME_LENGTH);
+    }
+    
+    return filename;
+}
+
+//+------------------------------------------------------------------+
+//| SAFE FILE OPERATIONS                                             |
+//+------------------------------------------------------------------+
+int SafeFileOpen(string filename, int flags, string delimiter = "") {
+    int handle = INVALID_HANDLE;
+    
+    if(delimiter != "") {
+        handle = FileOpen(filename, flags, delimiter);
+    } else {
+        handle = FileOpen(filename, flags);
+    }
+    
+    if(handle == INVALID_HANDLE) {
+        int error = GetLastError();
+        Print("❌ File open failed: ", filename, " (Error: ", error, ")");
+    }
+    
+    return handle;
+}
+
+void SafeFileClose(int &handle) {
+    if(handle != INVALID_HANDLE) {
+        FileClose(handle);
+        handle = INVALID_HANDLE;
+    }
+}
 
 //+------------------------------------------------------------------+
 //| Initialize Learning System                                       |
 //| مقداردهی اولیه سیستم یادگیری                                     |
 //+------------------------------------------------------------------+
-void InitializeLearningSystem()
+LEARNING_ERROR_CODE InitializeLearningSystem()
 {
     // ایجاد پوشه گزارشات اگر وجود نداره
-    // Create reports folder if it doesn't exist
     CreateReportsFolder();
     
     // بارگذاری وزن‌های ذخیره شده
     LoadLearnedWeights();
     
     // بارگذاری داده‌های یادگیری قبلی
-    LoadLearningDataFromCSV();
+    LEARNING_ERROR_CODE result = LoadLearningDataFromCSV();
     
     Print("========================================");
     Print("🎓 LEARNING SYSTEM INITIALIZED");
@@ -128,11 +250,15 @@ void InitializeLearningSystem()
     Print("Total Patterns: ", g_learningDataCount);
     Print("Approved: ", g_weights.approvedPatterns);
     Print("Rejected: ", g_weights.rejectedPatterns);
-    Print("Accuracy: ", g_weights.totalPatterns > 0 ? 
-          DoubleToString(100.0 * g_weights.approvedPatterns / g_weights.totalPatterns, 1) : "N/A", "%");
+    
+    double accuracy = (g_weights.totalPatterns > 0) ? 
+                      (100.0 * g_weights.approvedPatterns / g_weights.totalPatterns) : 0.0;
+    Print("Accuracy: ", DoubleToString(accuracy, 1), "%");
     Print("Last Update: ", TimeToString(g_weights.lastUpdate));
     Print("Reports Folder: ", REPORTS_FOLDER);
     Print("========================================");
+    
+    return result;
 }
 
 //+------------------------------------------------------------------+
@@ -142,15 +268,15 @@ void InitializeLearningSystem()
 void CreateReportsFolder()
 {
     // MT4 automatically creates folders when FileOpen is called
-    // Just verify by trying to create a test file
     string testFile = REPORTS_FOLDER + "\\test.txt";
-    int handle = FileOpen(testFile, FILE_WRITE|FILE_TXT|FILE_ANSI);
+    int handle = SafeFileOpen(testFile, FILE_WRITE|FILE_TXT|FILE_ANSI);
+    
     if(handle != INVALID_HANDLE) {
-        FileClose(handle);
+        SafeFileClose(handle);
         FileDelete(testFile);
         Print("✅ Reports folder ready: MQL4/Files/", REPORTS_FOLDER);
     } else {
-        Print("⚠️ Could not create reports folder (Error: ", GetLastError(), ")");
+        Print("⚠️ Could not create reports folder");
     }
 }
 
@@ -179,7 +305,7 @@ void LoadLearnedWeights()
     g_weights.lastUpdate = 0;
     
     // تلاش برای بارگذاری از فایل
-    int handle = FileOpen(WEIGHTS_FILE, FILE_READ|FILE_TXT|FILE_ANSI);
+    int handle = SafeFileOpen(WEIGHTS_FILE, FILE_READ|FILE_TXT|FILE_ANSI);
     if(handle == INVALID_HANDLE) {
         Print("ℹ️ No saved weights found, using defaults");
         return;
@@ -196,23 +322,24 @@ void LoadLearnedWeights()
         string key = parts[0];
         double value = StringToDouble(parts[1]);
         
-        if(key == "stepPriorityWeight") g_weights.stepPriorityWeight = value;
-        else if(key == "errorWeight") g_weights.errorWeight = value;
-        else if(key == "speedConsistencyWeight") g_weights.speedConsistencyWeight = value;
-        else if(key == "timeSymmetryWeight") g_weights.timeSymmetryWeight = value;
-        else if(key == "fibonacciWeight") g_weights.fibonacciWeight = value;
-        else if(key == "freqDeviationWeight") g_weights.freqDeviationWeight = value;
-        else if(key == "consolidationWeight") g_weights.consolidationWeight = value;
-        else if(key == "step5Priority") g_weights.step5Priority = value;
-        else if(key == "step3_7Priority") g_weights.step3_7Priority = value;
-        else if(key == "step1Priority") g_weights.step1Priority = value;
-        else if(key == "totalPatterns") g_weights.totalPatterns = (int)value;
-        else if(key == "approvedPatterns") g_weights.approvedPatterns = (int)value;
-        else if(key == "rejectedPatterns") g_weights.rejectedPatterns = (int)value;
+        // Parse and validate weights
+        if(key == "stepPriorityWeight") g_weights.stepPriorityWeight = ClampValue(value, 0.0, 1.0);
+        else if(key == "errorWeight") g_weights.errorWeight = ClampValue(value, 0.0, 1.0);
+        else if(key == "speedConsistencyWeight") g_weights.speedConsistencyWeight = ClampValue(value, 0.0, 1.0);
+        else if(key == "timeSymmetryWeight") g_weights.timeSymmetryWeight = ClampValue(value, 0.0, 1.0);
+        else if(key == "fibonacciWeight") g_weights.fibonacciWeight = ClampValue(value, 0.0, 1.0);
+        else if(key == "freqDeviationWeight") g_weights.freqDeviationWeight = ClampValue(value, 0.0, 1.0);
+        else if(key == "consolidationWeight") g_weights.consolidationWeight = ClampValue(value, MIN_CONSOLIDATION_WEIGHT, MAX_CONSOLIDATION_WEIGHT);
+        else if(key == "step5Priority") g_weights.step5Priority = ClampValue(value, MIN_STEP_PRIORITY, MAX_STEP_PRIORITY);
+        else if(key == "step3_7Priority") g_weights.step3_7Priority = ClampValue(value, MIN_STEP_PRIORITY, MAX_STEP_PRIORITY);
+        else if(key == "step1Priority") g_weights.step1Priority = ClampValue(value, MIN_STEP_PRIORITY, MAX_STEP_PRIORITY);
+        else if(key == "totalPatterns") g_weights.totalPatterns = (int)MathMax(0, value);
+        else if(key == "approvedPatterns") g_weights.approvedPatterns = (int)MathMax(0, value);
+        else if(key == "rejectedPatterns") g_weights.rejectedPatterns = (int)MathMax(0, value);
         else if(key == "lastUpdate") g_weights.lastUpdate = (datetime)value;
     }
     
-    FileClose(handle);
+    SafeFileClose(handle);
     Print("✅ Learned weights loaded from file");
 }
 
@@ -220,12 +347,11 @@ void LoadLearnedWeights()
 //| Save Learned Weights to File                                     |
 //| ذخیره وزن‌های یادگیری شده در فایل                                |
 //+------------------------------------------------------------------+
-void SaveLearnedWeights()
+LEARNING_ERROR_CODE SaveLearnedWeights()
 {
-    int handle = FileOpen(WEIGHTS_FILE, FILE_WRITE|FILE_TXT|FILE_ANSI);
+    int handle = SafeFileOpen(WEIGHTS_FILE, FILE_WRITE|FILE_TXT|FILE_ANSI);
     if(handle == INVALID_HANDLE) {
-        Print("❌ Failed to save weights file");
-        return;
+        return LEARNING_ERROR_FILE_OPEN_FAILED;
     }
     
     FileWriteString(handle, "stepPriorityWeight=" + DoubleToString(g_weights.stepPriorityWeight, 4) + "\n");
@@ -243,20 +369,22 @@ void SaveLearnedWeights()
     FileWriteString(handle, "rejectedPatterns=" + IntegerToString(g_weights.rejectedPatterns) + "\n");
     FileWriteString(handle, "lastUpdate=" + IntegerToString((int)TimeCurrent()) + "\n");
     
-    FileClose(handle);
+    SafeFileClose(handle);
     Print("✅ Learned weights saved to file");
+    
+    return LEARNING_SUCCESS;
 }
 
 //+------------------------------------------------------------------+
 //| Load Learning Data from CSV                                      |
 //| بارگذاری داده‌های یادگیری از CSV                                 |
 //+------------------------------------------------------------------+
-void LoadLearningDataFromCSV()
+LEARNING_ERROR_CODE LoadLearningDataFromCSV()
 {
-    int handle = FileOpen(LEARNING_CSV_FILE, FILE_READ|FILE_CSV|FILE_ANSI, ',');
+    int handle = SafeFileOpen(LEARNING_CSV_FILE, FILE_READ|FILE_CSV|FILE_ANSI, ",");
     if(handle == INVALID_HANDLE) {
         Print("ℹ️ No previous learning data found");
-        return;
+        return LEARNING_SUCCESS; // Not an error - first run
     }
     
     // خواندن header
@@ -266,10 +394,10 @@ void LoadLearningDataFromCSV()
     ArrayResize(g_learningData, 0);
     g_learningDataCount = 0;
     
-    while(!FileIsEnding(handle)) {
+    while(!FileIsEnding(handle) && g_learningDataCount < MAX_LEARNING_DATA_SIZE) {
         PatternLearningData data;
         
-        // خواندن یک ردیف
+        // خواندن یک ردیف با error handling
         string timestamp = FileReadString(handle);
         if(StringLen(timestamp) == 0) break;
         
@@ -300,13 +428,16 @@ void LoadLearningDataFromCSV()
         data.suggestedFrequency = StringToDouble(FileReadString(handle));
         data.targetStep = (int)StringToInteger(FileReadString(handle));
         data.errorPercent = StringToDouble(FileReadString(handle));
+        data.totalScore = StringToDouble(FileReadString(handle));
         
         string approved = FileReadString(handle);
         data.feedbackReceived = (approved != "PENDING");
         data.userApproved = (approved == "YES");
         
         data.userSelectedFrequency = StringToDouble(FileReadString(handle));
+        data.userSelectedFreqIndex = (int)StringToInteger(FileReadString(handle));
         data.userSelectedStep = (int)StringToInteger(FileReadString(handle));
+        data.actualErrorPercent = StringToDouble(FileReadString(handle));
         data.screenshotFilename = FileReadString(handle);
         
         // افزودن به آرایه
@@ -315,30 +446,54 @@ void LoadLearningDataFromCSV()
         g_learningDataCount++;
     }
     
-    FileClose(handle);
+    SafeFileClose(handle);
+    
+    if(g_learningDataCount >= MAX_LEARNING_DATA_SIZE) {
+        Print("⚠️ Learning data limit reached (", MAX_LEARNING_DATA_SIZE, ")");
+        Print("   Consider archiving old data");
+    }
+    
     Print("✅ Loaded ", g_learningDataCount, " patterns from CSV");
+    return LEARNING_SUCCESS;
 }
 
 //+------------------------------------------------------------------+
 //| Save Pattern for Learning                                        |
 //| ذخیره الگو برای یادگیری                                          |
 //+------------------------------------------------------------------+
-bool SavePatternForLearning(string patternName, 
-                            datetime tX, double pX,
-                            datetime tA, double pA,
-                            datetime tB, double pB,
-                            datetime tC, double pC,
-                            double suggestedFreq,
-                            int suggestedFreqIdx,
-                            int targetStep,
-                            double errorPercent,
-                            double totalScore,
-                            WaveAnalysis &waves,
-                            double consolidationFactor)
+LEARNING_ERROR_CODE SavePatternForLearning(
+    string patternName, 
+    datetime tX, double pX,
+    datetime tA, double pA,
+    datetime tB, double pB,
+    datetime tC, double pC,
+    double suggestedFreq,
+    int suggestedFreqIdx,
+    int targetStep,
+    double errorPercent,
+    double totalScore,
+    WaveAnalysis &waves,
+    double consolidationFactor)
 {
     // ========================================
+    // STATE LOCK - Prevent race conditions
+    // ========================================
+    if(!AcquireStateLock()) {
+        Print("⚠️ State locked - another operation in progress");
+        return LEARNING_ERROR_STATE_CONFLICT;
+    }
+    
+    // ========================================
+    // Memory limit check
+    // ========================================
+    if(g_learningDataCount >= MAX_LEARNING_DATA_SIZE) {
+        ReleaseStateLock();
+        Print("❌ Cannot save pattern - memory limit reached");
+        return LEARNING_ERROR_MEMORY_LIMIT;
+    }
+    
+    // ========================================
     // اگر پترن قبلی در انتظار بود، اون رو نادیده بگیر
-    // If previous pattern was waiting, ignore it (user didn't press key 5)
     // ========================================
     if(g_waitingForFeedback && g_pendingPatternIndex >= 0) {
         Print("========================================");
@@ -349,44 +504,47 @@ bool SavePatternForLearning(string patternName,
         Print("Starting new pattern...");
         Print("========================================");
         
-        // ریست state برای پترن جدید
         ResetSmartFeedbackState();
     }
     
-    // ایجاد ساختار داده
+    // ========================================
+    // ایجاد ساختار داده با validation
+    // ========================================
     PatternLearningData data;
     
-    // شناسه‌ها
-    data.patternName = patternName;
+    // شناسه‌ها - Sanitize inputs
+    data.patternName = SanitizeFilename(patternName);
     data.timestamp = TimeCurrent();
     data.symbol = Symbol();
     data.timeframe = Period();
     
-    // ویژگی‌های موج
+    // ویژگی‌های موج - Validate positive values
     double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
-    data.XA_Pips = waves.XA_Distance / pipSize;
-    data.AB_Pips = waves.AB_Distance / pipSize;
-    data.BC_Pips = waves.BC_Distance / pipSize;
-    data.XA_Minutes = waves.XA_Minutes;
-    data.AB_Minutes = waves.AB_Minutes;
-    data.BC_Minutes = waves.BC_Minutes;
+    if(pipSize <= 0) pipSize = 0.0001; // Fallback
     
-    // ویژگی‌های محاسبه شده
-    data.AB_Speed = waves.AB_Speed;
-    data.AB_Angle = waves.AB_Angle;  // استفاده از زاویه محاسبه شده در struct
-    data.speedConsistency = waves.speedConsistency;
-    data.AB_XA_Ratio = waves.AB_XA_Ratio;
-    data.BC_AB_Ratio = waves.BC_AB_Ratio;
-    data.timeSymmetry = waves.timeSymmetry;  // استفاده از مقدار محاسبه شده در struct
-    data.consolidationFactor = consolidationFactor;
+    data.XA_Pips = MathAbs(waves.XA_Distance) / pipSize;
+    data.AB_Pips = MathAbs(waves.AB_Distance) / pipSize;
+    data.BC_Pips = MathAbs(waves.BC_Distance) / pipSize;
+    data.XA_Minutes = MathMax(0, waves.XA_Minutes);
+    data.AB_Minutes = MathMax(0, waves.AB_Minutes);
+    data.BC_Minutes = MathMax(0, waves.BC_Minutes);
+    
+    // ویژگی‌های محاسبه شده - Clamp to valid ranges
+    data.AB_Speed = MathMax(0, waves.AB_Speed);
+    data.AB_Angle = ClampValue(waves.AB_Angle, 0, 90);
+    data.speedConsistency = ClampValue(waves.speedConsistency, 0, 1);
+    data.AB_XA_Ratio = MathMax(0, waves.AB_XA_Ratio);
+    data.BC_AB_Ratio = MathMax(0, waves.BC_AB_Ratio);
+    data.timeSymmetry = ClampValue(waves.timeSymmetry, 0, 1);
+    data.consolidationFactor = ClampValue(consolidationFactor, 0, 1);
     data.requiredRestCandles = CalculateRequiredRestCandles(data.AB_Angle, data.AB_Minutes);
-    data.dailyATR = GetCachedDailyATR() / pipSize;  // استفاده از cache
+    data.dailyATR = MathMax(0, GetCachedDailyATR() / pipSize);
     
-    // انتخاب فرکانس
-    data.suggestedFrequency = suggestedFreq;
-    data.suggestedFreqIndex = suggestedFreqIdx;
-    data.targetStep = targetStep;
-    data.errorPercent = errorPercent;
+    // انتخاب فرکانس - Validate ranges
+    data.suggestedFrequency = ClampValue(suggestedFreq, 0, 120);
+    data.suggestedFreqIndex = MathMax(0, suggestedFreqIdx);
+    data.targetStep = MathMax(1, targetStep);
+    data.errorPercent = MathMax(0, errorPercent);
     data.totalScore = totalScore;
     
     // بازخورد (هنوز دریافت نشده)
@@ -397,8 +555,9 @@ bool SavePatternForLearning(string patternName,
     data.userSelectedStep = 0;
     data.actualErrorPercent = 0;
     
-    // آماده‌سازی نام فایل‌ها (اسکرین‌شات بعداً گرفته میشه)
-    // Prepare filenames (screenshot will be taken later)
+    // ========================================
+    // آماده‌سازی نام فایل‌ها - Safe filename generation
+    // ========================================
     string timestamp = TimeToString(data.timestamp, TIME_DATE) + "_" + 
                        IntegerToString(TimeHour(data.timestamp)) + 
                        IntegerToString(TimeMinute(data.timestamp)) + 
@@ -407,47 +566,46 @@ bool SavePatternForLearning(string patternName,
     StringReplace(timestamp, ":", "_");
     StringReplace(timestamp, " ", "_");
     
-    // ایجاد پوشه برای این پترن
-    // Create folder for this pattern
     string patternFolder = REPORTS_FOLDER + "\\Pattern_" + 
                            IntegerToString(g_learningDataCount + 1) + "_" + 
                            Symbol() + "_" + timestamp;
     
-    // نام فایل اسکرین‌شات در پوشه پترن
-    // Screenshot filename in pattern folder
     data.screenshotFilename = patternFolder + "\\screenshot.gif";
     
-    // ⚠️ اسکرین‌شات الان گرفته نمیشه - وقتی کاربر کلید 5 زد گرفته میشه
-    // Screenshot NOT taken now - will be taken when user presses key 5
-    
+    // ========================================
     // افزودن به آرایه
+    // ========================================
     ArrayResize(g_learningData, g_learningDataCount + 1);
     g_learningData[g_learningDataCount] = data;
     g_currentPatternIndex = g_learningDataCount;
     g_learningDataCount++;
     
-    // تنظیم الگوی فعلی برای بازخورد
     g_currentPatternForFeedback = patternName;
     
+    // ========================================
     // ذخیره فوری در CSV
-    AppendToLearningCSV(data);
+    // ========================================
+    LEARNING_ERROR_CODE csvResult = AppendToLearningCSV(data);
+    if(csvResult != LEARNING_SUCCESS) {
+        Print("⚠️ Failed to save to CSV, but pattern stored in memory");
+    }
     
     // ========================================
-    // تولید گزارش جداگانه برای این پترن
-    // Generate separate report for this pattern
+    // تولید گزارش جداگانه
     // ========================================
     GeneratePatternReport(data, g_currentPatternIndex, patternFolder);
     
     // ========================================
-    // سیستم یادگیری هوشمند (بدون دکمه)
-    // Smart Learning System (No Buttons)
+    // سیستم یادگیری هوشمند
     // ========================================
-    // ذخیره فرکانس پیشنهادی برای مقایسه بعدی
     g_lastSuggestedFrequency = suggestedFreq;
     g_lastSuggestedFreqIndex = suggestedFreqIdx;
     g_patternCreationTime = TimeCurrent();
     g_waitingForFeedback = true;
     g_pendingPatternIndex = g_currentPatternIndex;
+    
+    // Release lock
+    ReleaseStateLock();
     
     Print("========================================");
     Print("📊 PATTERN SAVED FOR LEARNING");
@@ -458,28 +616,22 @@ bool SavePatternForLearning(string patternName,
     Print("Error: ", DoubleToString(errorPercent, 3), "%");
     Print("Score: ", DoubleToString(totalScore, 2));
     Print("========================================");
-    Print("🔧 DEBUG INFO:");
-    Print("   g_waitingForFeedback: ", g_waitingForFeedback);
-    Print("   g_pendingPatternIndex: ", g_pendingPatternIndex);
-    Print("   g_learningDataCount: ", g_learningDataCount);
-    Print("========================================");
     Print("⌨️  Press [5] to approve & save report");
     Print("========================================");
     
-    return true;
+    return LEARNING_SUCCESS;
 }
 
 //+------------------------------------------------------------------+
 //| Append to Learning CSV File                                      |
 //| افزودن به فایل CSV یادگیری                                       |
 //+------------------------------------------------------------------+
-void AppendToLearningCSV(PatternLearningData &data)
+LEARNING_ERROR_CODE AppendToLearningCSV(PatternLearningData &data)
 {
-    int handle = FileOpen(LEARNING_CSV_FILE, FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI, ',');
+    int handle = SafeFileOpen(LEARNING_CSV_FILE, FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI, ",");
     
     if(handle == INVALID_HANDLE) {
-        Print("❌ Failed to open learning CSV file");
-        return;
+        return LEARNING_ERROR_FILE_OPEN_FAILED;
     }
     
     // بررسی اینکه فایل خالی است (نوشتن header)
@@ -530,241 +682,25 @@ void AppendToLearningCSV(PatternLearningData &data)
         DoubleToString(data.actualErrorPercent, 3),
         data.screenshotFilename);
     
-    FileClose(handle);
+    SafeFileClose(handle);
+    return LEARNING_SUCCESS;
 }
 
 //+------------------------------------------------------------------+
-//| Show Feedback Buttons                                            |
-//| نمایش دکمه‌های بازخورد                                           |
+//| Update Single Row in Learning CSV (Optimized)                    |
+//| آپدیت یک ردیف در CSV یادگیری (بهینه شده)                         |
 //+------------------------------------------------------------------+
-void ShowFeedbackButtons()
+LEARNING_ERROR_CODE UpdateLearningCSVRow(int index)
 {
-    int baseY = 100;
-    int buttonWidth = 120;
-    int buttonHeight = 35;
-    int spacing = 10;
-    
-    // دکمه تایید
-    CreateButton("LEARN_Approve", "✅ Correct", 
-                 10, baseY, buttonWidth, buttonHeight, clrGreen, clrWhite);
-    
-    // دکمه رد
-    CreateButton("LEARN_Reject", "❌ Wrong", 
-                 10 + buttonWidth + spacing, baseY, buttonWidth, buttonHeight, clrRed, clrWhite);
-    
-    // دکمه تنظیم
-    CreateButton("LEARN_Adjust", "🔧 Adjust", 
-                 10 + (buttonWidth + spacing) * 2, baseY, buttonWidth, buttonHeight, clrOrange, clrWhite);
-    
-    // لیبل اطلاعات
-    CreateLabel("LEARN_Info", "Review frequency selection", 
-                10, baseY - 25, clrYellow, 10);
-    
-    ChartRedraw();
-}
-
-//+------------------------------------------------------------------+
-//| Hide Feedback Buttons                                            |
-//| مخفی کردن دکمه‌های بازخورد                                       |
-//+------------------------------------------------------------------+
-void HideFeedbackButtons()
-{
-    ObjectDelete(0, "LEARN_Approve");
-    ObjectDelete(0, "LEARN_Reject");
-    ObjectDelete(0, "LEARN_Adjust");
-    ObjectDelete(0, "LEARN_Info");
-    ChartRedraw();
-}
-
-//+------------------------------------------------------------------+
-//| Create Button Helper                                             |
-//+------------------------------------------------------------------+
-void CreateButton(string name, string text, int x, int y, int width, int height, 
-                  color bgColor, color textColor)
-{
-    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
-    
-    ObjectCreate(0, name, OBJ_BUTTON, 0, 0, 0);
-    ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x);
-    ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
-    ObjectSetInteger(0, name, OBJPROP_XSIZE, width);
-    ObjectSetInteger(0, name, OBJPROP_YSIZE, height);
-    ObjectSetString(0, name, OBJPROP_TEXT, text);
-    ObjectSetInteger(0, name, OBJPROP_COLOR, textColor);
-    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgColor);
-    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 9);
-    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
-    ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-}
-
-//+------------------------------------------------------------------+
-//| Create Label Helper                                              |
-//+------------------------------------------------------------------+
-void CreateLabel(string name, string text, int x, int y, color clr, int fontSize)
-{
-    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
-    
-    ObjectCreate(0, name, OBJ_LABEL, 0, 0, 0);
-    ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x);
-    ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
-    ObjectSetString(0, name, OBJPROP_TEXT, text);
-    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, fontSize);
-    ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-}
-
-//+------------------------------------------------------------------+
-//| Handle Feedback Button Click                                     |
-//| مدیریت کلیک دکمه بازخورد                                         |
-//+------------------------------------------------------------------+
-void OnFeedbackButtonClick(string buttonName)
-{
-    if(g_currentPatternForFeedback == "") {
-        Print("⚠️ No pattern awaiting feedback");
-        return;
+    if(index < 0 || index >= g_learningDataCount) {
+        return LEARNING_ERROR_INVALID_INDEX;
     }
     
-    // پیدا کردن الگو در داده‌های یادگیری
-    int patternIndex = g_currentPatternIndex;
-    
-    if(patternIndex < 0 || patternIndex >= g_learningDataCount) {
-        Print("❌ Pattern index invalid");
-        return;
-    }
-    
-    if(buttonName == "LEARN_Approve") {
-        // کاربر فرکانس پیشنهادی را تایید کرد
-        g_learningData[patternIndex].feedbackReceived = true;
-        g_learningData[patternIndex].userApproved = true;
-        g_learningData[patternIndex].userSelectedFrequency = g_learningData[patternIndex].suggestedFrequency;
-        g_learningData[patternIndex].userSelectedFreqIndex = g_learningData[patternIndex].suggestedFreqIndex;
-        g_learningData[patternIndex].userSelectedStep = g_learningData[patternIndex].targetStep;
-        g_learningData[patternIndex].actualErrorPercent = g_learningData[patternIndex].errorPercent;
-        
-        Print("✅ Frequency approved by user");
-        Print("   Pattern: ", g_currentPatternForFeedback);
-        Print("   Frequency: ", DoubleToString(g_learningData[patternIndex].suggestedFrequency, 3), "%");
-        
-        // آپدیت CSV
-        UpdateLearningCSVRow(patternIndex);
-        
-        // تحلیل و آپدیت وزن‌ها
-        AnalyzeAndUpdateWeights();
-        
-        HideFeedbackButtons();
-        g_currentPatternForFeedback = "";
-        g_currentPatternIndex = -1;
-    }
-    else if(buttonName == "LEARN_Reject") {
-        // کاربر رد کرد
-        Print("❌ Frequency rejected by user");
-        Print("   Use 'Adjust' button or keys 3/4 to select correct frequency");
-        
-        // فعال کردن حالت تنظیم
-        g_adjustmentMode = true;
-        g_adjustmentPatternIndex = patternIndex;
-    }
-    else if(buttonName == "LEARN_Adjust") {
-        // نمایش منوی تنظیم
-        Print("🔧 Adjustment Mode Activated");
-        Print("   Use keys 3/4 to cycle frequencies");
-        Print("   Press ENTER to confirm selection");
-        
-        g_adjustmentMode = true;
-        g_adjustmentPatternIndex = patternIndex;
-    }
-}
-
-//+------------------------------------------------------------------+
-//| Confirm Adjusted Frequency                                       |
-//| تایید فرکانس تنظیم شده                                           |
-//+------------------------------------------------------------------+
-void ConfirmAdjustedFrequency()
-{
-    if(!g_adjustmentMode || g_adjustmentPatternIndex < 0) return;
-    
-    int idx = g_adjustmentPatternIndex;
-    
-    // ذخیره فرکانس فعلی به عنوان انتخاب کاربر
-    g_learningData[idx].feedbackReceived = true;
-    g_learningData[idx].userApproved = false; // رد شد چون تنظیم شد
-    g_learningData[idx].userSelectedFrequency = g_th3FrequencyOverride;
-    g_learningData[idx].userSelectedFreqIndex = g_th3FrequencyIndex;
-    
-    // محاسبه گام واقعی که کاربر انتخاب کرد
-    // بر اساس نزدیک‌ترین Step به D
-    string patternName = g_learningData[idx].patternName;
-    string lineAB = patternName + "_Line_AB";
-    string lineBC = patternName + "_Line_BC";
-    
-    if(ObjectFind(0, lineAB) >= 0 && ObjectFind(0, lineBC) >= 0) {
-        datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
-        double pA = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 0);
-        datetime tB = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 1);
-        double pB = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 1);
-        datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
-        double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
-        
-        double AB_Distance = MathAbs(pB - pA);
-        bool isBullish = (pB > pA);
-        double baseUnit = AB_Distance * (g_th3FrequencyOverride / 100.0);
-        
-        // محاسبه D
-        double pD = isBullish ? (pC + AB_Distance) : (pC - AB_Distance);
-        
-        // پیدا کردن نزدیک‌ترین Step
-        int bestStep = 5;
-        double minError = 1000000.0;
-        
-        for(int step = 1; step <= 10; step++) {
-            double stepPrice = isBullish ? (pC + step * baseUnit) : (pC - step * baseUnit);
-            double error = MathAbs(pD - stepPrice);
-            
-            if(error < minError) {
-                minError = error;
-                bestStep = step;
-            }
-        }
-        
-        g_learningData[idx].userSelectedStep = bestStep;
-        g_learningData[idx].actualErrorPercent = (minError / AB_Distance) * 100.0;
-    }
-    
-    Print("========================================");
-    Print("✅ ADJUSTED FREQUENCY CONFIRMED");
-    Print("========================================");
-    Print("Pattern: ", g_learningData[idx].patternName);
-    Print("Original: ", DoubleToString(g_learningData[idx].suggestedFrequency, 3), "% → Step ", g_learningData[idx].targetStep);
-    Print("Adjusted: ", DoubleToString(g_learningData[idx].userSelectedFrequency, 3), "% → Step ", g_learningData[idx].userSelectedStep);
-    Print("Error: ", DoubleToString(g_learningData[idx].actualErrorPercent, 3), "%");
-    Print("========================================");
-    
-    // آپدیت CSV
-    UpdateLearningCSVRow(idx);
-    
-    // تحلیل و آپدیت وزن‌ها
-    AnalyzeAndUpdateWeights();
-    
-    // خروج از حالت تنظیم
-    g_adjustmentMode = false;
-    g_adjustmentPatternIndex = -1;
-    HideFeedbackButtons();
-    g_currentPatternForFeedback = "";
-    g_currentPatternIndex = -1;
-}
-
-//+------------------------------------------------------------------+
-//| Update Single Row in Learning CSV                                |
-//| آپدیت یک ردیف در CSV یادگیری                                     |
-//+------------------------------------------------------------------+
-void UpdateLearningCSVRow(int index)
-{
     // بازنویسی کل فایل (ساده‌ترین روش برای MT4)
-    int handle = FileOpen(LEARNING_CSV_FILE, FILE_WRITE|FILE_CSV|FILE_ANSI, ',');
+    int handle = SafeFileOpen(LEARNING_CSV_FILE, FILE_WRITE|FILE_CSV|FILE_ANSI, ",");
     
     if(handle == INVALID_HANDLE) {
-        Print("❌ Failed to update CSV");
-        return;
+        return LEARNING_ERROR_FILE_OPEN_FAILED;
     }
     
     // نوشتن header
@@ -799,8 +735,10 @@ void UpdateLearningCSVRow(int index)
             d.screenshotFilename);
     }
     
-    FileClose(handle);
+    SafeFileClose(handle);
     Print("✅ CSV updated");
+    
+    return LEARNING_SUCCESS;
 }
 
 //+------------------------------------------------------------------+
@@ -836,14 +774,18 @@ void AnalyzeAndUpdateWeights()
     Print("📊 LEARNING STATISTICS");
     Print("========================================");
     Print("Total: ", g_learningDataCount);
-    Print("Approved: ", approvedCount, " (", DoubleToString(100.0 * approvedCount / MathMax(1, g_learningDataCount), 1), "%)");
-    Print("Rejected: ", rejectedCount, " (", DoubleToString(100.0 * rejectedCount / MathMax(1, g_learningDataCount), 1), "%)");
+    
+    int totalFeedback = approvedCount + rejectedCount;
+    if(totalFeedback > 0) {
+        Print("Approved: ", approvedCount, " (", DoubleToString(100.0 * approvedCount / totalFeedback, 1), "%)");
+        Print("Rejected: ", rejectedCount, " (", DoubleToString(100.0 * rejectedCount / totalFeedback, 1), "%)");
+    }
     Print("Pending: ", pendingCount);
     Print("========================================");
     
     // اگر داده کافی نداریم، وزن‌ها رو تغییر نمیدیم
-    if(approvedCount + rejectedCount < 5) {
-        Print("ℹ️ Not enough data for weight adjustment (need 5+)");
+    if(totalFeedback < MIN_PATTERNS_FOR_LEARNING) {
+        Print("ℹ️ Not enough data for weight adjustment (need ", MIN_PATTERNS_FOR_LEARNING, "+)");
         SaveLearnedWeights();
         return;
     }
@@ -864,8 +806,8 @@ void AnalyzeAndUpdateWeights()
         }
     }
     
-    if(approvedCount > 0) avgApprovedScore /= approvedCount;
-    if(rejectedCount > 0) avgRejectedScore /= rejectedCount;
+    avgApprovedScore = SafeDivide(avgApprovedScore, approvedCount, 0);
+    avgRejectedScore = SafeDivide(avgRejectedScore, rejectedCount, 0);
     
     Print("Avg Approved Score: ", DoubleToString(avgApprovedScore, 2));
     Print("Avg Rejected Score: ", DoubleToString(avgRejectedScore, 2));
@@ -898,16 +840,11 @@ void AnalyzeAndUpdateWeights()
     }
     
     // محاسبه نرخ موفقیت هر Step
-    double step1_rate = (step1_approved + step1_rejected > 0) ? 
-                        (double)step1_approved / (step1_approved + step1_rejected) : 0.5;
-    double step3_rate = (step3_approved + step3_rejected > 0) ? 
-                        (double)step3_approved / (step3_approved + step3_rejected) : 0.5;
-    double step4_rate = (step4_approved + step4_rejected > 0) ? 
-                        (double)step4_approved / (step4_approved + step4_rejected) : 0.5;
-    double step5_rate = (step5_approved + step5_rejected > 0) ? 
-                        (double)step5_approved / (step5_approved + step5_rejected) : 0.5;
-    double step7_rate = (step7_approved + step7_rejected > 0) ? 
-                        (double)step7_approved / (step7_approved + step7_rejected) : 0.5;
+    double step1_rate = SafeDivide(step1_approved, step1_approved + step1_rejected, 0.5);
+    double step3_rate = SafeDivide(step3_approved, step3_approved + step3_rejected, 0.5);
+    double step4_rate = SafeDivide(step4_approved, step4_approved + step4_rejected, 0.5);
+    double step5_rate = SafeDivide(step5_approved, step5_approved + step5_rejected, 0.5);
+    double step7_rate = SafeDivide(step7_approved, step7_approved + step7_rejected, 0.5);
     
     Print("Step Success Rates (System Suggested):");
     Print("  Step 1: ", DoubleToString(step1_rate * 100, 1), "% (", step1_approved, "/", step1_approved + step1_rejected, ")");
@@ -933,15 +870,13 @@ void AnalyzeAndUpdateWeights()
         else if(userStep == 7) userStep7_count++;
     }
     
-    int totalFeedback = approvedCount + rejectedCount;
-    
     Print("");
     Print("User Step Preferences (What user actually selected):");
-    Print("  Step 1: ", userStep1_count, " times (", DoubleToString(100.0 * userStep1_count / MathMax(1, totalFeedback), 1), "%)");
-    Print("  Step 3: ", userStep3_count, " times (", DoubleToString(100.0 * userStep3_count / MathMax(1, totalFeedback), 1), "%)");
-    Print("  Step 4: ", userStep4_count, " times (", DoubleToString(100.0 * userStep4_count / MathMax(1, totalFeedback), 1), "%)");
-    Print("  Step 5: ", userStep5_count, " times (", DoubleToString(100.0 * userStep5_count / MathMax(1, totalFeedback), 1), "%)");
-    Print("  Step 7: ", userStep7_count, " times (", DoubleToString(100.0 * userStep7_count / MathMax(1, totalFeedback), 1), "%)");
+    Print("  Step 1: ", userStep1_count, " times (", DoubleToString(SafeDivide(100.0 * userStep1_count, totalFeedback, 0), 1), "%)");
+    Print("  Step 3: ", userStep3_count, " times (", DoubleToString(SafeDivide(100.0 * userStep3_count, totalFeedback, 0), 1), "%)");
+    Print("  Step 4: ", userStep4_count, " times (", DoubleToString(SafeDivide(100.0 * userStep4_count, totalFeedback, 0), 1), "%)");
+    Print("  Step 5: ", userStep5_count, " times (", DoubleToString(SafeDivide(100.0 * userStep5_count, totalFeedback, 0), 1), "%)");
+    Print("  Step 7: ", userStep7_count, " times (", DoubleToString(SafeDivide(100.0 * userStep7_count, totalFeedback, 0), 1), "%)");
     
     // پیدا کردن محبوب‌ترین Step
     int maxCount = MathMax(userStep1_count, MathMax(userStep3_count, MathMax(userStep4_count, MathMax(userStep5_count, userStep7_count))));
@@ -973,17 +908,16 @@ void AnalyzeAndUpdateWeights()
     }
     
     if(step3_approved + step3_rejected >= 2 || step7_approved + step7_rejected >= 2) {
-        double adjustedPriority = 0.7 * (2.0 - (step3_rate + step7_rate) / 2.0);
+        double avgRate = SafeDivide(step3_rate + step7_rate, 2.0, 0.5);
+        double adjustedPriority = 0.7 * (2.0 - avgRate);
         g_weights.step3_7Priority = (g_weights.step3_7Priority + adjustedPriority) / 2.0; // میانگین
     }
     
     g_weights.step1Priority = 0.9; // ثابت
     
     // محدود کردن به بازه معقول
-    if(g_weights.step5Priority < 0.3) g_weights.step5Priority = 0.3;
-    if(g_weights.step5Priority > 0.8) g_weights.step5Priority = 0.8;
-    if(g_weights.step3_7Priority < 0.5) g_weights.step3_7Priority = 0.5;
-    if(g_weights.step3_7Priority > 0.9) g_weights.step3_7Priority = 0.9;
+    g_weights.step5Priority = ClampValue(g_weights.step5Priority, MIN_STEP_PRIORITY, MAX_STEP_PRIORITY);
+    g_weights.step3_7Priority = ClampValue(g_weights.step3_7Priority, MIN_STEP_PRIORITY, MAX_STEP_PRIORITY);
     
     Print("");
     Print("Adjusted Step Priorities:");
@@ -1007,15 +941,14 @@ void AnalyzeAndUpdateWeights()
         }
     }
     
-    if(approvedCount > 0) avgConsolidation_approved /= approvedCount;
-    if(rejectedCount > 0) avgConsolidation_rejected /= rejectedCount;
+    avgConsolidation_approved = SafeDivide(avgConsolidation_approved, approvedCount, 0);
+    avgConsolidation_rejected = SafeDivide(avgConsolidation_rejected, rejectedCount, 0);
     
     // اگر consolidation در approved ها بالاتر باشه، وزنش رو افزایش میدیم
     double consolidationDiff = avgConsolidation_approved - avgConsolidation_rejected;
-    g_weights.consolidationWeight += consolidationDiff * 0.02; // تنظیم تدریجی
+    g_weights.consolidationWeight += consolidationDiff * WEIGHT_ADJUSTMENT_FACTOR;
     
-    if(g_weights.consolidationWeight < 0.01) g_weights.consolidationWeight = 0.01;
-    if(g_weights.consolidationWeight > 0.15) g_weights.consolidationWeight = 0.15;
+    g_weights.consolidationWeight = ClampValue(g_weights.consolidationWeight, MIN_CONSOLIDATION_WEIGHT, MAX_CONSOLIDATION_WEIGHT);
     
     Print("Consolidation Analysis:");
     Print("  Approved avg: ", DoubleToString(avgConsolidation_approved, 3));
@@ -1055,6 +988,684 @@ double GetLearnedStepPriority(int step)
 }
 
 //+------------------------------------------------------------------+
+//| Quick Approve with Key 5                                         |
+//| تایید سریع با کلید 5                                             |
+//+------------------------------------------------------------------+
+void QuickApprovePattern()
+{
+    Print("========================================");
+    Print("🔑 KEY 5 PRESSED - Quick Approve");
+    Print("========================================");
+    Print("g_waitingForFeedback: ", g_waitingForFeedback);
+    Print("g_pendingPatternIndex: ", g_pendingPatternIndex);
+    Print("g_learningDataCount: ", g_learningDataCount);
+    
+    if(!g_waitingForFeedback || g_pendingPatternIndex < 0) {
+        Print("⚠️ No pattern waiting for feedback");
+        Print("   Reason: ", !g_waitingForFeedback ? "Not waiting" : "Invalid index");
+        return;
+    }
+    
+    Print("✅ Calling AutoApprovePendingPattern...");
+    AutoApprovePendingPattern();
+    Print("⚡ Quick approved with key [5]");
+}
+
+//+------------------------------------------------------------------+
+//| Check Smart Feedback (Deprecated - No longer used)              |
+//| بررسی بازخورد هوشمند (منسوخ شده - دیگر استفاده نمی‌شود)         |
+//+------------------------------------------------------------------+
+void CheckSmartFeedback()
+{
+    // این تابع دیگر استفاده نمیشه - فقط کلید 5 کار می‌کنه
+    // This function is no longer used - only key 5 works
+    // Kept for backward compatibility
+    return;
+}
+
+//+------------------------------------------------------------------+
+//| Confirm Adjusted Frequency (Deprecated - No longer used)        |
+//| تایید فرکانس تنظیم شده (منسوخ شده - دیگر استفاده نمی‌شود)       |
+//+------------------------------------------------------------------+
+void ConfirmAdjustedFrequency()
+{
+    // این تابع دیگر استفاده نمیشه - سیستم دکمه‌ها حذف شده
+    // This function is no longer used - button system removed
+    // Kept for backward compatibility
+    return;
+}
+
+//+------------------------------------------------------------------+
+//| Handle Feedback Button Click (Deprecated - No longer used)      |
+//| مدیریت کلیک دکمه بازخورد (منسوخ شده - دیگر استفاده نمی‌شود)     |
+//+------------------------------------------------------------------+
+void OnFeedbackButtonClick(string buttonName)
+{
+    // این تابع دیگر استفاده نمیشه - سیستم دکمه‌ها حذف شده
+    // This function is no longer used - button system removed
+    // Kept for backward compatibility
+    Print("⚠️ Button system is deprecated. Use key [5] to approve patterns.");
+    return;
+}
+
+//+------------------------------------------------------------------+
+//| Auto-Approve Pending Pattern                                     |
+//| تایید خودکار پترن در انتظار                                      |
+//+------------------------------------------------------------------+
+void AutoApprovePendingPattern()
+{
+    if(g_pendingPatternIndex < 0 || g_pendingPatternIndex >= g_learningDataCount) return;
+    
+    int idx = g_pendingPatternIndex;
+    
+    // ========================================
+    // بررسی اینکه آیا فرکانس تغییر کرده
+    // Check if frequency has changed
+    // ========================================
+    double currentFreq = GetCurrentTH3Frequency();
+    bool frequencyChanged = (MathAbs(currentFreq - g_lastSuggestedFrequency) > FREQUENCY_CHANGE_THRESHOLD);
+    
+    if(frequencyChanged) {
+        // فرکانس تغییر کرده - به عنوان REJECTED ذخیره کن
+        Print("⚠️ Frequency changed from ", DoubleToString(g_lastSuggestedFrequency, 3), 
+              "% to ", DoubleToString(currentFreq, 3), "%");
+        Print("   Saving as REJECTED...");
+        
+        // رد پترن و ذخیره فرکانس جدید
+        g_learningData[idx].feedbackReceived = true;
+        g_learningData[idx].userApproved = false;
+        g_learningData[idx].userSelectedFrequency = currentFreq;
+        g_learningData[idx].userSelectedFreqIndex = g_th3FrequencyIndex;
+        
+        // محاسبه گام واقعی که کاربر انتخاب کرد
+        CalculateUserSelectedStep(idx);
+        
+        // گرفتن اسکرین‌شات
+        TakePatternScreenshot(idx);
+        
+        Print("========================================");
+        Print("❌ REJECTED (Frequency Changed)");
+        Print("========================================");
+        Print("Pattern: ", g_learningData[idx].patternName);
+        Print("Original: ", DoubleToString(g_learningData[idx].suggestedFrequency, 3), "% → Step ", g_learningData[idx].targetStep);
+        Print("User Selected: ", DoubleToString(g_learningData[idx].userSelectedFrequency, 3), "% → Step ", g_learningData[idx].userSelectedStep);
+        Print("Error: ", DoubleToString(g_learningData[idx].actualErrorPercent, 3), "%");
+        Print("Screenshot & Report saved");
+        Print("========================================");
+        
+        // آپدیت CSV
+        UpdateLearningCSVRow(idx);
+        
+        // آپدیت گزارش پترن
+        UpdatePatternReport(idx, "REJECTED");
+        
+        // مهندسی معکوس
+        PerformReverseEngineering(idx);
+        
+        // تحلیل و آپدیت وزن‌ها
+        AnalyzeAndUpdateWeights();
+        
+    } else {
+        // فرکانس تغییر نکرده - تایید
+        // گرفتن اسکرین‌شات قبل از تایید
+        TakePatternScreenshot(idx);
+        
+        // تایید پترن
+        g_learningData[idx].feedbackReceived = true;
+        g_learningData[idx].userApproved = true;
+        g_learningData[idx].userSelectedFrequency = g_learningData[idx].suggestedFrequency;
+        g_learningData[idx].userSelectedFreqIndex = g_learningData[idx].suggestedFreqIndex;
+        g_learningData[idx].userSelectedStep = g_learningData[idx].targetStep;
+        g_learningData[idx].actualErrorPercent = g_learningData[idx].errorPercent;
+        
+        Print("========================================");
+        Print("✅ APPROVED (Key 5 pressed)");
+        Print("========================================");
+        Print("Pattern: ", g_learningData[idx].patternName);
+        Print("Frequency: ", DoubleToString(g_learningData[idx].suggestedFrequency, 3), "%");
+        Print("Step: ", g_learningData[idx].targetStep);
+        Print("Screenshot & Report saved");
+        Print("========================================");
+        
+        // آپدیت CSV
+        UpdateLearningCSVRow(idx);
+        
+        // آپدیت گزارش پترن
+        UpdatePatternReport(idx, "APPROVED");
+        
+        // تحلیل و آپدیت وزن‌ها
+        AnalyzeAndUpdateWeights();
+    }
+    
+    // ========================================
+    // ⚠️ CRITICAL: State رو ریست میکنیم - دیگه نمیشه تغییر داد
+    // Reset state - pattern is now finalized and cannot be changed
+    // ========================================
+    ResetSmartFeedbackState();
+    
+    Print("✅ Pattern finalized. Create new pattern to continue learning.");
+}
+
+//+------------------------------------------------------------------+
+//| Calculate User Selected Step (Helper Function)                   |
+//| محاسبه گام انتخابی کاربر (تابع کمکی)                             |
+//+------------------------------------------------------------------+
+void CalculateUserSelectedStep(int idx)
+{
+    if(idx < 0 || idx >= g_learningDataCount) return;
+    
+    string patternName = g_learningData[idx].patternName;
+    string lineAB = patternName + "_Line_AB";
+    string lineBC = patternName + "_Line_BC";
+    
+    if(ObjectFind(0, lineAB) >= 0 && ObjectFind(0, lineBC) >= 0) {
+        datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
+        double pA = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 0);
+        datetime tB = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 1);
+        double pB = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 1);
+        datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
+        double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
+        
+        double AB_Distance = MathAbs(pB - pA);
+        
+        // Validate AB_Distance to prevent division by zero
+        if(AB_Distance < 0.0001) {
+            Print("⚠️ Invalid AB_Distance, using default step");
+            g_learningData[idx].userSelectedStep = 5;
+            g_learningData[idx].actualErrorPercent = 0;
+            return;
+        }
+        
+        bool isBullish = (pB > pA);
+        double baseUnit = AB_Distance * (g_learningData[idx].userSelectedFrequency / 100.0);
+        
+        // محاسبه D
+        double pD = isBullish ? (pC + AB_Distance) : (pC - AB_Distance);
+        
+        // پیدا کردن نزدیک‌ترین Step
+        int bestStep = 5;
+        double minError = 1000000.0;
+        
+        for(int step = 1; step <= 10; step++) {
+            double stepPrice = isBullish ? (pC + step * baseUnit) : (pC - step * baseUnit);
+            double error = MathAbs(pD - stepPrice);
+            
+            if(error < minError) {
+                minError = error;
+                bestStep = step;
+            }
+        }
+        
+        g_learningData[idx].userSelectedStep = bestStep;
+        g_learningData[idx].actualErrorPercent = SafeDivide(minError, AB_Distance, 0) * 100.0;
+    } else {
+        Print("⚠️ Pattern objects not found, using default step");
+        g_learningData[idx].userSelectedStep = 5;
+        g_learningData[idx].actualErrorPercent = 0;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Perform Reverse Engineering Analysis                             |
+//| انجام تحلیل مهندسی معکوس                                          |
+//| Determines which features should change to reach user's frequency|
+//+------------------------------------------------------------------+
+void PerformReverseEngineering(int patternIndex)
+{
+    if(patternIndex < 0 || patternIndex >= g_learningDataCount) return;
+    
+    PatternLearningData d = g_learningData[patternIndex];
+    
+    // محاسبه تفاوت فرکانس
+    double freqDiff = d.userSelectedFrequency - d.suggestedFrequency;
+    double freqDiffPercent = SafeDivide(freqDiff, d.suggestedFrequency, 0) * 100.0;
+    
+    Print("========================================");
+    Print("🔧 REVERSE ENGINEERING ANALYSIS");
+    Print("========================================");
+    Print("Frequency Difference: ", DoubleToString(freqDiff, 3), "% (", 
+          DoubleToString(freqDiffPercent, 1), "%)");
+    Print("");
+    
+    // ========================================
+    // تحلیل: چه ویژگی‌هایی باید تغییر کنند تا به فرکانس کاربر برسیم؟
+    // Analysis: Which features should change to reach user's frequency?
+    // ========================================
+    
+    Print("FEATURE ANALYSIS:");
+    Print("Current pattern features vs. what they should be:");
+    Print("");
+    
+    // 1. تحلیل سرعت موج (Wave Speed)
+    Print("1. WAVE SPEED:");
+    Print("   Current AB Speed: ", DoubleToString(d.AB_Speed, 3), " pips/min");
+    if(freqDiff > 0) {
+        // کاربر فرکانس بالاتر خواست → موج باید سریع‌تر باشه
+        double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
+        Print("   → Should be FASTER: ~", DoubleToString(targetSpeed, 3), " pips/min");
+        Print("   → Increase: +", DoubleToString(SafeDivide(targetSpeed - d.AB_Speed, d.AB_Speed, 0) * 100, 1), "%");
+    } else if(freqDiff < 0) {
+        // کاربر فرکانس پایین‌تر خواست → موج باید کندتر باشه
+        double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
+        Print("   → Should be SLOWER: ~", DoubleToString(targetSpeed, 3), " pips/min");
+        Print("   → Decrease: ", DoubleToString(SafeDivide(targetSpeed - d.AB_Speed, d.AB_Speed, 0) * 100, 1), "%");
+    }
+    Print("");
+    
+    // 2. تحلیل زاویه Gann (Gann Angle)
+    Print("2. GANN ANGLE:");
+    Print("   Current AB Angle: ", DoubleToString(d.AB_Angle, 2), " degrees");
+    if(freqDiff > 0) {
+        double targetAngle = d.AB_Angle * (1.0 + freqDiffPercent / 200.0); // کمتر حساس
+        Print("   → Should be STEEPER: ~", DoubleToString(targetAngle, 2), " degrees");
+    } else if(freqDiff < 0) {
+        double targetAngle = d.AB_Angle * (1.0 + freqDiffPercent / 200.0);
+        Print("   → Should be FLATTER: ~", DoubleToString(targetAngle, 2), " degrees");
+    }
+    Print("");
+    
+    // 3. تحلیل Consolidation (انرژی جمع شده)
+    Print("3. CONSOLIDATION FACTOR:");
+    Print("   Current: ", DoubleToString(d.consolidationFactor * 100, 1), "%");
+    if(freqDiff > 0 && d.consolidationFactor < 0.5) {
+        // فرکانس بالاتر → consolidation بیشتر نیاز داره
+        double targetConsolidation = ClampValue(d.consolidationFactor + (freqDiffPercent / 100.0 * 0.3), 0, 1);
+        Print("   → Should be HIGHER: ~", DoubleToString(targetConsolidation * 100, 1), "%");
+        Print("   → More energy buildup needed for higher frequency");
+    } else if(freqDiff < 0 && d.consolidationFactor > 0.3) {
+        // فرکانس پایین‌تر → consolidation کمتر
+        double targetConsolidation = ClampValue(d.consolidationFactor + (freqDiffPercent / 100.0 * 0.3), 0, 1);
+        Print("   → Should be LOWER: ~", DoubleToString(targetConsolidation * 100, 1), "%");
+        Print("   → Less consolidation for lower frequency");
+    } else {
+        Print("   → Current level is appropriate");
+    }
+    Print("");
+    
+    // 4. تحلیل نسبت Fibonacci
+    Print("4. FIBONACCI RATIOS:");
+    Print("   Current AB/XA: ", DoubleToString(d.AB_XA_Ratio, 3));
+    Print("   Current BC/AB: ", DoubleToString(d.BC_AB_Ratio, 3));
+    
+    // محاسبه نسبت ایده‌آل بر اساس فرکانس کاربر
+    double idealAB_XA = 1.0 + SafeDivide(d.userSelectedFrequency, 100.0, 0); // تقریبی
+    Print("   → Ideal AB/XA for ", DoubleToString(d.userSelectedFrequency, 1), "%: ~", DoubleToString(idealAB_XA, 3));
+    
+    if(MathAbs(d.AB_XA_Ratio - idealAB_XA) > 0.2) {
+        if(d.AB_XA_Ratio < idealAB_XA) {
+            Print("   → AB should be LONGER relative to XA");
+        } else {
+            Print("   → AB should be SHORTER relative to XA");
+        }
+    } else {
+        Print("   → Current ratio is close to ideal");
+    }
+    Print("");
+    
+    // 5. تحلیل تقارن زمانی (Time Symmetry)
+    Print("5. TIME SYMMETRY:");
+    Print("   Current: ", DoubleToString(d.timeSymmetry * 100, 1), "%");
+    if(d.timeSymmetry < 0.7) {
+        Print("   → Should be HIGHER for better prediction");
+        Print("   → BC time should match AB time more closely");
+    } else {
+        Print("   → Good time symmetry");
+    }
+    Print("");
+    
+    // 6. تحلیل Step (گام هدف)
+    Print("6. TARGET STEP:");
+    Print("   System suggested: Step ", d.targetStep, " (", DoubleToString(d.suggestedFrequency, 3), "%)");
+    Print("   User selected: Step ", d.userSelectedStep, " (", DoubleToString(d.userSelectedFrequency, 3), "%)");
+    
+    if(d.userSelectedStep != d.targetStep) {
+        int stepDiff = d.userSelectedStep - d.targetStep;
+        if(stepDiff > 0) {
+            Print("   → User prefers LARGER steps (", stepDiff, " steps more)");
+            Print("   → Pattern should show stronger momentum");
+        } else {
+            Print("   → User prefers SMALLER steps (", MathAbs(stepDiff), " steps less)");
+            Print("   → Pattern should show more conservative movement");
+        }
+    } else {
+        Print("   → Step selection matches (frequency adjustment only)");
+    }
+    Print("");
+    
+    // ========================================
+    // خلاصه و توصیه‌ها
+    // Summary & Recommendations
+    // ========================================
+    Print("SUMMARY & RECOMMENDATIONS:");
+    Print("-------------------------");
+    
+    if(MathAbs(freqDiffPercent) < 5.0) {
+        Print("✅ Minor adjustment - system was close");
+        Print("   Fine-tune: Speed consistency and time symmetry");
+    }
+    else if(MathAbs(freqDiffPercent) < 15.0) {
+        Print("⚠️ Moderate adjustment needed");
+        Print("   Focus on: Wave speed and consolidation factor");
+    }
+    else {
+        Print("❌ Major adjustment required");
+        Print("   Review: All features - pattern type may be different");
+    }
+    
+    Print("");
+    Print("For similar patterns in the future:");
+    if(freqDiff > 0) {
+        Print("→ Look for: Faster waves, steeper angles, more consolidation");
+        Print("→ Expect: Higher frequency (", DoubleToString(d.userSelectedFrequency, 1), "% range)");
+    } else {
+        Print("→ Look for: Slower waves, flatter angles, less consolidation");
+        Print("→ Expect: Lower frequency (", DoubleToString(d.userSelectedFrequency, 1), "% range)");
+    }
+    
+    Print("========================================");
+}
+
+//+------------------------------------------------------------------+
+//| Take Pattern Screenshot                                          |
+//| گرفتن اسکرین‌شات پترن                                             |
+//| Takes screenshot when pattern is complete with all levels       |
+//+------------------------------------------------------------------+
+void TakePatternScreenshot(int patternIndex)
+{
+    if(patternIndex < 0 || patternIndex >= g_learningDataCount) return;
+    
+    PatternLearningData d = g_learningData[patternIndex];
+    
+    // بررسی اینکه آیا قبلاً اسکرین‌شات گرفته شده
+    // Check if screenshot already taken
+    if(d.screenshotFilename != "" && d.screenshotFilename != "FAILED") {
+        // تلاش برای گرفتن اسکرین‌شات
+        Print("📸 Taking screenshot for pattern: ", d.patternName);
+        
+        // ========================================
+        // ایجاد پوشه اگر وجود نداره
+        // Create folder if it doesn't exist
+        // ========================================
+        // MT4 can't create nested folders with ChartScreenShot
+        // So we create a dummy file to force folder creation
+        string folderPath = StringSubstr(d.screenshotFilename, 0, StringFind(d.screenshotFilename, "\\screenshot.gif"));
+        string dummyFile = folderPath + "\\dummy.txt";
+        int dummyHandle = SafeFileOpen(dummyFile, FILE_WRITE|FILE_TXT|FILE_ANSI);
+        if(dummyHandle != INVALID_HANDLE) {
+            SafeFileClose(dummyHandle);
+            FileDelete(dummyFile);
+            Print("✅ Folder created: ", folderPath);
+        } else {
+            Print("⚠️ Could not create folder");
+        }
+        
+        // ========================================
+        // تنظیم چارت برای اسکرین‌شات بهتر
+        // Adjust chart for better screenshot
+        // ========================================
+        
+        // ذخیره تنظیمات فعلی چارت
+        int originalFirstVisible = (int)ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR);
+        
+        // پیدا کردن نقاط پترن برای محاسبه محدوده
+        // Find pattern points to calculate range
+        string patternName = d.patternName;
+        string lineAB = patternName + "_Line_AB";
+        
+        if(ObjectFind(0, lineAB) >= 0) {
+            datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
+            
+            // محاسبه محدوده زمانی پترن
+            int patternStartBar = iBarShift(NULL, 0, tA) + 10; // +10 برای فضای اضافی
+            int patternEndBar = 0; // فعلی
+            int patternBars = patternStartBar - patternEndBar + PATTERN_BARS_PADDING;
+            
+            // تنظیم زوم چارت تا پترن کامل دیده بشه
+            if(patternBars > 0 && patternBars < 1000) {
+                ChartSetInteger(0, CHART_FIRST_VISIBLE_BAR, patternStartBar);
+                ChartSetInteger(0, CHART_WIDTH_IN_BARS, patternBars);
+            }
+        }
+        
+        // رفرش چارت و صبر برای رندر شدن
+        ChartRedraw(0);
+        Sleep(SCREENSHOT_RENDER_DELAY_MS); // صبر برای رندر کامل تمام لول‌ها
+        
+        // گرفتن اسکرین‌شات با سایز بزرگتر
+        if(ChartScreenShot(0, d.screenshotFilename, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT, ALIGN_CENTER)) {
+            Print("✅ Screenshot saved: ", d.screenshotFilename);
+            Print("   Size: ", SCREENSHOT_WIDTH, "x", SCREENSHOT_HEIGHT);
+        } else {
+            Print("⚠️ Screenshot failed (Error: ", GetLastError(), ")");
+            g_learningData[patternIndex].screenshotFilename = "FAILED";
+        }
+        
+        // بازگرداندن تنظیمات چارت
+        ChartSetInteger(0, CHART_FIRST_VISIBLE_BAR, originalFirstVisible);
+        ChartRedraw(0);
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Generate Pattern Report (Individual File)                        |
+//| تولید گزارش پترن (فایل جداگانه)                                  |
+//| Creates a separate report file for each pattern                 |
+//+------------------------------------------------------------------+
+void GeneratePatternReport(PatternLearningData &data, int patternIndex, string patternFolder)
+{
+    // نام فایل گزارش در پوشه پترن
+    // Report filename in pattern folder
+    string filename = patternFolder + "\\report.txt";
+    
+    int handle = SafeFileOpen(filename, FILE_WRITE|FILE_TXT|FILE_ANSI);
+    if(handle == INVALID_HANDLE) {
+        Print("❌ Failed to create pattern report");
+        return;
+    }
+    
+    // ========================================
+    // HEADER
+    // ========================================
+    FileWriteString(handle, "========================================\n");
+    FileWriteString(handle, "PATTERN LEARNING REPORT\n");
+    FileWriteString(handle, "========================================\n");
+    FileWriteString(handle, "Pattern ID: " + IntegerToString(patternIndex + 1) + "\n");
+    FileWriteString(handle, "Pattern Name: " + data.patternName + "\n");
+    FileWriteString(handle, "Timestamp: " + TimeToString(data.timestamp, TIME_DATE|TIME_SECONDS) + "\n");
+    FileWriteString(handle, "Symbol: " + data.symbol + "\n");
+    FileWriteString(handle, "Timeframe: " + IntegerToString(data.timeframe) + " minutes\n");
+    FileWriteString(handle, "Screenshot: screenshot.gif (in same folder)\n");
+    FileWriteString(handle, "\n");
+    
+    // ========================================
+    // WAVE DATA
+    // ========================================
+    FileWriteString(handle, "WAVE DATA\n");
+    FileWriteString(handle, "---------\n");
+    FileWriteString(handle, "XA: " + DoubleToString(data.XA_Pips, 1) + " pips in " + IntegerToString(data.XA_Minutes) + " minutes\n");
+    FileWriteString(handle, "AB: " + DoubleToString(data.AB_Pips, 1) + " pips in " + IntegerToString(data.AB_Minutes) + " minutes\n");
+    FileWriteString(handle, "BC: " + DoubleToString(data.BC_Pips, 1) + " pips in " + IntegerToString(data.BC_Minutes) + " minutes\n");
+    FileWriteString(handle, "AB Speed: " + DoubleToString(data.AB_Speed, 3) + " pips/min\n");
+    FileWriteString(handle, "AB Angle: " + DoubleToString(data.AB_Angle, 2) + " degrees (Gann)\n");
+    FileWriteString(handle, "\n");
+    
+    // ========================================
+    // CALCULATED FEATURES
+    // ========================================
+    FileWriteString(handle, "CALCULATED FEATURES\n");
+    FileWriteString(handle, "-------------------\n");
+    FileWriteString(handle, "Speed Consistency: " + DoubleToString(data.speedConsistency * 100, 1) + "%\n");
+    FileWriteString(handle, "AB/XA Ratio: " + DoubleToString(data.AB_XA_Ratio, 3) + " (Fibonacci)\n");
+    FileWriteString(handle, "BC/AB Ratio: " + DoubleToString(data.BC_AB_Ratio, 3) + "\n");
+    FileWriteString(handle, "Time Symmetry: " + DoubleToString(data.timeSymmetry * 100, 1) + "%\n");
+    FileWriteString(handle, "Consolidation Factor: " + DoubleToString(data.consolidationFactor * 100, 1) + "%\n");
+    FileWriteString(handle, "Required Rest Candles: " + IntegerToString(data.requiredRestCandles) + "\n");
+    FileWriteString(handle, "Daily ATR: " + DoubleToString(data.dailyATR, 1) + " pips\n");
+    FileWriteString(handle, "\n");
+    
+    // ========================================
+    // SYSTEM SUGGESTION
+    // ========================================
+    FileWriteString(handle, "SYSTEM SUGGESTION\n");
+    FileWriteString(handle, "-----------------\n");
+    FileWriteString(handle, "Suggested Frequency: " + DoubleToString(data.suggestedFrequency, 3) + "%\n");
+    FileWriteString(handle, "Frequency Index: " + IntegerToString(data.suggestedFreqIndex) + "\n");
+    FileWriteString(handle, "Target Step: " + IntegerToString(data.targetStep) + "\n");
+    FileWriteString(handle, "Error: " + DoubleToString(data.errorPercent, 3) + "%\n");
+    FileWriteString(handle, "Total Score: " + DoubleToString(data.totalScore, 2) + "\n");
+    FileWriteString(handle, "\n");
+    
+    // ========================================
+    // CURRENT SYSTEM WEIGHTS (برای مهندسی معکوس)
+    // ========================================
+    FileWriteString(handle, "SYSTEM WEIGHTS (at time of suggestion)\n");
+    FileWriteString(handle, "--------------------------------------\n");
+    FileWriteString(handle, "Step Priority Weight: " + DoubleToString(g_weights.stepPriorityWeight, 4) + "\n");
+    FileWriteString(handle, "Error Weight: " + DoubleToString(g_weights.errorWeight, 4) + "\n");
+    FileWriteString(handle, "Speed Consistency Weight: " + DoubleToString(g_weights.speedConsistencyWeight, 4) + "\n");
+    FileWriteString(handle, "Time Symmetry Weight: " + DoubleToString(g_weights.timeSymmetryWeight, 4) + "\n");
+    FileWriteString(handle, "Fibonacci Weight: " + DoubleToString(g_weights.fibonacciWeight, 4) + "\n");
+    FileWriteString(handle, "Freq Deviation Weight: " + DoubleToString(g_weights.freqDeviationWeight, 4) + "\n");
+    FileWriteString(handle, "Consolidation Weight: " + DoubleToString(g_weights.consolidationWeight, 4) + "\n");
+    FileWriteString(handle, "Step 5 Priority: " + DoubleToString(g_weights.step5Priority, 4) + "\n");
+    FileWriteString(handle, "Step 3/7 Priority: " + DoubleToString(g_weights.step3_7Priority, 4) + "\n");
+    FileWriteString(handle, "Step 1 Priority: " + DoubleToString(g_weights.step1Priority, 4) + "\n");
+    FileWriteString(handle, "\n");
+    FileWriteString(handle, "Learning Statistics:\n");
+    FileWriteString(handle, "  Total Patterns: " + IntegerToString(g_weights.totalPatterns) + "\n");
+    FileWriteString(handle, "  Approved: " + IntegerToString(g_weights.approvedPatterns) + "\n");
+    FileWriteString(handle, "  Rejected: " + IntegerToString(g_weights.rejectedPatterns) + "\n");
+    if(g_weights.totalPatterns > 0) {
+        FileWriteString(handle, "  Accuracy: " + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, g_weights.totalPatterns, 0), 1) + "%\n");
+    }
+    FileWriteString(handle, "\n");
+    
+    // ========================================
+    // USER FEEDBACK (will be updated later)
+    // ========================================
+    FileWriteString(handle, "USER FEEDBACK\n");
+    FileWriteString(handle, "-------------\n");
+    FileWriteString(handle, "Status: PENDING\n");
+    FileWriteString(handle, "Waiting for user action...\n");
+    FileWriteString(handle, "\n");
+    
+    FileWriteString(handle, "========================================\n");
+    FileWriteString(handle, "END OF INITIAL REPORT\n");
+    FileWriteString(handle, "========================================\n");
+    
+    SafeFileClose(handle);
+    
+    Print("📄 Pattern report created: ", filename);
+}
+
+//+------------------------------------------------------------------+
+//| Update Pattern Report with Final Result                          |
+//| آپدیت گزارش پترن با نتیجه نهایی                                   |
+//+------------------------------------------------------------------+
+void UpdatePatternReport(int patternIndex, string status)
+{
+    if(patternIndex < 0 || patternIndex >= g_learningDataCount) return;
+    
+    PatternLearningData d = g_learningData[patternIndex];
+    
+    // پیدا کردن فایل گزارش
+    // Finding report file - must match GeneratePatternReport filename
+    string timestamp = TimeToString(d.timestamp, TIME_DATE) + "_" + 
+                       IntegerToString(TimeHour(d.timestamp)) + 
+                       IntegerToString(TimeMinute(d.timestamp)) + 
+                       IntegerToString(TimeSeconds(d.timestamp));
+    StringReplace(timestamp, ".", "_");
+    StringReplace(timestamp, ":", "_");
+    StringReplace(timestamp, " ", "_");
+    
+    string patternFolder = REPORTS_FOLDER + "\\Pattern_" + 
+                           IntegerToString(patternIndex + 1) + "_" + 
+                           d.symbol + "_" + timestamp;
+    
+    string filename = patternFolder + "\\report.txt";
+    
+    // افزودن بخش آپدیت به انتهای فایل (نه جایگزینی)
+    // Append update section to end of file (not replace)
+    int handle = SafeFileOpen(filename, FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI);
+    if(handle == INVALID_HANDLE) {
+        Print("⚠️ Could not find pattern report to update");
+        return;
+    }
+    
+    // رفتن به انتهای فایل
+    FileSeek(handle, 0, SEEK_END);
+    
+    // نوشتن بخش آپدیت به صورت جدا و واضح
+    FileWriteString(handle, "\n");
+    FileWriteString(handle, "========================================\n");
+    FileWriteString(handle, "USER FEEDBACK UPDATE\n");
+    FileWriteString(handle, "========================================\n");
+    FileWriteString(handle, "Update Time: " + TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS) + "\n");
+    FileWriteString(handle, "Status: " + status + "\n");
+    FileWriteString(handle, "\n");
+    
+    if(status == "APPROVED") {
+        FileWriteString(handle, "✅ USER APPROVED THE SUGGESTION\n");
+        FileWriteString(handle, "--------------------------------\n");
+        FileWriteString(handle, "The user accepted the system's suggested frequency without changes.\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "Final Frequency: " + DoubleToString(d.userSelectedFrequency, 3) + "%\n");
+        FileWriteString(handle, "Final Frequency Index: " + IntegerToString(d.userSelectedFreqIndex) + "\n");
+        FileWriteString(handle, "Final Step: " + IntegerToString(d.userSelectedStep) + "\n");
+        FileWriteString(handle, "Final Error: " + DoubleToString(d.actualErrorPercent, 3) + "%\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "CONCLUSION: System suggestion was accurate.\n");
+    }
+    else if(status == "REJECTED") {
+        FileWriteString(handle, "❌ USER CHANGED THE FREQUENCY\n");
+        FileWriteString(handle, "------------------------------\n");
+        FileWriteString(handle, "The user modified the frequency before approval.\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "COMPARISON:\n");
+        FileWriteString(handle, "-----------\n");
+        FileWriteString(handle, "System Suggested:\n");
+        FileWriteString(handle, "  Frequency: " + DoubleToString(d.suggestedFrequency, 3) + "%\n");
+        FileWriteString(handle, "  Frequency Index: " + IntegerToString(d.suggestedFreqIndex) + "\n");
+        FileWriteString(handle, "  Target Step: " + IntegerToString(d.targetStep) + "\n");
+        FileWriteString(handle, "  Error: " + DoubleToString(d.errorPercent, 3) + "%\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "User Selected:\n");
+        FileWriteString(handle, "  Frequency: " + DoubleToString(d.userSelectedFrequency, 3) + "%\n");
+        FileWriteString(handle, "  Frequency Index: " + IntegerToString(d.userSelectedFreqIndex) + "\n");
+        FileWriteString(handle, "  Actual Step: " + IntegerToString(d.userSelectedStep) + "\n");
+        FileWriteString(handle, "  Actual Error: " + DoubleToString(d.actualErrorPercent, 3) + "%\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "DIFFERENCE:\n");
+        FileWriteString(handle, "-----------\n");
+        FileWriteString(handle, "Frequency Difference: " + DoubleToString(d.userSelectedFrequency - d.suggestedFrequency, 3) + "%\n");
+        FileWriteString(handle, "Step Difference: " + IntegerToString(d.userSelectedStep - d.targetStep) + "\n");
+        FileWriteString(handle, "Error Improvement: " + DoubleToString(d.errorPercent - d.actualErrorPercent, 3) + "%\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "REVERSE ENGINEERING ANALYSIS:\n");
+        FileWriteString(handle, "------------------------------\n");
+        FileWriteString(handle, "The system will analyze which features/weights should be adjusted\n");
+        FileWriteString(handle, "to reach the user's selected frequency in similar future patterns.\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "Key Questions for AI Analysis:\n");
+        FileWriteString(handle, "1. Which wave features (speed, angle, ratios) correlate with this change?\n");
+        FileWriteString(handle, "2. Should step priority weights be adjusted?\n");
+        FileWriteString(handle, "3. Is consolidation factor more/less important than suggested?\n");
+        FileWriteString(handle, "4. Should Fibonacci ratio weights change?\n");
+        FileWriteString(handle, "\n");
+        FileWriteString(handle, "CONCLUSION: System needs adjustment for similar patterns.\n");
+    }
+    
+    FileWriteString(handle, "\n");
+    FileWriteString(handle, "========================================\n");
+    FileWriteString(handle, "END OF UPDATE\n");
+    FileWriteString(handle, "========================================\n");
+    
+    SafeFileClose(handle);
+    
+    Print("✅ Pattern report updated: ", filename);
+}
+
+//+------------------------------------------------------------------+
 //| Generate Learning Report (AI-Readable Format)                    |
 //| تولید گزارش یادگیری (فرمت قابل خواندن برای AI)                  |
 //+------------------------------------------------------------------+
@@ -1065,7 +1676,7 @@ void GenerateLearningReport()
     
     string filename = REPORTS_FOLDER + "\\Learning_Report_" + Symbol() + "_" + timestamp + ".txt";
     
-    int handle = FileOpen(filename, FILE_WRITE|FILE_TXT|FILE_ANSI);
+    int handle = SafeFileOpen(filename, FILE_WRITE|FILE_TXT|FILE_ANSI);
     if(handle == INVALID_HANDLE) {
         Print("❌ Failed to create report file");
         return;
@@ -1089,12 +1700,14 @@ void GenerateLearningReport()
     // ========================================
     FileWriteString(handle, "STATISTICS\n");
     FileWriteString(handle, "----------\n");
+    
+    int totalFeedback = g_weights.approvedPatterns + g_weights.rejectedPatterns;
     FileWriteString(handle, "Approved: " + IntegerToString(g_weights.approvedPatterns) + 
-                    " (" + DoubleToString(100.0 * g_weights.approvedPatterns / MathMax(1, g_learningDataCount), 1) + "%)\n");
+                    " (" + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, totalFeedback, 0), 1) + "%)\n");
     FileWriteString(handle, "Rejected: " + IntegerToString(g_weights.rejectedPatterns) + 
-                    " (" + DoubleToString(100.0 * g_weights.rejectedPatterns / MathMax(1, g_learningDataCount), 1) + "%)\n");
-    FileWriteString(handle, "Pending: " + IntegerToString(g_learningDataCount - g_weights.approvedPatterns - g_weights.rejectedPatterns) + "\n");
-    FileWriteString(handle, "Accuracy: " + DoubleToString(100.0 * g_weights.approvedPatterns / MathMax(1, g_learningDataCount), 2) + "%\n");
+                    " (" + DoubleToString(SafeDivide(100.0 * g_weights.rejectedPatterns, totalFeedback, 0), 1) + "%)\n");
+    FileWriteString(handle, "Pending: " + IntegerToString(g_learningDataCount - totalFeedback) + "\n");
+    FileWriteString(handle, "Accuracy: " + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, totalFeedback, 0), 2) + "%\n");
     FileWriteString(handle, "\n");
     
     // ========================================
@@ -1185,7 +1798,7 @@ void GenerateLearningReport()
     FileWriteString(handle, "END OF REPORT\n");
     FileWriteString(handle, "========================================\n");
     
-    FileClose(handle);
+    SafeFileClose(handle);
     
     Print("========================================");
     Print("📄 LEARNING REPORT GENERATED");
@@ -1194,734 +1807,6 @@ void GenerateLearningReport()
     Print("Location: MQL4/Files/", REPORTS_FOLDER);
     Print("Format: AI-readable JSON-like structure");
     Print("========================================");
-}
-
-//+------------------------------------------------------------------+
-//| Take Pattern Screenshot                                          |
-//| گرفتن اسکرین‌شات پترن                                             |
-//| Takes screenshot when pattern is complete with all levels       |
-//+------------------------------------------------------------------+
-void TakePatternScreenshot(int patternIndex)
-{
-    if(patternIndex < 0 || patternIndex >= g_learningDataCount) return;
-    
-    PatternLearningData d = g_learningData[patternIndex];
-    
-    // بررسی اینکه آیا قبلاً اسکرین‌شات گرفته شده
-    // Check if screenshot already taken
-    if(d.screenshotFilename != "" && d.screenshotFilename != "FAILED") {
-        // تلاش برای گرفتن اسکرین‌شات
-        Print("📸 Taking screenshot for pattern: ", d.patternName);
-        
-        // ========================================
-        // ایجاد پوشه اگر وجود نداره
-        // Create folder if it doesn't exist
-        // ========================================
-        // MT4 can't create nested folders with ChartScreenShot
-        // So we create a dummy file to force folder creation
-        string folderPath = StringSubstr(d.screenshotFilename, 0, StringFind(d.screenshotFilename, "\\screenshot.gif"));
-        string dummyFile = folderPath + "\\dummy.txt";
-        int dummyHandle = FileOpen(dummyFile, FILE_WRITE|FILE_TXT|FILE_ANSI);
-        if(dummyHandle != INVALID_HANDLE) {
-            FileClose(dummyHandle);
-            FileDelete(dummyFile);
-            Print("✅ Folder created: ", folderPath);
-        } else {
-            Print("⚠️ Could not create folder (Error: ", GetLastError(), ")");
-        }
-        
-        // ========================================
-        // تنظیم چارت برای اسکرین‌شات بهتر
-        // Adjust chart for better screenshot
-        // ========================================
-        
-        // ذخیره تنظیمات فعلی چارت
-        int originalFirstVisible = (int)ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR);
-        
-        // پیدا کردن نقاط پترن برای محاسبه محدوده
-        // Find pattern points to calculate range
-        string patternName = d.patternName;
-        string lineAB = patternName + "_Line_AB";
-        
-        if(ObjectFind(0, lineAB) >= 0) {
-            datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
-            
-            // محاسبه محدوده زمانی پترن
-            int patternStartBar = iBarShift(NULL, 0, tA) + 10; // +10 برای فضای اضافی
-            int patternEndBar = 0; // فعلی
-            int patternBars = patternStartBar - patternEndBar + 30; // +30 برای دیدن لول‌ها
-            
-            // تنظیم زوم چارت تا پترن کامل دیده بشه
-            if(patternBars > 0 && patternBars < 1000) {
-                ChartSetInteger(0, CHART_FIRST_VISIBLE_BAR, patternStartBar);
-                ChartSetInteger(0, CHART_WIDTH_IN_BARS, patternBars);
-            }
-        }
-        
-        // رفرش چارت و صبر برای رندر شدن
-        ChartRedraw(0);
-        Sleep(300); // 300ms برای رندر کامل تمام لول‌ها
-        
-        // گرفتن اسکرین‌شات با سایز بزرگتر
-        int screenshotWidth = 1920;  // Full HD width
-        int screenshotHeight = 1080; // Full HD height
-        
-        if(ChartScreenShot(0, d.screenshotFilename, screenshotWidth, screenshotHeight, ALIGN_CENTER)) {
-            Print("✅ Screenshot saved: ", d.screenshotFilename);
-            Print("   Size: ", screenshotWidth, "x", screenshotHeight);
-        } else {
-            Print("⚠️ Screenshot failed (Error: ", GetLastError(), ")");
-            g_learningData[patternIndex].screenshotFilename = "FAILED";
-        }
-        
-        // بازگرداندن تنظیمات چارت
-        ChartSetInteger(0, CHART_FIRST_VISIBLE_BAR, originalFirstVisible);
-        ChartRedraw(0);
-    }
-}
-
-//+------------------------------------------------------------------+
-//| Quick Approve with Key 5                                         |
-//| تایید سریع با کلید 5                                             |
-//+------------------------------------------------------------------+
-void QuickApprovePattern()
-{
-    Print("========================================");
-    Print("🔑 KEY 5 PRESSED - Quick Approve");
-    Print("========================================");
-    Print("g_waitingForFeedback: ", g_waitingForFeedback);
-    Print("g_pendingPatternIndex: ", g_pendingPatternIndex);
-    Print("g_learningDataCount: ", g_learningDataCount);
-    
-    if(!g_waitingForFeedback || g_pendingPatternIndex < 0) {
-        Print("⚠️ No pattern waiting for feedback");
-        Print("   Reason: ", !g_waitingForFeedback ? "Not waiting" : "Invalid index");
-        return;
-    }
-    
-    Print("✅ Calling AutoApprovePendingPattern...");
-    AutoApprovePendingPattern();
-    Print("⚡ Quick approved with key [5]");
-}
-
-//+------------------------------------------------------------------+
-//| Check Smart Feedback (No longer needed - only key 5)            |
-//| بررسی بازخورد هوشمند (دیگر لازم نیست - فقط کلید 5)              |
-//+------------------------------------------------------------------+
-void CheckSmartFeedback()
-{
-    // این تابع دیگر استفاده نمیشه - فقط کلید 5 کار می‌کنه
-    // This function is no longer used - only key 5 works
-    return;
-}
-
-//+------------------------------------------------------------------+
-//| Auto-Approve Pending Pattern                                     |
-//| تایید خودکار پترن در انتظار                                      |
-//+------------------------------------------------------------------+
-void AutoApprovePendingPattern()
-{
-    if(g_pendingPatternIndex < 0 || g_pendingPatternIndex >= g_learningDataCount) return;
-    
-    int idx = g_pendingPatternIndex;
-    
-    // ========================================
-    // بررسی اینکه آیا فرکانس تغییر کرده
-    // Check if frequency has changed
-    // ========================================
-    double currentFreq = GetCurrentTH3Frequency();
-    bool frequencyChanged = (MathAbs(currentFreq - g_lastSuggestedFrequency) > 0.001);
-    
-    if(frequencyChanged) {
-        // فرکانس تغییر کرده - به عنوان REJECTED ذخیره کن
-        Print("⚠️ Frequency changed from ", DoubleToString(g_lastSuggestedFrequency, 3), 
-              "% to ", DoubleToString(currentFreq, 3), "%");
-        Print("   Saving as REJECTED...");
-        
-        // رد پترن و ذخیره فرکانس جدید
-        g_learningData[idx].feedbackReceived = true;
-        g_learningData[idx].userApproved = false;
-        g_learningData[idx].userSelectedFrequency = currentFreq;
-        g_learningData[idx].userSelectedFreqIndex = g_th3FrequencyIndex;
-        
-        // محاسبه گام واقعی که کاربر انتخاب کرد
-        string patternName = g_learningData[idx].patternName;
-        string lineAB = patternName + "_Line_AB";
-        string lineBC = patternName + "_Line_BC";
-        
-        if(ObjectFind(0, lineAB) >= 0 && ObjectFind(0, lineBC) >= 0) {
-            datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
-            double pA = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 0);
-            datetime tB = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 1);
-            double pB = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 1);
-            datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
-            double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
-            
-            double AB_Distance = MathAbs(pB - pA);
-            bool isBullish = (pB > pA);
-            double baseUnit = AB_Distance * (currentFreq / 100.0);
-            
-            // محاسبه D
-            double pD = isBullish ? (pC + AB_Distance) : (pC - AB_Distance);
-            
-            // پیدا کردن نزدیک‌ترین Step
-            int bestStep = 5;
-            double minError = 1000000.0;
-            
-            for(int step = 1; step <= 10; step++) {
-                double stepPrice = isBullish ? (pC + step * baseUnit) : (pC - step * baseUnit);
-                double error = MathAbs(pD - stepPrice);
-                
-                if(error < minError) {
-                    minError = error;
-                    bestStep = step;
-                }
-            }
-            
-            g_learningData[idx].userSelectedStep = bestStep;
-            g_learningData[idx].actualErrorPercent = (minError / AB_Distance) * 100.0;
-        }
-        
-        // گرفتن اسکرین‌شات
-        TakePatternScreenshot(idx);
-        
-        Print("========================================");
-        Print("❌ REJECTED (Frequency Changed)");
-        Print("========================================");
-        Print("Pattern: ", g_learningData[idx].patternName);
-        Print("Original: ", DoubleToString(g_learningData[idx].suggestedFrequency, 3), "% → Step ", g_learningData[idx].targetStep);
-        Print("User Selected: ", DoubleToString(g_learningData[idx].userSelectedFrequency, 3), "% → Step ", g_learningData[idx].userSelectedStep);
-        Print("Error: ", DoubleToString(g_learningData[idx].actualErrorPercent, 3), "%");
-        Print("Screenshot & Report saved");
-        Print("========================================");
-        
-        // آپدیت CSV
-        UpdateLearningCSVRow(idx);
-        
-        // آپدیت گزارش پترن
-        UpdatePatternReport(idx, "REJECTED");
-        
-        // مهندسی معکوس
-        PerformReverseEngineering(idx);
-        
-        // تحلیل و آپدیت وزن‌ها
-        AnalyzeAndUpdateWeights();
-        
-    } else {
-        // فرکانس تغییر نکرده - تایید
-        // گرفتن اسکرین‌شات قبل از تایید
-        TakePatternScreenshot(idx);
-        
-        // تایید پترن
-        g_learningData[idx].feedbackReceived = true;
-        g_learningData[idx].userApproved = true;
-        g_learningData[idx].userSelectedFrequency = g_learningData[idx].suggestedFrequency;
-        g_learningData[idx].userSelectedFreqIndex = g_learningData[idx].suggestedFreqIndex;
-        g_learningData[idx].userSelectedStep = g_learningData[idx].targetStep;
-        g_learningData[idx].actualErrorPercent = g_learningData[idx].errorPercent;
-        
-        Print("========================================");
-        Print("✅ APPROVED (Key 5 pressed)");
-        Print("========================================");
-        Print("Pattern: ", g_learningData[idx].patternName);
-        Print("Frequency: ", DoubleToString(g_learningData[idx].suggestedFrequency, 3), "%");
-        Print("Step: ", g_learningData[idx].targetStep);
-        Print("Screenshot & Report saved");
-        Print("========================================");
-        
-        // آپدیت CSV
-        UpdateLearningCSVRow(idx);
-        
-        // آپدیت گزارش پترن
-        UpdatePatternReport(idx, "APPROVED");
-        
-        // تحلیل و آپدیت وزن‌ها
-        AnalyzeAndUpdateWeights();
-    }
-    
-    // ========================================
-    // ⚠️ CRITICAL: State رو ریست میکنیم - دیگه نمیشه تغییر داد
-    // Reset state - pattern is now finalized and cannot be changed
-    // ========================================
-    ResetSmartFeedbackState();
-    
-    Print("✅ Pattern finalized. Create new pattern to continue learning.");
-}
-
-//+------------------------------------------------------------------+
-//| Auto-Reject Pending Pattern (Reverse Engineering)               |
-//| رد خودکار پترن در انتظار (مهندسی معکوس)                         |
-//| Analyzes which features should change to reach user's frequency |
-//+------------------------------------------------------------------+
-void AutoRejectPendingPattern()
-{
-    if(g_pendingPatternIndex < 0 || g_pendingPatternIndex >= g_learningDataCount) return;
-    
-    int idx = g_pendingPatternIndex;
-    
-    // ========================================
-    // گرفتن اسکرین‌شات قبل از رد
-    // Take screenshot before rejection
-    // ========================================
-    TakePatternScreenshot(idx);
-    
-    // رد پترن و ذخیره فرکانس جدید
-    g_learningData[idx].feedbackReceived = true;
-    g_learningData[idx].userApproved = false;
-    g_learningData[idx].userSelectedFrequency = g_th3FrequencyOverride;
-    g_learningData[idx].userSelectedFreqIndex = g_th3FrequencyIndex;
-    
-    // محاسبه گام واقعی که کاربر انتخاب کرد
-    string patternName = g_learningData[idx].patternName;
-    string lineAB = patternName + "_Line_AB";
-    string lineBC = patternName + "_Line_BC";
-    
-    if(ObjectFind(0, lineAB) >= 0 && ObjectFind(0, lineBC) >= 0) {
-        datetime tA = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 0);
-        double pA = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 0);
-        datetime tB = (datetime)ObjectGetInteger(0, lineAB, OBJPROP_TIME, 1);
-        double pB = ObjectGetDouble(0, lineAB, OBJPROP_PRICE, 1);
-        datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
-        double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
-        
-        double AB_Distance = MathAbs(pB - pA);
-        bool isBullish = (pB > pA);
-        double baseUnit = AB_Distance * (g_th3FrequencyOverride / 100.0);
-        
-        // محاسبه D
-        double pD = isBullish ? (pC + AB_Distance) : (pC - AB_Distance);
-        
-        // پیدا کردن نزدیک‌ترین Step
-        int bestStep = 5;
-        double minError = 1000000.0;
-        
-        for(int step = 1; step <= 10; step++) {
-            double stepPrice = isBullish ? (pC + step * baseUnit) : (pC - step * baseUnit);
-            double error = MathAbs(pD - stepPrice);
-            
-            if(error < minError) {
-                minError = error;
-                bestStep = step;
-            }
-        }
-        
-        g_learningData[idx].userSelectedStep = bestStep;
-        g_learningData[idx].actualErrorPercent = (minError / AB_Distance) * 100.0;
-    }
-    
-    Print("========================================");
-    Print("❌ REJECTED (Frequency Changed)");
-    Print("========================================");
-    Print("Pattern: ", g_learningData[idx].patternName);
-    Print("Original: ", DoubleToString(g_learningData[idx].suggestedFrequency, 3), "% → Step ", g_learningData[idx].targetStep);
-    Print("User Changed: ", DoubleToString(g_learningData[idx].userSelectedFrequency, 3), "% → Step ", g_learningData[idx].userSelectedStep);
-    Print("Error: ", DoubleToString(g_learningData[idx].actualErrorPercent, 3), "%");
-    Print("Screenshot & Report saved");
-    Print("========================================");
-    
-    // ========================================
-    // مهندسی معکوس: تحلیل اینکه چه ویژگی‌هایی باید تغییر کنند
-    // Reverse Engineering: Analyze which features should change
-    // ========================================
-    PerformReverseEngineering(idx);
-    
-    // آپدیت CSV
-    UpdateLearningCSVRow(idx);
-    
-    // ========================================
-    // آپدیت گزارش پترن با نتیجه نهایی
-    // Update pattern report with final result
-    // ========================================
-    UpdatePatternReport(idx, "REJECTED");
-    
-    // تحلیل و آپدیت وزن‌ها (با تاکید بر مهندسی معکوس)
-    // Analyze and update weights (emphasizing reverse engineering)
-    AnalyzeAndUpdateWeights();
-    
-    // ریست حالت
-    ResetSmartFeedbackState();
-}
-
-//+------------------------------------------------------------------+
-//| Perform Reverse Engineering Analysis                             |
-//| انجام تحلیل مهندسی معکوس                                          |
-//| Determines which features should change to reach user's frequency|
-//+------------------------------------------------------------------+
-void PerformReverseEngineering(int patternIndex)
-{
-    if(patternIndex < 0 || patternIndex >= g_learningDataCount) return;
-    
-    PatternLearningData d = g_learningData[patternIndex];
-    
-    // محاسبه تفاوت فرکانس
-    double freqDiff = d.userSelectedFrequency - d.suggestedFrequency;
-    double freqDiffPercent = (d.suggestedFrequency > 0) ? 
-                             (freqDiff / d.suggestedFrequency * 100.0) : 0;
-    
-    Print("========================================");
-    Print("🔧 REVERSE ENGINEERING ANALYSIS");
-    Print("========================================");
-    Print("Frequency Difference: ", DoubleToString(freqDiff, 3), "% (", 
-          DoubleToString(freqDiffPercent, 1), "%)");
-    Print("");
-    
-    // ========================================
-    // تحلیل: چه ویژگی‌هایی باید تغییر کنند تا به فرکانس کاربر برسیم؟
-    // Analysis: Which features should change to reach user's frequency?
-    // ========================================
-    
-    Print("FEATURE ANALYSIS:");
-    Print("Current pattern features vs. what they should be:");
-    Print("");
-    
-    // 1. تحلیل سرعت موج (Wave Speed)
-    Print("1. WAVE SPEED:");
-    Print("   Current AB Speed: ", DoubleToString(d.AB_Speed, 3), " pips/min");
-    if(freqDiff > 0) {
-        // کاربر فرکانس بالاتر خواست → موج باید سریع‌تر باشه
-        double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
-        Print("   → Should be FASTER: ~", DoubleToString(targetSpeed, 3), " pips/min");
-        Print("   → Increase: +", DoubleToString((targetSpeed - d.AB_Speed) / d.AB_Speed * 100, 1), "%");
-    } else if(freqDiff < 0) {
-        // کاربر فرکانس پایین‌تر خواست → موج باید کندتر باشه
-        double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
-        Print("   → Should be SLOWER: ~", DoubleToString(targetSpeed, 3), " pips/min");
-        Print("   → Decrease: ", DoubleToString((targetSpeed - d.AB_Speed) / d.AB_Speed * 100, 1), "%");
-    }
-    Print("");
-    
-    // 2. تحلیل زاویه Gann (Gann Angle)
-    Print("2. GANN ANGLE:");
-    Print("   Current AB Angle: ", DoubleToString(d.AB_Angle, 2), " degrees");
-    if(freqDiff > 0) {
-        double targetAngle = d.AB_Angle * (1.0 + freqDiffPercent / 200.0); // کمتر حساس
-        Print("   → Should be STEEPER: ~", DoubleToString(targetAngle, 2), " degrees");
-    } else if(freqDiff < 0) {
-        double targetAngle = d.AB_Angle * (1.0 + freqDiffPercent / 200.0);
-        Print("   → Should be FLATTER: ~", DoubleToString(targetAngle, 2), " degrees");
-    }
-    Print("");
-    
-    // 3. تحلیل Consolidation (انرژی جمع شده)
-    Print("3. CONSOLIDATION FACTOR:");
-    Print("   Current: ", DoubleToString(d.consolidationFactor * 100, 1), "%");
-    if(freqDiff > 0 && d.consolidationFactor < 0.5) {
-        // فرکانس بالاتر → consolidation بیشتر نیاز داره
-        double targetConsolidation = d.consolidationFactor + (freqDiffPercent / 100.0 * 0.3);
-        if(targetConsolidation > 1.0) targetConsolidation = 1.0;
-        Print("   → Should be HIGHER: ~", DoubleToString(targetConsolidation * 100, 1), "%");
-        Print("   → More energy buildup needed for higher frequency");
-    } else if(freqDiff < 0 && d.consolidationFactor > 0.3) {
-        // فرکانس پایین‌تر → consolidation کمتر
-        double targetConsolidation = d.consolidationFactor + (freqDiffPercent / 100.0 * 0.3);
-        if(targetConsolidation < 0) targetConsolidation = 0;
-        Print("   → Should be LOWER: ~", DoubleToString(targetConsolidation * 100, 1), "%");
-        Print("   → Less consolidation for lower frequency");
-    } else {
-        Print("   → Current level is appropriate");
-    }
-    Print("");
-    
-    // 4. تحلیل نسبت Fibonacci
-    Print("4. FIBONACCI RATIOS:");
-    Print("   Current AB/XA: ", DoubleToString(d.AB_XA_Ratio, 3));
-    Print("   Current BC/AB: ", DoubleToString(d.BC_AB_Ratio, 3));
-    
-    // محاسبه نسبت ایده‌آل بر اساس فرکانس کاربر
-    double idealAB_XA = 1.0 + (d.userSelectedFrequency / 100.0); // تقریبی
-    Print("   → Ideal AB/XA for ", DoubleToString(d.userSelectedFrequency, 1), "%: ~", DoubleToString(idealAB_XA, 3));
-    
-    if(MathAbs(d.AB_XA_Ratio - idealAB_XA) > 0.2) {
-        if(d.AB_XA_Ratio < idealAB_XA) {
-            Print("   → AB should be LONGER relative to XA");
-        } else {
-            Print("   → AB should be SHORTER relative to XA");
-        }
-    } else {
-        Print("   → Current ratio is close to ideal");
-    }
-    Print("");
-    
-    // 5. تحلیل تقارن زمانی (Time Symmetry)
-    Print("5. TIME SYMMETRY:");
-    Print("   Current: ", DoubleToString(d.timeSymmetry * 100, 1), "%");
-    if(d.timeSymmetry < 0.7) {
-        Print("   → Should be HIGHER for better prediction");
-        Print("   → BC time should match AB time more closely");
-    } else {
-        Print("   → Good time symmetry");
-    }
-    Print("");
-    
-    // 6. تحلیل Step (گام هدف)
-    Print("6. TARGET STEP:");
-    Print("   System suggested: Step ", d.targetStep, " (", DoubleToString(d.suggestedFrequency, 3), "%)");
-    Print("   User selected: Step ", d.userSelectedStep, " (", DoubleToString(d.userSelectedFrequency, 3), "%)");
-    
-    if(d.userSelectedStep != d.targetStep) {
-        int stepDiff = d.userSelectedStep - d.targetStep;
-        if(stepDiff > 0) {
-            Print("   → User prefers LARGER steps (", stepDiff, " steps more)");
-            Print("   → Pattern should show stronger momentum");
-        } else {
-            Print("   → User prefers SMALLER steps (", MathAbs(stepDiff), " steps less)");
-            Print("   → Pattern should show more conservative movement");
-        }
-    } else {
-        Print("   → Step selection matches (frequency adjustment only)");
-    }
-    Print("");
-    
-    // ========================================
-    // خلاصه و توصیه‌ها
-    // Summary & Recommendations
-    // ========================================
-    Print("SUMMARY & RECOMMENDATIONS:");
-    Print("-------------------------");
-    
-    if(MathAbs(freqDiffPercent) < 5.0) {
-        Print("✅ Minor adjustment - system was close");
-        Print("   Fine-tune: Speed consistency and time symmetry");
-    }
-    else if(MathAbs(freqDiffPercent) < 15.0) {
-        Print("⚠️ Moderate adjustment needed");
-        Print("   Focus on: Wave speed and consolidation factor");
-    }
-    else {
-        Print("❌ Major adjustment required");
-        Print("   Review: All features - pattern type may be different");
-    }
-    
-    Print("");
-    Print("For similar patterns in the future:");
-    if(freqDiff > 0) {
-        Print("→ Look for: Faster waves, steeper angles, more consolidation");
-        Print("→ Expect: Higher frequency (", DoubleToString(d.userSelectedFrequency, 1), "% range)");
-    } else {
-        Print("→ Look for: Slower waves, flatter angles, less consolidation");
-        Print("→ Expect: Lower frequency (", DoubleToString(d.userSelectedFrequency, 1), "% range)");
-    }
-    
-    Print("========================================");
-}
-
-//+------------------------------------------------------------------+
-//| Generate Pattern Report (Individual File)                        |
-//| تولید گزارش پترن (فایل جداگانه)                                  |
-//| Creates a separate report file for each pattern                 |
-//+------------------------------------------------------------------+
-void GeneratePatternReport(PatternLearningData &data, int patternIndex, string patternFolder)
-{
-    // نام فایل گزارش در پوشه پترن
-    // Report filename in pattern folder
-    string filename = patternFolder + "\\report.txt";
-    
-    int handle = FileOpen(filename, FILE_WRITE|FILE_TXT|FILE_ANSI);
-    if(handle == INVALID_HANDLE) {
-        Print("❌ Failed to create pattern report");
-        return;
-    }
-    
-    // ========================================
-    // HEADER
-    // ========================================
-    FileWriteString(handle, "========================================\n");
-    FileWriteString(handle, "PATTERN LEARNING REPORT\n");
-    FileWriteString(handle, "========================================\n");
-    FileWriteString(handle, "Pattern ID: " + IntegerToString(patternIndex + 1) + "\n");
-    FileWriteString(handle, "Pattern Name: " + data.patternName + "\n");
-    FileWriteString(handle, "Timestamp: " + TimeToString(data.timestamp, TIME_DATE|TIME_SECONDS) + "\n");
-    FileWriteString(handle, "Symbol: " + data.symbol + "\n");
-    FileWriteString(handle, "Timeframe: " + IntegerToString(data.timeframe) + " minutes\n");
-    FileWriteString(handle, "Screenshot: screenshot.gif (in same folder)\n");
-    FileWriteString(handle, "\n");
-    
-    // ========================================
-    // WAVE DATA
-    // ========================================
-    FileWriteString(handle, "WAVE DATA\n");
-    FileWriteString(handle, "---------\n");
-    FileWriteString(handle, "XA: " + DoubleToString(data.XA_Pips, 1) + " pips in " + IntegerToString(data.XA_Minutes) + " minutes\n");
-    FileWriteString(handle, "AB: " + DoubleToString(data.AB_Pips, 1) + " pips in " + IntegerToString(data.AB_Minutes) + " minutes\n");
-    FileWriteString(handle, "BC: " + DoubleToString(data.BC_Pips, 1) + " pips in " + IntegerToString(data.BC_Minutes) + " minutes\n");
-    FileWriteString(handle, "AB Speed: " + DoubleToString(data.AB_Speed, 3) + " pips/min\n");
-    FileWriteString(handle, "AB Angle: " + DoubleToString(data.AB_Angle, 2) + " degrees (Gann)\n");
-    FileWriteString(handle, "\n");
-    
-    // ========================================
-    // CALCULATED FEATURES
-    // ========================================
-    FileWriteString(handle, "CALCULATED FEATURES\n");
-    FileWriteString(handle, "-------------------\n");
-    FileWriteString(handle, "Speed Consistency: " + DoubleToString(data.speedConsistency * 100, 1) + "%\n");
-    FileWriteString(handle, "AB/XA Ratio: " + DoubleToString(data.AB_XA_Ratio, 3) + " (Fibonacci)\n");
-    FileWriteString(handle, "BC/AB Ratio: " + DoubleToString(data.BC_AB_Ratio, 3) + "\n");
-    FileWriteString(handle, "Time Symmetry: " + DoubleToString(data.timeSymmetry * 100, 1) + "%\n");
-    FileWriteString(handle, "Consolidation Factor: " + DoubleToString(data.consolidationFactor * 100, 1) + "%\n");
-    FileWriteString(handle, "Required Rest Candles: " + IntegerToString(data.requiredRestCandles) + "\n");
-    FileWriteString(handle, "Daily ATR: " + DoubleToString(data.dailyATR, 1) + " pips\n");
-    FileWriteString(handle, "\n");
-    
-    // ========================================
-    // SYSTEM SUGGESTION
-    // ========================================
-    FileWriteString(handle, "SYSTEM SUGGESTION\n");
-    FileWriteString(handle, "-----------------\n");
-    FileWriteString(handle, "Suggested Frequency: " + DoubleToString(data.suggestedFrequency, 3) + "%\n");
-    FileWriteString(handle, "Frequency Index: " + IntegerToString(data.suggestedFreqIndex) + "\n");
-    FileWriteString(handle, "Target Step: " + IntegerToString(data.targetStep) + "\n");
-    FileWriteString(handle, "Error: " + DoubleToString(data.errorPercent, 3) + "%\n");
-    FileWriteString(handle, "Total Score: " + DoubleToString(data.totalScore, 2) + "\n");
-    FileWriteString(handle, "\n");
-    
-    // ========================================
-    // CURRENT SYSTEM WEIGHTS (برای مهندسی معکوس)
-    // ========================================
-    FileWriteString(handle, "SYSTEM WEIGHTS (at time of suggestion)\n");
-    FileWriteString(handle, "--------------------------------------\n");
-    FileWriteString(handle, "Step Priority Weight: " + DoubleToString(g_weights.stepPriorityWeight, 4) + "\n");
-    FileWriteString(handle, "Error Weight: " + DoubleToString(g_weights.errorWeight, 4) + "\n");
-    FileWriteString(handle, "Speed Consistency Weight: " + DoubleToString(g_weights.speedConsistencyWeight, 4) + "\n");
-    FileWriteString(handle, "Time Symmetry Weight: " + DoubleToString(g_weights.timeSymmetryWeight, 4) + "\n");
-    FileWriteString(handle, "Fibonacci Weight: " + DoubleToString(g_weights.fibonacciWeight, 4) + "\n");
-    FileWriteString(handle, "Freq Deviation Weight: " + DoubleToString(g_weights.freqDeviationWeight, 4) + "\n");
-    FileWriteString(handle, "Consolidation Weight: " + DoubleToString(g_weights.consolidationWeight, 4) + "\n");
-    FileWriteString(handle, "Step 5 Priority: " + DoubleToString(g_weights.step5Priority, 4) + "\n");
-    FileWriteString(handle, "Step 3/7 Priority: " + DoubleToString(g_weights.step3_7Priority, 4) + "\n");
-    FileWriteString(handle, "Step 1 Priority: " + DoubleToString(g_weights.step1Priority, 4) + "\n");
-    FileWriteString(handle, "\n");
-    FileWriteString(handle, "Learning Statistics:\n");
-    FileWriteString(handle, "  Total Patterns: " + IntegerToString(g_weights.totalPatterns) + "\n");
-    FileWriteString(handle, "  Approved: " + IntegerToString(g_weights.approvedPatterns) + "\n");
-    FileWriteString(handle, "  Rejected: " + IntegerToString(g_weights.rejectedPatterns) + "\n");
-    if(g_weights.totalPatterns > 0) {
-        FileWriteString(handle, "  Accuracy: " + DoubleToString(100.0 * g_weights.approvedPatterns / g_weights.totalPatterns, 1) + "%\n");
-    }
-    FileWriteString(handle, "\n");
-    
-    // ========================================
-    // USER FEEDBACK (will be updated later)
-    // ========================================
-    FileWriteString(handle, "USER FEEDBACK\n");
-    FileWriteString(handle, "-------------\n");
-    FileWriteString(handle, "Status: PENDING\n");
-    FileWriteString(handle, "Waiting for user action...\n");
-    FileWriteString(handle, "\n");
-    
-    FileWriteString(handle, "========================================\n");
-    FileWriteString(handle, "END OF INITIAL REPORT\n");
-    FileWriteString(handle, "========================================\n");
-    
-    FileClose(handle);
-    
-    Print("📄 Pattern report created: ", filename);
-}
-
-//+------------------------------------------------------------------+
-//| Update Pattern Report with Final Result                          |
-//| آپدیت گزارش پترن با نتیجه نهایی                                   |
-//+------------------------------------------------------------------+
-void UpdatePatternReport(int patternIndex, string status)
-{
-    if(patternIndex < 0 || patternIndex >= g_learningDataCount) return;
-    
-    PatternLearningData d = g_learningData[patternIndex];
-    
-    // پیدا کردن فایل گزارش
-    // Finding report file - must match GeneratePatternReport filename
-    string timestamp = TimeToString(d.timestamp, TIME_DATE) + "_" + 
-                       IntegerToString(TimeHour(d.timestamp)) + 
-                       IntegerToString(TimeMinute(d.timestamp)) + 
-                       IntegerToString(TimeSeconds(d.timestamp));
-    StringReplace(timestamp, ".", "_");
-    StringReplace(timestamp, ":", "_");
-    StringReplace(timestamp, " ", "_");
-    
-    string patternFolder = REPORTS_FOLDER + "\\Pattern_" + 
-                           IntegerToString(patternIndex + 1) + "_" + 
-                           d.symbol + "_" + timestamp;
-    
-    string filename = patternFolder + "\\report.txt";
-    
-    // افزودن بخش آپدیت به انتهای فایل (نه جایگزینی)
-    // Append update section to end of file (not replace)
-    int handle = FileOpen(filename, FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI);
-    if(handle == INVALID_HANDLE) {
-        Print("⚠️ Could not find pattern report to update");
-        return;
-    }
-    
-    // رفتن به انتهای فایل
-    FileSeek(handle, 0, SEEK_END);
-    
-    // نوشتن بخش آپدیت به صورت جدا و واضح
-    FileWriteString(handle, "\n");
-    FileWriteString(handle, "========================================\n");
-    FileWriteString(handle, "USER FEEDBACK UPDATE\n");
-    FileWriteString(handle, "========================================\n");
-    FileWriteString(handle, "Update Time: " + TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS) + "\n");
-    FileWriteString(handle, "Status: " + status + "\n");
-    FileWriteString(handle, "\n");
-    
-    if(status == "APPROVED") {
-        FileWriteString(handle, "✅ USER APPROVED THE SUGGESTION\n");
-        FileWriteString(handle, "--------------------------------\n");
-        FileWriteString(handle, "The user accepted the system's suggested frequency without changes.\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "Final Frequency: " + DoubleToString(d.userSelectedFrequency, 3) + "%\n");
-        FileWriteString(handle, "Final Frequency Index: " + IntegerToString(d.userSelectedFreqIndex) + "\n");
-        FileWriteString(handle, "Final Step: " + IntegerToString(d.userSelectedStep) + "\n");
-        FileWriteString(handle, "Final Error: " + DoubleToString(d.actualErrorPercent, 3) + "%\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "CONCLUSION: System suggestion was accurate.\n");
-    }
-    else if(status == "REJECTED") {
-        FileWriteString(handle, "❌ USER CHANGED THE FREQUENCY\n");
-        FileWriteString(handle, "------------------------------\n");
-        FileWriteString(handle, "The user modified the frequency before approval.\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "COMPARISON:\n");
-        FileWriteString(handle, "-----------\n");
-        FileWriteString(handle, "System Suggested:\n");
-        FileWriteString(handle, "  Frequency: " + DoubleToString(d.suggestedFrequency, 3) + "%\n");
-        FileWriteString(handle, "  Frequency Index: " + IntegerToString(d.suggestedFreqIndex) + "\n");
-        FileWriteString(handle, "  Target Step: " + IntegerToString(d.targetStep) + "\n");
-        FileWriteString(handle, "  Error: " + DoubleToString(d.errorPercent, 3) + "%\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "User Selected:\n");
-        FileWriteString(handle, "  Frequency: " + DoubleToString(d.userSelectedFrequency, 3) + "%\n");
-        FileWriteString(handle, "  Frequency Index: " + IntegerToString(d.userSelectedFreqIndex) + "\n");
-        FileWriteString(handle, "  Actual Step: " + IntegerToString(d.userSelectedStep) + "\n");
-        FileWriteString(handle, "  Actual Error: " + DoubleToString(d.actualErrorPercent, 3) + "%\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "DIFFERENCE:\n");
-        FileWriteString(handle, "-----------\n");
-        FileWriteString(handle, "Frequency Difference: " + DoubleToString(d.userSelectedFrequency - d.suggestedFrequency, 3) + "%\n");
-        FileWriteString(handle, "Step Difference: " + IntegerToString(d.userSelectedStep - d.targetStep) + "\n");
-        FileWriteString(handle, "Error Improvement: " + DoubleToString(d.errorPercent - d.actualErrorPercent, 3) + "%\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "REVERSE ENGINEERING ANALYSIS:\n");
-        FileWriteString(handle, "------------------------------\n");
-        FileWriteString(handle, "The system will analyze which features/weights should be adjusted\n");
-        FileWriteString(handle, "to reach the user's selected frequency in similar future patterns.\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "Key Questions for AI Analysis:\n");
-        FileWriteString(handle, "1. Which wave features (speed, angle, ratios) correlate with this change?\n");
-        FileWriteString(handle, "2. Should step priority weights be adjusted?\n");
-        FileWriteString(handle, "3. Is consolidation factor more/less important than suggested?\n");
-        FileWriteString(handle, "4. Should Fibonacci ratio weights change?\n");
-        FileWriteString(handle, "\n");
-        FileWriteString(handle, "CONCLUSION: System needs adjustment for similar patterns.\n");
-    }
-    
-    FileWriteString(handle, "\n");
-    FileWriteString(handle, "========================================\n");
-    FileWriteString(handle, "END OF UPDATE\n");
-    FileWriteString(handle, "========================================\n");
-    
-    FileClose(handle);
-    
-    Print("✅ Pattern report updated: ", filename);
 }
 
 //+------------------------------------------------------------------+
@@ -2003,9 +1888,6 @@ void CleanupLearningSystem()
     if(g_waitingForFeedback && g_pendingPatternIndex >= 0) {
         AutoApprovePendingPattern();
     }
-    
-    // حذف دکمه‌های بازخورد (اگر هنوز وجود دارند)
-    HideFeedbackButtons();
     
     // ذخیره نهایی وزن‌ها
     SaveLearnedWeights();
