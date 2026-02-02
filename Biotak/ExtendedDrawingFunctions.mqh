@@ -2345,7 +2345,12 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         return;  // Abort if initialization failed
     }
     
-    while(drawnAbove < effectiveMaxAbove) {
+    // SECURITY FIX: Add iteration limit to prevent infinite loops
+    int maxIterations = effectiveMaxAbove * 2;  // Safety margin
+    int iterations = 0;
+    
+    while(drawnAbove < effectiveMaxAbove && iterations < maxIterations) {
+        iterations++;
         double dist = stepDistances[logicalStep % 2];
         cumulative += dist;
         logicalStep++;
@@ -2471,7 +2476,12 @@ void DrawSSLSLevels(const string objectPrefix, const double midpointPrice,
         return;  // Abort if initialization failed
     }
     
-    while(drawnBelow < effectiveMaxBelow) {
+    // SECURITY FIX: Add iteration limit to prevent infinite loops
+    maxIterations = effectiveMaxBelow * 2;  // Safety margin
+    iterations = 0;
+    
+    while(drawnBelow < effectiveMaxBelow && iterations < maxIterations) {
+        iterations++;
         double dist = stepDistances[logicalStep % 2];
         cumulative += dist;
         logicalStep++;
@@ -2744,7 +2754,12 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical high boundary
-    while(drawnAbove < effectiveMaxAbove && (isCustomPriceMode || priceAbove <= g_highestHigh)) {
+    // SECURITY FIX: Add iteration limit
+    int maxIterations = effectiveMaxAbove * 2;
+    int iterations = 0;
+    
+    while(drawnAbove < effectiveMaxAbove && (isCustomPriceMode || priceAbove <= g_highestHigh) && iterations < maxIterations) {
+        iterations++;
         bool isM = (logicalStep % 3 == 0); // Every 3rd level is M
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 270)
@@ -2863,7 +2878,12 @@ void DrawMLevels(const string objectPrefix, const double midpointPrice, const do
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical low boundary
-    while(drawnBelow < effectiveMaxBelow && (isCustomPriceMode || priceBelow >= g_lowestLow)) {
+    // SECURITY FIX: Add iteration limit
+    maxIterations = effectiveMaxBelow * 2;
+    iterations = 0;
+    
+    while(drawnBelow < effectiveMaxBelow && (isCustomPriceMode || priceBelow >= g_lowestLow) && iterations < maxIterations) {
+        iterations++;
         bool isM2 = (logicalStep % 3 == 0); // Every 3rd level is M
         
         // Check if this step should be drawn (matching Java shouldDrawStep line 297)
@@ -3065,7 +3085,12 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
     double maxPriceLimit = (isCustomPriceMode) ? 0 : g_highestHigh;
     double minPriceLimit = (isCustomPriceMode) ? 0 : g_lowestLow;
     
-    while(drawnAbove < effectiveMaxAbove && (isCustomPriceMode || priceAbove <= maxPriceLimit)) {
+    // SECURITY FIX: Add iteration limit
+    int maxIterations = effectiveMaxAbove * 2;
+    int iterations = 0;
+    
+    while(drawnAbove < effectiveMaxAbove && (isCustomPriceMode || priceAbove <= maxPriceLimit) && iterations < maxIterations) {
+        iterations++;
         // Check if this step should be drawn (matching M Mode logic)
         if(structureEnabled || triggerEnabled) {
             if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
@@ -3167,7 +3192,12 @@ void DrawTHLevelsWithStep(const string objectPrefix, const double midpointPrice,
         return;  // Abort if initialization failed
     }
     
-    while(drawnBelow < effectiveMaxBelow && (isCustomPriceMode || priceBelow >= minPriceLimit) && priceBelow > 0) {
+    // SECURITY FIX: Add iteration limit
+    maxIterations = effectiveMaxBelow * 2;
+    iterations = 0;
+    
+    while(drawnBelow < effectiveMaxBelow && (isCustomPriceMode || priceBelow >= minPriceLimit) && priceBelow > 0 && iterations < maxIterations) {
+        iterations++;
         // Check if this step should be drawn (matching M Mode logic)
         if(structureEnabled || triggerEnabled) {
             if(!ShouldDrawStepOptimized(logicalStep, triggerEnabled, baseMultiplier)) {
@@ -3321,7 +3351,12 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical high boundary
-    while(step <= effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || price <= g_highestHigh)) {
+    // SECURITY FIX: Add iteration limit
+    int maxIterations = effectiveMaxAbove * 2;
+    int iterations = 0;
+    
+    while(step <= effectiveMaxAbove && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || price <= g_highestHigh) && iterations < maxIterations) {
+        iterations++;
         string levelName = objectPrefix + "MEq_Above_" + IntegerToString(step);
         
         // Create the level line
@@ -3384,7 +3419,12 @@ void DrawMEqualLevels(const string objectPrefix, const double midpointPrice, con
     
     // In Custom Price Mode, ignore historical bounds and draw exact count
     // In other modes, respect historical low boundary
-    while(step <= effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || price >= g_lowestLow)) {
+    // SECURITY FIX: Add iteration limit
+    maxIterations = effectiveMaxBelow * 2;
+    iterations = 0;
+    
+    while(step <= effectiveMaxBelow && (g_thStartPointType == TH_START_POINT_CUSTOM_PRICE || price >= g_lowestLow) && iterations < maxIterations) {
+        iterations++;
         string levelName = objectPrefix + "MEq_Below_" + IntegerToString(step);
         
         // Create the level line
@@ -4587,7 +4627,12 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     // SAFETY: Use already calculated viewport boundaries (defined above)
     // currentPrice, historicalRange, viewportTop already declared
     
-    while(levelsAboveCount < safeMaxAbove) {
+    // SECURITY FIX: Add iteration limit to prevent infinite loops
+    int maxIterations = safeMaxAbove * 2;  // Safety margin
+    int iterations = 0;
+    
+    while(levelsAboveCount < safeMaxAbove && iterations < maxIterations) {
+        iterations++;
         double levelPrice = centerPrice + (stepSize * logicalStep);
         
         // SAFETY CHECK: Stop if level is extremely far from current price
@@ -4717,7 +4762,12 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     
     // SAFETY: Use already calculated viewport boundary (viewportBottom defined above)
     
-    while(levelsBelowCount < safeMaxBelow) {
+    // SECURITY FIX: Add iteration limit to prevent infinite loops
+    maxIterations = safeMaxBelow * 2;  // Safety margin
+    iterations = 0;
+    
+    while(levelsBelowCount < safeMaxBelow && iterations < maxIterations) {
+        iterations++;
         double levelPrice = centerPrice - (stepSize * logicalStep);
         
         // SAFETY CHECK: Stop if level is extremely far from current price
@@ -5005,7 +5055,12 @@ void DrawFactorLevels(const string objectPrefix, const double highPrice,
     // FIX: Better bound calculation - use small epsilon relative to step size
     double epsilon = stepSize * 0.001;  // 0.1% of step size
     
-    while(levelNumber < totalLevels) {
+    // SECURITY FIX: Add iteration limit to prevent infinite loops
+    int maxIterations = totalLevels * 2;  // Safety margin
+    int iterations = 0;
+    
+    while(levelNumber < totalLevels && iterations < maxIterations) {
+        iterations++;
         levelNumber++;  // Increment first so we start from 1
         
         // FIX: Calculate price using multiplication (more accurate than accumulation)

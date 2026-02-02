@@ -2518,8 +2518,16 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             // پیدا کردن نام پایه پترن
             int underscorePos = -1;
             
-            // Try different suffixes to extract base name
-            string suffixes[] = {"_Line_AB", "_Line_BC", "_Target_", "_Point_", "_Label_", "_Info", "_Zone"};
+            // Try different suffixes to extract base name (using constants)
+            string suffixes[7];
+            suffixes[0] = TH3_SUFFIX_LINE_AB;
+            suffixes[1] = TH3_SUFFIX_LINE_BC;
+            suffixes[2] = TH3_SUFFIX_TARGET;
+            suffixes[3] = TH3_SUFFIX_POINT;
+            suffixes[4] = TH3_SUFFIX_LABEL;
+            suffixes[5] = TH3_SUFFIX_INFO;
+            suffixes[6] = TH3_SUFFIX_ZONE;
+            
             for(int s = 0; s < ArraySize(suffixes); s++) {
                 int pos = StringFind(baseName, suffixes[s]);
                 if(pos > 0) {

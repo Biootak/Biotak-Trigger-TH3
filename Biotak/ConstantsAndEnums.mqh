@@ -559,5 +559,18 @@ enum ENUM_ZONE_ERROR {
     ZONE_ERROR_INVALID_HEIGHT = 2,    // ارتفاع نامعتبر
     ZONE_ERROR_EQUAL_PRICES = 3,      // قیمت‌های برابر
     ZONE_ERROR_INVERTED_BOUNDS = 4,   // مرزهای معکوس (top < bottom)
-    ZONE_ERROR_OUT_OF_RANGE = 5       // خارج از محدوده معقول
+    ZONE_ERROR_OUT_OF_RANGE = 5,      // خارج از محدوده معقول
+    ZONE_ERROR_INVALID_TIMEFRAME = 6  // تایم‌فریم نامعتبر
 };
+
+//+------------------------------------------------------------------+
+//| TH3 Object Name Suffixes (Magic Numbers Elimination)            |
+//| پسوندهای نام اشیاء TH3 (حذف Magic Numbers)                       |
+//+------------------------------------------------------------------+
+const string TH3_SUFFIX_LINE_AB = "_Line_AB";
+const string TH3_SUFFIX_LINE_BC = "_Line_BC";
+const string TH3_SUFFIX_TARGET = "_Target_";
+const string TH3_SUFFIX_POINT = "_Point_";
+const string TH3_SUFFIX_LABEL = "_Label_";
+const string TH3_SUFFIX_INFO = "_Info";
+const string TH3_SUFFIX_ZONE = "_Zone";

@@ -351,9 +351,7 @@ void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
     ClearAllModeLabels();
     
     // CRITICAL FIX: Don't show label if indicator is hidden
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
-    if(isHidden) return; // Don't show mode labels when hidden
+    if(IsIndicatorHidden()) return; // Don't show mode labels when hidden
     
     // GOLD FIX: Check if object exists before creating
     if(ObjectFind(0, g_basisModeLabelName) < 0) {
@@ -400,9 +398,7 @@ void UpdateFactorLabel(double factorValue) {
     ClearAllModeLabels();
     
     // CRITICAL FIX: Don't show label if indicator is hidden
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-    bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
-    if(isHidden) return; // Don't show mode labels when hidden
+    if(IsIndicatorHidden()) return; // Don't show mode labels when hidden
     
     // Calculate step size for display
     double stepSize = 0;

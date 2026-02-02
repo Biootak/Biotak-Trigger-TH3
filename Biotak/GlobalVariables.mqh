@@ -126,6 +126,16 @@ struct LabelPosition {
 LabelPosition g_labelPositions[];
 
 //+------------------------------------------------------------------+
+//| Check if Indicator is Hidden (Helper Function)                   |
+//| بررسی مخفی بودن اندیکاتور (تابع کمکی)                            |
+//| REFACTORING: Extracted from repeated code blocks                |
+//+------------------------------------------------------------------+
+bool IsIndicatorHidden() {
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    return GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+}
+
+//+------------------------------------------------------------------+
 //| Sanitize Symbol Name for GlobalVariable Usage                    |
 //| پاکسازی نام سیمبل برای استفاده در GlobalVariable                 |
 //| CRITICAL FIX: Prevents collision and injection-like issues      |

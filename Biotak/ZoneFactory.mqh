@@ -193,9 +193,30 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
             return result;
         }
         
-        // FIX BUG #13: Validate PeriodSeconds
+        // CRITICAL FIX: Validate PeriodSeconds before use
         int periodSeconds = PeriodSeconds(Period());
         if(periodSeconds <= 0) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ CreateZone: Invalid PeriodSeconds=", periodSeconds, " for Period=", Period());
+            #endif
+            result.success = false;
+            result.errorCode = ZONE_ERROR_INVALID_PRICES;
+            result.errorMessage = "Invalid timeframe period";
+            return result;
+        }
+        
+        // Additional validation: Check for reasonable period
+        if(periodSeconds > 2592000) {  // 30 days in seconds
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ CreateZone: Suspiciously large PeriodSeconds=", periodSeconds);
+            #endif
+        }
+        
+        // Now safe to use periodSeconds
+        datetime calculatedEndTime = startTime + (periodSeconds * 10000);
+        
+        // Validate endTime is reasonable
+        if(calculatedEndTime <= startTime) {
             result.errorMessage = StringFormat("Invalid PeriodSeconds: %d", periodSeconds);
             result.errorCode = ERR_ZONE_RENDER_FAILED;
             return result;
