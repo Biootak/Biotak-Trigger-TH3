@@ -3,11 +3,11 @@
 //+------------------------------------------------------------------+
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link      "@biotak"
-#property version   "3.06"
+#property version   "3.09"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.06 - ATR Basis Support Added"
-#property description "TH/ATR calculation basis toggle with hotkey B"
+#property description "Version 3.09 - GOLD: Security & Performance Audit Complete"
+#property description "Factor Mode with safety checks | Viewport-aware drawing | Memory protection"
 
 // ═══════════════════════════════════════════════════════════════════
 // BUILD CONFIG - Must be first include!

@@ -1,3 +1,8 @@
+//+------------------------------------------------------------------+
+//| Event Handlers - Version 3.09 GOLD                              |
+//| Security & Performance Audit Complete                           |
+//+------------------------------------------------------------------+
+
 int OnInitHandler() {
     // Check if indicator is hidden - if so, hide TH levels but keep TH3 structures
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());

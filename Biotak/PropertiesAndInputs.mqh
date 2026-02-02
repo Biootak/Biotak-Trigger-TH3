@@ -1,10 +1,10 @@
 #property copyright "© Formula by Professor Saeed Khakestar, Indicator by Biotak."
 #property link "@biotak"
-#property version "3.07"
+#property version "3.09"
 #property strict
 #property indicator_chart_window
-#property description "Version 3.07 - Ultimate Refactor: Clean & Optimized"
-#property description "Best logical structure with minimal naming"
+#property description "Version 3.09 - GOLD: Security & Performance Audit Complete"
+#property description "Factor Mode with safety checks | Viewport-aware drawing | Memory protection"
 
 #include "ConstantsAndEnums.mqh"
 
@@ -155,7 +155,7 @@ input group "3.6 Mid-Zones"
 input string Info_MidZone = "Zones inherit color from Structure/Trigger levels";
 input bool inpShowMidZones = true;  // Show Zones
 input ENUM_ZONE_STYLE inpMidZoneStyle = ZONE_STYLE_BOX_FILLED;  // Style
-input int inpMidZoneTransparency = 85;  // Transparency (0-100)
+input int inpMidZoneTransparency = 60;  // Transparency (0-100) - Balanced visibility
 input double inpMidZoneHeightPercent = 12.5;  // Height % (1-100)
 input string Info_MidZone_Height = "12.5% = ±6.25% | 25% = ±12.5% | 50% = ±25%";
 
@@ -213,7 +213,7 @@ input string Group_Separator_TH3Zone = "──── 4.2 TH3 Zone ────";
 input group "4.2 Zone"
 input ENUM_ZONE_STYLE inpTH3ZoneStyle = ZONE_STYLE_LINES;  // Style
 input color inpTH3ZoneColor = clrNONE;  // Color (NONE = Use Target)
-input int inpTH3ZoneTransparency = 90;  // Transparency (0-100)
+input int inpTH3ZoneTransparency = 60;  // Transparency (0-100) - Balanced visibility
 input double inpTH3ZoneHeightPercent = 12.5;  // Height % (1-100)
 input string Info_TH3_Zone_Height = "12.5% = ±6.25% | 25% = ±12.5% | 50% = ±25%";
 input ENUM_LINE_STYLE inpTH3ZoneBorderStyle = STYLE_DOT;  // Border Style
@@ -258,10 +258,10 @@ input string inpLowLineTooltip = "Historical Low";  // Low Tooltip
 input string Group_Separator_TriggerLevels = "──── 5.2 Trigger ────";
 input group "5.2 Trigger"
 input bool inpShowTrigger = false;  // Show Trigger
-input color inpTriggerColor = clrDimGray;  // Color
+input color inpTriggerColor = C'255,140,0';  // Color (Dark Orange - Alert/Trigger color)
 input ENUM_LINE_STYLE inpTriggerStyle = STYLE_DOT;  // Style
 input int inpTriggerWidth = 1;  // Width
-input color inpTriggerLabelColor = clrDimGray;  // Label Color
+input color inpTriggerLabelColor = C'255,140,0';  // Label Color (Dark Orange)
 
 // 5.3 Structure Levels
 input string Group_Separator_StructureLevels = "──── 5.3 Structure ────";
