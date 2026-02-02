@@ -22,10 +22,13 @@
 // - Long Step (LS) = structureTH * 2.0
 
 // GOLD FIX #3: Enhanced epsilon-based validation with proper floating-point comparison
-#define EPSILON_PRICE 1e-10
-#define EPSILON_PERCENTAGE 1e-10
+// Note: EPSILON constants are defined in FloatingPointHelper.mqh
+#ifndef MAX_SAFE_PRICE
 #define MAX_SAFE_PRICE 1000000.0
+#endif
+#ifndef MAX_SAFE_PERCENTAGE
 #define MAX_SAFE_PERCENTAGE 1000.0
+#endif
 
 double CalculateTH(const double price, const int digits, const double percentage) {
     // CRITICAL FIX: Use epsilon for floating-point comparison
@@ -174,9 +177,7 @@ double CalculateSharedPatternStep(const double currentStructure, const double cu
 //| Calculate Factor Step Size                                        |
 //| محاسبه اندازه گام فاکتور                                          |
 //| Simple Formula: Step = (High - Low) / (Factor × 2)               |
-//| Factor=1 → 2 divisions → 1 internal level (midpoint)             |
-//| Factor=2 → 4 divisions → 3 internal levels                       |
-//| Factor=3 → 6 divisions → 5 internal levels                       |
+//| CRITICAL FIX: Complete overflow and division-by-zero protection  |
 //+------------------------------------------------------------------+
 
 // Cache for Factor calculations to avoid recalculation on every tick
@@ -187,11 +188,19 @@ static double s_cachedFactorStepSize = 0;
 static int s_cachedFactorPeriod = 0;  // Track timeframe for cache invalidation
 
 // Tolerance for cache comparison (relative to price)
-#define FACTOR_CACHE_TOLERANCE 0.0000001
+// Note: EPSILON is defined in FloatingPointHelper.mqh as EPSILON_GENERAL
+#ifndef FACTOR_CACHE_TOLERANCE
+#define FACTOR_CACHE_TOLERANCE 1e-9
+#endif
+#ifndef MAX_FACTOR_VALUE
+#define MAX_FACTOR_VALUE 10000.0
+#endif
+#ifndef MIN_FACTOR_VALUE
+#define MIN_FACTOR_VALUE 0.01
+#endif
 
 //+------------------------------------------------------------------+
 //| Invalidate Factor cache (call on timeframe/range change)         |
-//| باطل کردن کش فاکتور (هنگام تغییر تایم‌فریم یا رنج صدا بزن)       |
 //+------------------------------------------------------------------+
 void InvalidateFactorCache() {
     s_cachedFactorHigh = 0;
@@ -208,8 +217,10 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         s_cachedFactorPeriod = Period();
     }
     
-    // SECURITY: Enhanced validation with detailed error messages
-    if(highPrice <= 0.0001 || lowPrice <= 0.0001) {
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #1: Validate prices with epsilon
+    // ═══════════════════════════════════════════════════════════════
+    if(highPrice < EPSILON_PRICE || lowPrice < EPSILON_PRICE) {
         Print("❌ CalculateFactorStepSize: Invalid prices - High=", DoubleToString(highPrice, Digits), 
               ", Low=", DoubleToString(lowPrice, Digits));
         return 0;
@@ -221,7 +232,9 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         return 0;
     }
     
-    // SECURITY: Minimum range check (prevent precision loss)
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #2: Validate range (prevent precision loss)
+    // ═══════════════════════════════════════════════════════════════
     double range = highPrice - lowPrice;
     double minRange = Point * 10; // At least 10 pips
     if(range < minRange) {
@@ -230,19 +243,23 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         return 0;
     }
     
-    // CRITICAL FIX: Validate factor range BEFORE calculation to prevent overflow
-    if(factor < 0.01) {
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #3: Validate factor BEFORE any calculation
+    // ═══════════════════════════════════════════════════════════════
+    if(factor < MIN_FACTOR_VALUE) {
         Print("❌ CalculateFactorStepSize: Factor too small (", DoubleToString(factor, 2), 
-              ") - minimum 0.01 required");
+              ") - minimum ", DoubleToString(MIN_FACTOR_VALUE, 2), " required");
         return 0;
     }
-    if(factor > 10000) {
+    if(factor > MAX_FACTOR_VALUE) {
         Print("❌ CalculateFactorStepSize: Factor too large (", DoubleToString(factor, 2), 
-              ") - maximum 10000 allowed");
+              ") - maximum ", DoubleToString(MAX_FACTOR_VALUE, 2), " allowed");
         return 0;
     }
     
-    // CRITICAL FIX: Check for potential overflow BEFORE multiplication
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #4: Check for potential overflow BEFORE multiplication
+    // ═══════════════════════════════════════════════════════════════
     if(factor > 1000000000.0 / 2.0) {
         Print("❌ CalculateFactorStepSize: Factor would cause overflow in multiplication");
         return 0;
@@ -261,12 +278,14 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         return s_cachedFactorStepSize;
     }
 
-    // Formula: (High - Low) / (Factor * 2)
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #5: Safe division calculation
+    // ═══════════════════════════════════════════════════════════════
     double divisions = factor * 2.0;
     
-    // CRITICAL FIX: Validate divisions result for overflow/underflow
-    if(divisions <= 0.0001) {
-        Print("❌ CalculateFactorStepSize: Invalid divisions calculated (too small)");
+    // Validate divisions result for overflow/underflow
+    if(divisions < EPSILON_GENERAL) {
+        Print("❌ CalculateFactorStepSize: Invalid divisions calculated (too small): ", divisions);
         return 0;
     }
     if(divisions > 1000000.0) {
@@ -277,7 +296,9 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     // Calculate step size
     double stepSize = range / divisions;
     
-    // CRITICAL FIX: Validate result is reasonable
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #6: Validate result is reasonable
+    // ═══════════════════════════════════════════════════════════════
     if(stepSize <= 0) {
         Print("❌ CalculateFactorStepSize: Invalid step size result: ", stepSize);
         return 0;

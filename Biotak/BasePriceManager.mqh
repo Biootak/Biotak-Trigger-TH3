@@ -82,44 +82,46 @@ static int g_symbolStateCount = 0;
 
 //+------------------------------------------------------------------+
 //| Get index of state for current symbol (or create new)            |
-//| CRITICAL FIX: Added mutex lock for thread safety                 |
+//| CRITICAL FIX: Enhanced mutex with per-symbol lock                |
 //+------------------------------------------------------------------+
 int GetSymbolStateIndex()
 {
     string currentSymbol = Symbol();
     
-    // GOLD FIX #10: Enhanced mutex with timeout and stale lock detection
-    string lockName = "Biotak_StateAccess_Lock";
+    // GOLD FIX #10: Per-symbol lock to prevent cross-symbol contention
+    string lockName = "Biotak_StateAccess_Lock_" + currentSymbol;
     string lockTimeName = lockName + "_Time";
     
-    // Check for stale lock (older than 5 seconds)
+    // Check for stale lock (older than 2 seconds - reduced from 5)
     if(GlobalVariableCheck(lockTimeName)) {
         datetime lockTime = (datetime)GlobalVariableGet(lockTimeName);
-        if(TimeCurrent() - lockTime > 5) {
+        if(TimeCurrent() - lockTime > 2) {
             Print("⚠️ Stale lock detected (", TimeCurrent() - lockTime, "s old), forcing release");
             GlobalVariableDel(lockName);
             GlobalVariableDel(lockTimeName);
         }
     }
     
-    // Try to acquire lock (max 10 attempts with 50ms delay)
+    // Try to acquire lock (max 5 attempts with 20ms delay - optimized)
     bool lockAcquired = false;
-    for(int attempt = 0; attempt < 10; attempt++)
+    for(int attempt = 0; attempt < 5; attempt++)
     {
         if(!GlobalVariableCheck(lockName))
         {
             GlobalVariableSet(lockName, 1.0);
             GlobalVariableSet(lockTimeName, (double)TimeCurrent());
             GlobalVariableTemp(lockName);
+            GlobalVariableTemp(lockTimeName); // CRITICAL FIX: Temp for both variables
             lockAcquired = true;
             break;
         }
-        Sleep(50);
+        Sleep(20); // Reduced from 50ms
     }
     
     if(!lockAcquired)
     {
-        Print("⚠️ GetSymbolStateIndex: Failed to acquire lock, proceeding without lock");
+        Print("❌ CRITICAL: GetSymbolStateIndex failed to acquire lock after 5 attempts");
+        Print("   Symbol: ", currentSymbol, " - Proceeding without lock (RISK: race condition)");
     }
     
     // Search for existing state
@@ -133,10 +135,11 @@ int GetSymbolStateIndex()
         }
     }
     
-    // Release lock
+    // Release lock (CRITICAL: Release both variables)
     if(lockAcquired)
     {
         GlobalVariableDel(lockName);
+        GlobalVariableDel(lockTimeName);
     }
     
     if(resultIndex >= 0)

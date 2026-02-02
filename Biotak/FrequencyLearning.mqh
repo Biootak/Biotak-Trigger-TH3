@@ -236,17 +236,11 @@ void ReleaseStateLock() {
 
 //+------------------------------------------------------------------+
 //| SAFE MATH OPERATIONS                                             |
+//| Note: These functions are now provided by FloatingPointHelper.mqh|
+//| Removed duplicate definitions to avoid conflicts                 |
 //+------------------------------------------------------------------+
-double SafeDivide(double numerator, double denominator, double defaultValue = 0.0) {
-    if(MathAbs(denominator) < 0.0000001) return defaultValue;
-    return numerator / denominator;
-}
-
-double ClampValue(double value, double minVal, double maxVal) {
-    if(value < minVal) return minVal;
-    if(value > maxVal) return maxVal;
-    return value;
-}
+// SafeDivide() - Use from FloatingPointHelper.mqh
+// ClampValue() - Use from FloatingPointHelper.mqh
 
 //+------------------------------------------------------------------+
 //| FILE PATH SANITIZATION - Use function from InputValidationEnhanced.mqh |
@@ -276,16 +270,18 @@ int SafeFileOpen(string filename, int flags, string delimiter = "") {
 
 void SafeFileClose(int &handle) {
     if(handle != INVALID_HANDLE) {
-        // CRITICAL FIX: Always reset handle, even if FileClose fails
-        // This prevents handle leaks when FileClose encounters errors
+        // ═══════════════════════════════════════════════════════════════
+        // CRITICAL FIX: Reset handle FIRST to prevent reuse on error
+        // ═══════════════════════════════════════════════════════════════
         int tempHandle = handle;
-        handle = INVALID_HANDLE; // Reset FIRST to prevent reuse
+        handle = INVALID_HANDLE; // Reset immediately
         
         // Then close the file
         FileClose(tempHandle);
         int error = GetLastError();
         if(error != 0) {
             Print("⚠️ FileClose() error detected (Error: ", error, "), handle forcibly reset");
+            // Handle is already reset above, so no leak occurs
         }
     }
 }
@@ -954,8 +950,8 @@ void AnalyzeAndUpdateWeights()
         }
     }
     
-    avgApprovedScore = SafeDivide(avgApprovedScore, approvedCount, 0);
-    avgRejectedScore = SafeDivide(avgRejectedScore, rejectedCount, 0);
+    avgApprovedScore = SafeDivide(avgApprovedScore, approvedCount, 0.0, EPSILON_GENERAL);
+    avgRejectedScore = SafeDivide(avgRejectedScore, rejectedCount, 0.0, EPSILON_GENERAL);
     
     Print("Avg Approved Score: ", DoubleToString(avgApprovedScore, 2));
     Print("Avg Rejected Score: ", DoubleToString(avgRejectedScore, 2));
@@ -988,11 +984,11 @@ void AnalyzeAndUpdateWeights()
     }
     
     // محاسبه نرخ موفقیت هر Step
-    double step1_rate = SafeDivide(step1_approved, step1_approved + step1_rejected, 0.5);
-    double step3_rate = SafeDivide(step3_approved, step3_approved + step3_rejected, 0.5);
-    double step4_rate = SafeDivide(step4_approved, step4_approved + step4_rejected, 0.5);
-    double step5_rate = SafeDivide(step5_approved, step5_approved + step5_rejected, 0.5);
-    double step7_rate = SafeDivide(step7_approved, step7_approved + step7_rejected, 0.5);
+    double step1_rate = SafeDivide(step1_approved, step1_approved + step1_rejected, 0.5, EPSILON_GENERAL);
+    double step3_rate = SafeDivide(step3_approved, step3_approved + step3_rejected, 0.5, EPSILON_GENERAL);
+    double step4_rate = SafeDivide(step4_approved, step4_approved + step4_rejected, 0.5, EPSILON_GENERAL);
+    double step5_rate = SafeDivide(step5_approved, step5_approved + step5_rejected, 0.5, EPSILON_GENERAL);
+    double step7_rate = SafeDivide(step7_approved, step7_approved + step7_rejected, 0.5, EPSILON_GENERAL);
     
     Print("Step Success Rates (System Suggested):");
     Print("  Step 1: ", DoubleToString(step1_rate * 100, 1), "% (", step1_approved, "/", step1_approved + step1_rejected, ")");
@@ -1020,11 +1016,11 @@ void AnalyzeAndUpdateWeights()
     
     Print("");
     Print("User Step Preferences (What user actually selected):");
-    Print("  Step 1: ", userStep1_count, " times (", DoubleToString(SafeDivide(100.0 * userStep1_count, totalFeedback, 0), 1), "%)");
-    Print("  Step 3: ", userStep3_count, " times (", DoubleToString(SafeDivide(100.0 * userStep3_count, totalFeedback, 0), 1), "%)");
-    Print("  Step 4: ", userStep4_count, " times (", DoubleToString(SafeDivide(100.0 * userStep4_count, totalFeedback, 0), 1), "%)");
-    Print("  Step 5: ", userStep5_count, " times (", DoubleToString(SafeDivide(100.0 * userStep5_count, totalFeedback, 0), 1), "%)");
-    Print("  Step 7: ", userStep7_count, " times (", DoubleToString(SafeDivide(100.0 * userStep7_count, totalFeedback, 0), 1), "%)");
+    Print("  Step 1: ", userStep1_count, " times (", DoubleToString(SafeDivide(100.0 * userStep1_count, totalFeedback, 0.0, EPSILON_GENERAL), 1), "%)");
+    Print("  Step 3: ", userStep3_count, " times (", DoubleToString(SafeDivide(100.0 * userStep3_count, totalFeedback, 0.0, EPSILON_GENERAL), 1), "%)");
+    Print("  Step 4: ", userStep4_count, " times (", DoubleToString(SafeDivide(100.0 * userStep4_count, totalFeedback, 0.0, EPSILON_GENERAL), 1), "%)");
+    Print("  Step 5: ", userStep5_count, " times (", DoubleToString(SafeDivide(100.0 * userStep5_count, totalFeedback, 0.0, EPSILON_GENERAL), 1), "%)");
+    Print("  Step 7: ", userStep7_count, " times (", DoubleToString(SafeDivide(100.0 * userStep7_count, totalFeedback, 0.0, EPSILON_GENERAL), 1), "%)");
     
     // پیدا کردن محبوب‌ترین Step
     int maxCount = MathMax(userStep1_count, MathMax(userStep3_count, MathMax(userStep4_count, MathMax(userStep5_count, userStep7_count))));
@@ -1056,7 +1052,7 @@ void AnalyzeAndUpdateWeights()
     }
     
     if(step3_approved + step3_rejected >= 2 || step7_approved + step7_rejected >= 2) {
-        double avgRate = SafeDivide(step3_rate + step7_rate, 2.0, 0.5);
+        double avgRate = SafeDivide(step3_rate + step7_rate, 2.0, 0.5, EPSILON_GENERAL);
         double adjustedPriority = 0.7 * (2.0 - avgRate);
         g_weights.step3_7Priority = (g_weights.step3_7Priority + adjustedPriority) / 2.0; // میانگین
     }
@@ -1089,8 +1085,8 @@ void AnalyzeAndUpdateWeights()
         }
     }
     
-    avgConsolidation_approved = SafeDivide(avgConsolidation_approved, approvedCount, 0);
-    avgConsolidation_rejected = SafeDivide(avgConsolidation_rejected, rejectedCount, 0);
+    avgConsolidation_approved = SafeDivide(avgConsolidation_approved, approvedCount, 0.0, EPSILON_GENERAL);
+    avgConsolidation_rejected = SafeDivide(avgConsolidation_rejected, rejectedCount, 0.0, EPSILON_GENERAL);
     
     // اگر consolidation در approved ها بالاتر باشه، وزنش رو افزایش میدیم
     double consolidationDiff = avgConsolidation_approved - avgConsolidation_rejected;
@@ -1345,7 +1341,7 @@ void CalculateUserSelectedStep(int idx)
         }
         
         g_learningData[idx].userSelectedStep = bestStep;
-        g_learningData[idx].actualErrorPercent = SafeDivide(minError, AB_Distance, 0) * 100.0;
+        g_learningData[idx].actualErrorPercent = SafeDivide(minError, AB_Distance, 0.0, EPSILON_GENERAL) * 100.0;
     } else {
         Print("⚠️ Pattern objects not found, using default step");
         g_learningData[idx].userSelectedStep = 5;
@@ -1366,7 +1362,7 @@ void PerformReverseEngineering(int patternIndex)
     
     // محاسبه تفاوت فرکانس
     double freqDiff = d.userSelectedFrequency - d.suggestedFrequency;
-    double freqDiffPercent = SafeDivide(freqDiff, d.suggestedFrequency, 0) * 100.0;
+    double freqDiffPercent = SafeDivide(freqDiff, d.suggestedFrequency, 0.0, EPSILON_GENERAL) * 100.0;
     
     Print("========================================");
     Print("🔧 REVERSE ENGINEERING ANALYSIS");
@@ -1391,12 +1387,12 @@ void PerformReverseEngineering(int patternIndex)
         // کاربر فرکانس بالاتر خواست → موج باید سریع‌تر باشه
         double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
         Print("   → Should be FASTER: ~", DoubleToString(targetSpeed, 3), " pips/min");
-        Print("   → Increase: +", DoubleToString(SafeDivide(targetSpeed - d.AB_Speed, d.AB_Speed, 0) * 100, 1), "%");
+        Print("   → Increase: +", DoubleToString(SafeDivide(targetSpeed - d.AB_Speed, d.AB_Speed, 0.0, EPSILON_GENERAL) * 100, 1), "%");
     } else if(freqDiff < 0) {
         // کاربر فرکانس پایین‌تر خواست → موج باید کندتر باشه
         double targetSpeed = d.AB_Speed * (1.0 + freqDiffPercent / 100.0);
         Print("   → Should be SLOWER: ~", DoubleToString(targetSpeed, 3), " pips/min");
-        Print("   → Decrease: ", DoubleToString(SafeDivide(targetSpeed - d.AB_Speed, d.AB_Speed, 0) * 100, 1), "%");
+        Print("   → Decrease: ", DoubleToString(SafeDivide(targetSpeed - d.AB_Speed, d.AB_Speed, 0.0, EPSILON_GENERAL) * 100, 1), "%");
     }
     Print("");
     
@@ -1436,7 +1432,7 @@ void PerformReverseEngineering(int patternIndex)
     Print("   Current BC/AB: ", DoubleToString(d.BC_AB_Ratio, 3));
     
     // محاسبه نسبت ایده‌آل بر اساس فرکانس کاربر
-    double idealAB_XA = 1.0 + SafeDivide(d.userSelectedFrequency, 100.0, 0); // تقریبی
+    double idealAB_XA = 1.0 + SafeDivide(d.userSelectedFrequency, 100.0, 0.0, EPSILON_GENERAL); // تقریبی
     Print("   → Ideal AB/XA for ", DoubleToString(d.userSelectedFrequency, 1), "%: ~", DoubleToString(idealAB_XA, 3));
     
     if(MathAbs(d.AB_XA_Ratio - idealAB_XA) > 0.2) {
@@ -1684,7 +1680,7 @@ void GeneratePatternReport(PatternLearningData &data, int patternIndex, string p
     FileWriteString(handle, "  Approved: " + IntegerToString(g_weights.approvedPatterns) + "\n");
     FileWriteString(handle, "  Rejected: " + IntegerToString(g_weights.rejectedPatterns) + "\n");
     if(g_weights.totalPatterns > 0) {
-        FileWriteString(handle, "  Accuracy: " + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, g_weights.totalPatterns, 0), 1) + "%\n");
+        FileWriteString(handle, "  Accuracy: " + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, g_weights.totalPatterns, 0.0, EPSILON_GENERAL), 1) + "%\n");
     }
     FileWriteString(handle, "\n");
     
@@ -1851,11 +1847,11 @@ void GenerateLearningReport()
     
     int totalFeedback = g_weights.approvedPatterns + g_weights.rejectedPatterns;
     FileWriteString(handle, "Approved: " + IntegerToString(g_weights.approvedPatterns) + 
-                    " (" + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, totalFeedback, 0), 1) + "%)\n");
+                    " (" + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, totalFeedback, 0.0, EPSILON_GENERAL), 1) + "%)\n");
     FileWriteString(handle, "Rejected: " + IntegerToString(g_weights.rejectedPatterns) + 
-                    " (" + DoubleToString(SafeDivide(100.0 * g_weights.rejectedPatterns, totalFeedback, 0), 1) + "%)\n");
+                    " (" + DoubleToString(SafeDivide(100.0 * g_weights.rejectedPatterns, totalFeedback, 0.0, EPSILON_GENERAL), 1) + "%)\n");
     FileWriteString(handle, "Pending: " + IntegerToString(g_learningDataCount - totalFeedback) + "\n");
-    FileWriteString(handle, "Accuracy: " + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, totalFeedback, 0), 2) + "%\n");
+    FileWriteString(handle, "Accuracy: " + DoubleToString(SafeDivide(100.0 * g_weights.approvedPatterns, totalFeedback, 0.0, EPSILON_GENERAL), 2) + "%\n");
     FileWriteString(handle, "\n");
     
     // ========================================

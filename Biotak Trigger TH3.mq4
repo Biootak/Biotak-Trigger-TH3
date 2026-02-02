@@ -19,11 +19,12 @@
 #include "Biotak\ConstantsAndEnums.mqh"
 #include "Biotak\InputValidator.mqh"
 #include "Biotak\GlobalVariables.mqh"
-// PerformanceMonitor.mqh removed
 
 // ═══════════════════════════════════════════════════════════════════
 // GOLD FIX: Security & Performance Enhancements
 // ═══════════════════════════════════════════════════════════════════
+#include "Biotak\FloatingPointHelper.mqh"
+#include "Biotak\ObjectCountManager.mqh"
 #include "Biotak\PerformanceOptimizations.mqh"
 #include "Biotak\InputValidationEnhanced.mqh"
 

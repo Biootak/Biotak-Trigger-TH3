@@ -1,5 +1,17 @@
 bool CreateTHLineObject(const string name, const double price, const color lineColor, const ENUM_LINE_STYLE style, const int width, const string tooltip, ENUM_LINE_OBJECT_TYPE lineObjectType, bool isSelectable = false) {
-    // CRITICAL FIX: Validate object name
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #1: Check object count BEFORE creation
+    // ═══════════════════════════════════════════════════════════════
+    if(!CanCreateObject()) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CreateTHLineObject: Object limit reached, cannot create '", name, "'");
+        #endif
+        return false;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #2: Validate object name
+    // ═══════════════════════════════════════════════════════════════
     if(StringLen(name) == 0) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CreateTHLineObject: Empty object name");
@@ -7,8 +19,18 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
         return false;
     }
     
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #3: Validate price using FloatingPointHelper
+    // ═══════════════════════════════════════════════════════════════
+    if(!IsValidPrice(price)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CreateTHLineObject: Invalid price (", price, ") for '", name, "'");
+        #endif
+        return false;
+    }
+    
     // OPTIMIZATION: Check if object exists first, only update properties instead of recreate
-    double normalizedPrice = NormalizeDouble(price, Digits);
+    double normalizedPrice = NormalizePrice(price);
     datetime currentTime = TimeCurrent();
     datetime futureTime = currentTime + PeriodSeconds(Period()) * 10000;
     int objectType = (lineObjectType == LINE_OBJECT_RAY_LINE) ? OBJ_TREND : OBJ_HLINE;
@@ -43,12 +65,10 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
     ObjectSetInteger(0, name, OBJPROP_BACK, false);
     
     // CRITICAL FIX: Respect BOTH Hide state (F key) AND Lines visibility (L key)
-    // چک کردن هم دکمه F (مخفی کردن همه) و هم دکمه L (مخفی کردن خطوط)
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     if(isHidden || !g_linesVisible) {
-        // Hidden by F key OR hidden by L key
         ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
     } else {
         ObjectSetInteger(0, name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
@@ -60,10 +80,29 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
 bool CreatePipDistanceLabel(const string name, const double price, const double pips, const color textColor, const string levelInfo = "") {
     if(!inpShowPipDistanceLabels) return true;
     
-    // CRITICAL FIX: Validate inputs
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #1: Check object count BEFORE creation
+    // ═══════════════════════════════════════════════════════════════
+    if(!CanCreateObject()) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CreatePipDistanceLabel: Object limit reached, cannot create '", name, "'");
+        #endif
+        return false;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #2: Validate inputs
+    // ═══════════════════════════════════════════════════════════════
     if(StringLen(name) == 0) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CreatePipDistanceLabel: Empty label name");
+        #endif
+        return false;
+    }
+    
+    if(!IsValidPrice(price)) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CreatePipDistanceLabel: Invalid price (", price, ")");
         #endif
         return false;
     }
@@ -99,7 +138,6 @@ bool CreatePipDistanceLabel(const string name, const double price, const double 
     ObjectSetInteger(0, name, OBJPROP_BACK, false);
     
     // CRITICAL FIX: Respect Hide state (F key)
-    // Labels should be hidden when indicator is hidden
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     

@@ -424,7 +424,7 @@ double CalculateWaveAngle(datetime tStart, double pStart, datetime tEnd, double 
 //| Calculate Required Rest Candles Based on Angle                  |
 //| محاسبه تعداد کندل‌های استراحت مورد نیاز بر اساس زاویه            |
 //| Returns: Number of candles needed for rest/correction           |
-//| Logic based on Gann: Steeper angle → More rest needed           |
+//| CRITICAL FIX: Complete integer overflow protection               |
 //+------------------------------------------------------------------+
 int CalculateRequiredRestCandles(double angle, int movementCandles)
 {
@@ -434,40 +434,89 @@ int CalculateRequiredRestCandles(double angle, int movementCandles)
     // 45° (Balanced): 15-17 candles rest
     // 30° (Slow): 26-33 candles rest
     
-    // SECURITY FIX: Validate movementCandles to prevent integer overflow
-    if(movementCandles < 0) movementCandles = 0;
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #1: Validate movementCandles to prevent overflow
+    // ═══════════════════════════════════════════════════════════════
+    if(movementCandles < 0) {
+        Print("⚠️ CalculateRequiredRestCandles: Negative movementCandles (", 
+              movementCandles, "), setting to 0");
+        movementCandles = 0;
+    }
     if(movementCandles > 10000) {
         Print("⚠️ CalculateRequiredRestCandles: movementCandles too large (", 
               movementCandles, "), clamping to 10000");
         movementCandles = 10000;
     }
     
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #2: Validate angle
+    // ═══════════════════════════════════════════════════════════════
+    if(angle < 0) angle = 0;
+    if(angle > 90) angle = 90;
+    
     int restCandles = 0;
     
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #3: Safe calculation with overflow checks
+    // ═══════════════════════════════════════════════════════════════
     if(angle >= 80) {
         // Spike (85-90°): خیلی تند
-        restCandles = 3 + (int)(movementCandles * 0.1);
-        if(restCandles > 4) restCandles = 4;
+        double temp = movementCandles * 0.1;
+        if(temp > INT_MAX - 3) {
+            restCandles = 4; // Max value
+        } else {
+            restCandles = 3 + (int)temp;
+            if(restCandles > 4) restCandles = 4;
+        }
     }
     else if(angle >= 55) {
         // Strong (55-80°): تند
-        restCandles = 7 + (int)(movementCandles * 0.15);
-        if(restCandles > 9) restCandles = 9;
+        double temp = movementCandles * 0.15;
+        if(temp > INT_MAX - 7) {
+            restCandles = 9; // Max value
+        } else {
+            restCandles = 7 + (int)temp;
+            if(restCandles > 9) restCandles = 9;
+        }
     }
     else if(angle >= 40) {
         // Balanced (40-55°): متعادل (نزدیک Gann 1×1)
-        restCandles = 15 + (int)(movementCandles * 0.2);
-        if(restCandles > 17) restCandles = 17;
+        double temp = movementCandles * 0.2;
+        if(temp > INT_MAX - 15) {
+            restCandles = 17; // Max value
+        } else {
+            restCandles = 15 + (int)temp;
+            if(restCandles > 17) restCandles = 17;
+        }
     }
     else if(angle >= 25) {
         // Slow (25-40°): کند
-        restCandles = 26 + (int)(movementCandles * 0.25);
-        if(restCandles > 33) restCandles = 33;
+        double temp = movementCandles * 0.25;
+        if(temp > INT_MAX - 26) {
+            restCandles = 33; // Max value
+        } else {
+            restCandles = 26 + (int)temp;
+            if(restCandles > 33) restCandles = 33;
+        }
     }
     else {
         // Very Slow (< 25°): خیلی کند
-        restCandles = 33 + (int)(movementCandles * 0.3);
-        if(restCandles > 50) restCandles = 50;
+        double temp = movementCandles * 0.3;
+        if(temp > INT_MAX - 33) {
+            restCandles = 50; // Max value
+        } else {
+            restCandles = 33 + (int)temp;
+            if(restCandles > 50) restCandles = 50;
+        }
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #4: Final validation
+    // ═══════════════════════════════════════════════════════════════
+    if(restCandles < 0) restCandles = 0;
+    if(restCandles > 1000) {
+        Print("⚠️ CalculateRequiredRestCandles: Result too large (", restCandles, "), clamping to 1000");
+        restCandles = 1000;
     }
     
     return restCandles;

@@ -570,25 +570,23 @@ void OnDeinitHandler(const int reason) {
     ArrayFree(g_storedTHs);
     ArrayFree(g_labelPositions);
     
-    // OPTIMIZATION: Clean up BasePriceManager arrays
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX: Cleanup all managers to prevent memory leaks
+    // ═══════════════════════════════════════════════════════════════
     #ifdef ENABLE_DEBUG_LOGS
-    Print("🧹 Cleaning up BasePriceManager...");
+    Print("🧹 Cleaning up managers...");
     #endif
+    
+    // Cleanup BasePriceManager
     CleanupBasePriceManager();
     
-    // OPTIMIZATION: Clean up ATR cache
-    // پاکسازی کش ATR
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("🧹 Cleaning up ATR cache...");
-    #endif
+    // Cleanup ATR cache
     CleanupATRCache();
     
-    // PerformanceMonitor cleanup removed
+    // Cleanup ObjectCountManager
+    CleanupObjectCountManager();
     
-    // ========================================
     // Cleanup Learning System
-    // پاکسازی سیستم یادگیری
-    // ========================================
     CleanupLearningSystem();
     
     // Reset all global state variables
