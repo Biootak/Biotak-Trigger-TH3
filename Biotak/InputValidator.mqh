@@ -236,11 +236,23 @@ int ValidateInputs()
     // FACTOR STEP VALIDATIONS
     // ═══════════════════════════════════════════════════════════════
     
+    // SECURITY FIX: Validate factor value
     if(inpFactorValue < 0.01 || inpFactorValue > 10000) {
         Print("❌ ERROR: Factor Value (", DoubleToString(inpFactorValue, 2), ") out of range");
         Print("   Valid range: 0.01 - 10000");
         return INIT_PARAMETERS_INCORRECT;
     }
+    
+    // SECURITY FIX: Validate harmonic ratio
+    if(inpEnableHarmonicPattern) {
+        if(inpHarmonicRatio < 1.01 || inpHarmonicRatio > 2.0) {
+            Print("❌ ERROR: Harmonic Ratio (", DoubleToString(inpHarmonicRatio, 3), ") out of range");
+            Print("   Valid range: 1.01 - 2.0");
+            Print("   Recommended: 1.333 (Golden), 1.5 (Medium), 2.0 (Max)");
+            return INIT_PARAMETERS_INCORRECT;
+        }
+    }
+    
     if(inpFactorAdjustStep <= 0 || inpFactorAdjustStep > 100) {
         Print("❌ ERROR: Factor Adjust Step (", DoubleToString(inpFactorAdjustStep, 2), ") out of range");
         Print("   Valid range: 0.01 - 100");

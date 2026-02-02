@@ -89,6 +89,19 @@ int OnInitHandler() {
     string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
     int digits = Digits;
     
+    // SECURITY FIX: Validate custom price input parameter
+    // Note: Cannot modify input parameter directly in MQL4
+    // Validation is done in InputValidator.mqh
+    double validatedCustomPrice = inpCustomTHStartPrice;
+    if(validatedCustomPrice < 0.0) {
+        Print("❌ Invalid custom price (negative): ", validatedCustomPrice);
+        validatedCustomPrice = 0.0;
+    }
+    if(validatedCustomPrice > 1000000.0) {
+        Print("❌ Invalid custom price (too large): ", validatedCustomPrice);
+        validatedCustomPrice = 0.0;
+    }
+    
     // ═══════════════════════════════════════════════════════════════════
     // Custom Price Priority Logic (OnInit) - SIMPLIFIED VERSION:
     // 
@@ -129,9 +142,9 @@ int OnInitHandler() {
         DEBUG_PRINTF("OnInit: Using keyboard/drag price (override): ", DoubleToString(g_customTHStartPrice, digits));
         CreateCustomPriceLine(g_customTHStartPrice, digits);
         
-    } else if(inpCustomTHStartPrice > 0.0) {
+    } else if(validatedCustomPrice > 0.0) {
         // 2. User set custom price in settings - use it
-        g_customTHStartPrice = inpCustomTHStartPrice;
+        g_customTHStartPrice = validatedCustomPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
         g_customPriceKeyboardOverride = false; // Reset override
         

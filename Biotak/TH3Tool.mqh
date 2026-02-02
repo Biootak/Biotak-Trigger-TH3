@@ -417,6 +417,14 @@ int CalculateRequiredRestCandles(double angle, int movementCandles)
     // 45° (Balanced): 15-17 candles rest
     // 30° (Slow): 26-33 candles rest
     
+    // SECURITY FIX: Validate movementCandles to prevent integer overflow
+    if(movementCandles < 0) movementCandles = 0;
+    if(movementCandles > 10000) {
+        Print("⚠️ CalculateRequiredRestCandles: movementCandles too large (", 
+              movementCandles, "), clamping to 10000");
+        movementCandles = 10000;
+    }
+    
     int restCandles = 0;
     
     if(angle >= 80) {
@@ -812,14 +820,27 @@ double CalculatePatternQuality(datetime tX, double pX, datetime tA, double pA,
 //| Calculate Frequency Error for AB=CD Pattern                     |
 //| محاسبه خطای فرکانس برای پترن AB=CD                              |
 //| Returns: Error percentage (0 = perfect match)                   |
+//| CRITICAL FIX: Added division by zero protection                 |
 //+------------------------------------------------------------------+
 double CalculateFrequencyError(double pA, double pB, double pC, 
                                double frequency, int targetStep,
                                double &calculatedD, double &targetPrice)
 {
+    // SECURITY: Validate AB distance to prevent division by zero
+    double AB_Distance = MathAbs(pB - pA);
+    double minDistance = Point * 10; // Minimum 10 pips
+    
+    if(AB_Distance < minDistance) {
+        Print("❌ CalculateFrequencyError: AB distance too small (", 
+              DoubleToString(AB_Distance, Digits), ") - minimum ", 
+              DoubleToString(minDistance, Digits), " required");
+        calculatedD = 0.0;
+        targetPrice = 0.0;
+        return 999.99; // Invalid error
+    }
+    
     // محاسبه مقادیر پایه
     // baseUnit = AB × (frequency / 100) معادل TH است
-    double AB_Distance = MathAbs(pB - pA);
     bool isBullish = (pB > pA);
     double baseUnit = AB_Distance * (frequency / 100.0);
     

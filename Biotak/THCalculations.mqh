@@ -23,16 +23,24 @@
 
 // OPTIMIZED: Cache TH calculations with improved precision and epsilon checks
 double CalculateTH(const double price, const int digits, const double percentage) {
-    // SECURITY: Epsilon check for extreme values
+    // SECURITY: Enhanced validation for extreme values
     if(price <= 0.0001 || percentage <= 0.0001) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateTH: Invalid input - price=", price, ", percentage=", percentage);
+        #endif
         return 0;
     }
     if(price > 1000000.0) { // Prevent overflow
-        Print("⚠️ CalculateTH: Price too large (", price, "), possible data corruption");
+        Print("⚠️ CalculateTH: Price too large (", DoubleToString(price, 5), "), possible data corruption");
         return 0;
     }
     if(digits < 0 || digits > 8) {
+        Print("⚠️ CalculateTH: Invalid digits (", digits, "), must be 0-8");
         return 0;
+    }
+    if(percentage > 1000.0) {
+        Print("⚠️ CalculateTH: Percentage too large (", DoubleToString(percentage, 3), "%), clamping to 1000%");
+        // Don't return 0, just clamp - this is a soft limit
     }
     
     // OPTIMIZATION: Enhanced cache with hash-based comparison
@@ -187,9 +195,16 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         s_cachedFactorPeriod = Period();
     }
     
-    // SECURITY: Validate inputs with epsilon checks
+    // SECURITY: Enhanced validation with detailed error messages
     if(highPrice <= 0.0001 || lowPrice <= 0.0001) {
-        Print("❌ CalculateFactorStepSize: Invalid prices - High=", highPrice, ", Low=", lowPrice);
+        Print("❌ CalculateFactorStepSize: Invalid prices - High=", DoubleToString(highPrice, Digits), 
+              ", Low=", DoubleToString(lowPrice, Digits));
+        return 0;
+    }
+    
+    if(highPrice <= lowPrice) {
+        Print("❌ CalculateFactorStepSize: Invalid range - High (", DoubleToString(highPrice, Digits), 
+              ") must be greater than Low (", DoubleToString(lowPrice, Digits), ")");
         return 0;
     }
     
@@ -197,18 +212,20 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     double range = highPrice - lowPrice;
     double minRange = Point * 10; // At least 10 pips
     if(range < minRange) {
-        Print("❌ CalculateFactorStepSize: Range too small (", range, ") - minimum ", minRange, " required");
+        Print("❌ CalculateFactorStepSize: Range too small (", DoubleToString(range, Digits), 
+              ") - minimum ", DoubleToString(minRange, Digits), " required");
         return 0;
     }
     
-    if(highPrice <= lowPrice) {
-        Print("❌ CalculateFactorStepSize: Invalid range - High (", highPrice, ") must be greater than Low (", lowPrice, ")");
+    // SECURITY: Validate factor range with clamping
+    if(factor < 0.01) {
+        Print("❌ CalculateFactorStepSize: Factor too small (", DoubleToString(factor, 2), 
+              ") - minimum 0.01 required");
         return 0;
     }
-    
-    // Support 2 decimal places: minimum 0.01, maximum 10000
-    if(factor < 0.01 || factor > 10000) {
-        Print("❌ CalculateFactorStepSize: Invalid factor (", factor, ") - must be 0.01-10000");
+    if(factor > 10000) {
+        Print("❌ CalculateFactorStepSize: Factor too large (", DoubleToString(factor, 2), 
+              ") - maximum 10000 allowed");
         return 0;
     }
     

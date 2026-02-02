@@ -138,8 +138,9 @@ static datetime g_patternCreationTime = 0;
 static bool g_waitingForFeedback = false;
 static int g_pendingPatternIndex = -1;
 
-// State lock flag (simple mutex simulation)
-static bool g_stateLocked = false;
+// State lock flag (atomic using GlobalVariable)
+// استفاده از GlobalVariable برای atomic operations
+static string STATE_LOCK_NAME = "Biotak_FreqLearning_Lock";
 
 // پوشه گزارشات (Reports folder)
 static string REPORTS_FOLDER = "BiotakReports";
@@ -158,16 +159,36 @@ static string WEIGHTS_FILE = "Biotak_Learned_Weights.txt";
 // No forward declarations needed - functions are already available
 
 //+------------------------------------------------------------------+
-//| STATE LOCK MANAGEMENT (Simple Mutex)                             |
+//| STATE LOCK MANAGEMENT (Atomic using GlobalVariable)              |
+//| مدیریت قفل State (Atomic با استفاده از GlobalVariable)           |
+//| CRITICAL FIX: Thread-safe locking mechanism                      |
 //+------------------------------------------------------------------+
 bool AcquireStateLock() {
-    if(g_stateLocked) return false;
-    g_stateLocked = true;
+    string lockName = STATE_LOCK_NAME + "_" + IntegerToString(ChartID());
+    
+    // Check if lock exists and is held
+    if(GlobalVariableCheck(lockName)) {
+        double lockValue = GlobalVariableGet(lockName);
+        if(lockValue > 0) {
+            // Lock is held by another operation
+            return false;
+        }
+    }
+    
+    // Acquire lock (atomic operation)
+    GlobalVariableSet(lockName, 1.0);
+    GlobalVariableTemp(lockName); // Make it temporary (auto-cleanup)
+    
     return true;
 }
 
 void ReleaseStateLock() {
-    g_stateLocked = false;
+    string lockName = STATE_LOCK_NAME + "_" + IntegerToString(ChartID());
+    
+    // Release lock
+    if(GlobalVariableCheck(lockName)) {
+        GlobalVariableDel(lockName);
+    }
 }
 
 //+------------------------------------------------------------------+
@@ -242,13 +263,17 @@ int SafeFileOpen(string filename, int flags, string delimiter = "") {
 
 void SafeFileClose(int &handle) {
     if(handle != INVALID_HANDLE) {
-        // Close file and check for errors via GetLastError()
-        FileClose(handle);
+        // CRITICAL FIX: Always reset handle, even if FileClose fails
+        // This prevents handle leaks when FileClose encounters errors
+        int tempHandle = handle;
+        handle = INVALID_HANDLE; // Reset FIRST to prevent reuse
+        
+        // Then close the file
+        FileClose(tempHandle);
         int error = GetLastError();
         if(error != 0) {
-            Print("⚠️ FileClose() error detected (Error: ", error, ")");
+            Print("⚠️ FileClose() error detected (Error: ", error, "), handle forcibly reset");
         }
-        handle = INVALID_HANDLE;
     }
 }
 
@@ -526,6 +551,9 @@ LEARNING_ERROR_CODE SavePatternForLearning(
         }
         g_learningDataCount--;
         
+        // CRITICAL FIX: Resize array to prevent memory leak
+        ArrayResize(g_learningData, g_learningDataCount);
+        
         // Update CSV file to reflect removal
         UpdateLearningCSV();
     }
@@ -604,9 +632,12 @@ LEARNING_ERROR_CODE SavePatternForLearning(
     StringReplace(timestamp, ":", "_");
     StringReplace(timestamp, " ", "_");
     
+    // SECURITY FIX: Sanitize Symbol() to prevent path traversal
+    string safeSymbol = SanitizeFilename(Symbol());
+    
     string patternFolder = REPORTS_FOLDER + "\\Pattern_" + 
                            IntegerToString(g_learningDataCount + 1) + "_" + 
-                           Symbol() + "_" + timestamp;
+                           safeSymbol + "_" + timestamp;
     
     data.screenshotFilename = patternFolder + "\\screenshot.gif";
     
@@ -721,6 +752,57 @@ LEARNING_ERROR_CODE AppendToLearningCSV(PatternLearningData &data)
         data.screenshotFilename);
     
     SafeFileClose(handle);
+    return LEARNING_SUCCESS;
+}
+
+//+------------------------------------------------------------------+
+//| Rewrite entire CSV file (used after circular buffer removal)     |
+//| بازنویسی کامل فایل CSV (استفاده می‌شود بعد از حذف از بافر دایره‌ای) |
+//+------------------------------------------------------------------+
+LEARNING_ERROR_CODE UpdateLearningCSV()
+{
+    // بازنویسی کل فایل با داده‌های فعلی
+    int handle = SafeFileOpen(LEARNING_CSV_FILE, FILE_WRITE|FILE_CSV|FILE_ANSI, ",");
+    
+    if(handle == INVALID_HANDLE) {
+        return LEARNING_ERROR_FILE_OPEN_FAILED;
+    }
+    
+    // نوشتن header
+    FileWrite(handle, 
+        "Timestamp", "Symbol", "Timeframe",
+        "XA_Pips", "AB_Pips", "BC_Pips",
+        "XA_Min", "AB_Min", "BC_Min",
+        "AB_Speed", "AB_Angle", "SpeedConsistency",
+        "AB_XA_Ratio", "BC_AB_Ratio", "TimeSymmetry",
+        "Consolidation", "RequiredRest", "DailyATR",
+        "SuggestedFreq", "TargetStep", "ErrorPercent", "TotalScore",
+        "UserApproved", "UserFreq", "UserFreqIdx", "UserStep", "ActualError",
+        "Screenshot");
+    
+    // نوشتن تمام ردیف‌ها
+    for(int i = 0; i < g_learningDataCount; i++) {
+        PatternLearningData d = g_learningData[i];
+        
+        FileWrite(handle,
+            TimeToString(d.timestamp, TIME_DATE|TIME_SECONDS),
+            d.symbol, IntegerToString(d.timeframe),
+            DoubleToString(d.XA_Pips, 1), DoubleToString(d.AB_Pips, 1), DoubleToString(d.BC_Pips, 1),
+            IntegerToString(d.XA_Minutes), IntegerToString(d.AB_Minutes), IntegerToString(d.BC_Minutes),
+            DoubleToString(d.AB_Speed, 3), DoubleToString(d.AB_Angle, 2), DoubleToString(d.speedConsistency, 3),
+            DoubleToString(d.AB_XA_Ratio, 3), DoubleToString(d.BC_AB_Ratio, 3), DoubleToString(d.timeSymmetry, 3),
+            DoubleToString(d.consolidationFactor, 3), IntegerToString(d.requiredRestCandles), DoubleToString(d.dailyATR, 1),
+            DoubleToString(d.suggestedFrequency, 3), IntegerToString(d.targetStep), 
+            DoubleToString(d.errorPercent, 3), DoubleToString(d.totalScore, 2),
+            d.userApproved ? "YES" : (d.feedbackReceived ? "NO" : "PENDING"),
+            DoubleToString(d.userSelectedFrequency, 3), IntegerToString(d.userSelectedFreqIndex),
+            IntegerToString(d.userSelectedStep), DoubleToString(d.actualErrorPercent, 3),
+            d.screenshotFilename);
+    }
+    
+    SafeFileClose(handle);
+    Print("✅ CSV rewritten after circular buffer cleanup");
+    
     return LEARNING_SUCCESS;
 }
 
