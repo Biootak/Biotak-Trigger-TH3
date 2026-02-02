@@ -1,4 +1,12 @@
 bool CreateTHLineObject(const string name, const double price, const color lineColor, const ENUM_LINE_STYLE style, const int width, const string tooltip, ENUM_LINE_OBJECT_TYPE lineObjectType, bool isSelectable = false) {
+    // CRITICAL FIX: Validate object name
+    if(StringLen(name) == 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CreateTHLineObject: Empty object name");
+        #endif
+        return false;
+    }
+    
     // OPTIMIZATION: Check if object exists first, only update properties instead of recreate
     double normalizedPrice = NormalizeDouble(price, Digits);
     datetime currentTime = TimeCurrent();
@@ -11,11 +19,19 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
     if(!objectExists) {
         // Create new object
         if(!ObjectCreate(0, name, objectType, 0, currentTime, normalizedPrice, (objectType == OBJ_TREND ? futureTime : 0), normalizedPrice)) {
+            #ifdef ENABLE_DEBUG_LOGS
+            int error = GetLastError();
+            Print("❌ CreateTHLineObject: Failed to create '", name, "', error=", error);
+            #endif
             return false;
         }
     } else {
         // Object exists - just update price
-        ObjectSetDouble(0, name, OBJPROP_PRICE, normalizedPrice);
+        if(!ObjectSetDouble(0, name, OBJPROP_PRICE, normalizedPrice)) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ CreateTHLineObject: Failed to update price for '", name, "'");
+            #endif
+        }
     }
     
     // Set properties (always, whether new or existing)
@@ -43,9 +59,24 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
 
 bool CreatePipDistanceLabel(const string name, const double price, const double pips, const color textColor, const string levelInfo = "") {
     if(!inpShowPipDistanceLabels) return true;
+    
+    // CRITICAL FIX: Validate inputs
+    if(StringLen(name) == 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CreatePipDistanceLabel: Empty label name");
+        #endif
+        return false;
+    }
+    
     if(!ObjectCreate(0, name, OBJ_TEXT, 0, 0, price)) {
         ObjectDelete(0, name);
-        if(!ObjectCreate(0, name, OBJ_TEXT, 0, 0, price)) return false;
+        if(!ObjectCreate(0, name, OBJ_TEXT, 0, 0, price)) {
+            #ifdef ENABLE_DEBUG_LOGS
+            int error = GetLastError();
+            Print("❌ CreatePipDistanceLabel: Failed to create '", name, "', error=", error);
+            #endif
+            return false;
+        }
     }
     
     // Format: "M1 +3 | 45.2 pips" or just "45.2 pips" if no levelInfo

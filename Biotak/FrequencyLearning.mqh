@@ -402,8 +402,17 @@ LEARNING_ERROR_CODE SaveLearnedWeights()
         return LEARNING_ERROR_FILE_OPEN_FAILED;
     }
     
-    FileWriteString(handle, "stepPriorityWeight=" + DoubleToString(g_weights.stepPriorityWeight, 4) + "\n");
-    FileWriteString(handle, "errorWeight=" + DoubleToString(g_weights.errorWeight, 4) + "\n");
+    // CRITICAL FIX: Add error checking for FileWrite operations
+    if(!FileWriteString(handle, "stepPriorityWeight=" + DoubleToString(g_weights.stepPriorityWeight, 4) + "\n")) {
+        Print("❌ SaveLearnedWeights: Write failed for stepPriorityWeight");
+        SafeFileClose(handle);
+        return false;
+    }
+    if(!FileWriteString(handle, "errorWeight=" + DoubleToString(g_weights.errorWeight, 4) + "\n")) {
+        Print("❌ SaveLearnedWeights: Write failed for errorWeight");
+        SafeFileClose(handle);
+        return false;
+    }
     FileWriteString(handle, "speedConsistencyWeight=" + DoubleToString(g_weights.speedConsistencyWeight, 4) + "\n");
     FileWriteString(handle, "timeSymmetryWeight=" + DoubleToString(g_weights.timeSymmetryWeight, 4) + "\n");
     FileWriteString(handle, "fibonacciWeight=" + DoubleToString(g_weights.fibonacciWeight, 4) + "\n");
@@ -602,9 +611,15 @@ LEARNING_ERROR_CODE SavePatternForLearning(
     data.AB_XA_Ratio = MathMax(0, waves.AB_XA_Ratio);
     data.BC_AB_Ratio = MathMax(0, waves.BC_AB_Ratio);
     data.timeSymmetry = ClampValue(waves.timeSymmetry, 0, 1);
-    data.consolidationFactor = ClampValue(consolidationFactor, 0, 1);
-    data.requiredRestCandles = CalculateRequiredRestCandles(data.AB_Angle, data.AB_Minutes);
-    data.dailyATR = MathMax(0, GetCachedDailyATR() / pipSize);
+    // CRITICAL FIX: Validate division operand
+    if(MathAbs(pipSize) > 0.000001) {
+        data.dailyATR = MathMax(0, GetCachedDailyATR() / pipSize);
+    } else {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ SavePatternData: pipSize too small (", pipSize, ")");
+        #endif
+        data.dailyATR = 0;
+    }
     
     // انتخاب فرکانس - Validate ranges
     data.suggestedFrequency = ClampValue(suggestedFreq, 0, 120);

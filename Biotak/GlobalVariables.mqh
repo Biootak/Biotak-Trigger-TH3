@@ -133,7 +133,7 @@ LabelPosition g_labelPositions[];
 string SanitizeSymbolName(const string symbol) {
     string safe = symbol;
     
-    // Remove potentially problematic characters
+    // SECURITY FIX: Remove potentially problematic characters
     StringReplace(safe, "_", "");
     StringReplace(safe, "|", "");
     StringReplace(safe, ":", "");
@@ -142,10 +142,21 @@ string SanitizeSymbolName(const string symbol) {
     StringReplace(safe, " ", "");
     StringReplace(safe, ".", "");
     StringReplace(safe, "-", "");
+    StringReplace(safe, "*", "");
+    StringReplace(safe, "?", "");
+    StringReplace(safe, "<", "");
+    StringReplace(safe, ">", "");
+    StringReplace(safe, "\"", "");
+    StringReplace(safe, "'", "");
     
     // Ensure result is not empty
     if(StringLen(safe) == 0) {
         safe = "UNKNOWN";
+    }
+    
+    // SECURITY: Limit length to prevent buffer issues
+    if(StringLen(safe) > 50) {
+        safe = StringSubstr(safe, 0, 50);
     }
     
     return safe;

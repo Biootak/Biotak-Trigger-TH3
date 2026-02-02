@@ -196,13 +196,38 @@ bool SaveBasePriceHistory(int year, int dayOfYear, const string &history[], int 
             }
         }
         
-        // Write each entry as a line
+        // Write each entry as a line with error checking
+        bool writeSuccess = true;
         for(int i = 0; i < count; i++)
         {
-            FileWriteString(fileHandle, history[i] + "\n");
+            // CRITICAL FIX: Check write operation success
+            if(!FileWriteString(fileHandle, history[i] + "\n"))
+            {
+                int writeError = GetLastError();
+                HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: ERROR - Write failed at entry ", i, ", error=", writeError);
+                writeSuccess = false;
+                break;
+            }
         }
         
         FileClose(fileHandle);
+        
+        // If write failed, cleanup and retry
+        if(!writeSuccess)
+        {
+            FileDelete(tempPath);
+            if(attempt < maxRetries - 1)
+            {
+                HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: Write failed, retrying...");
+                Sleep(retryDelay);
+                continue;
+            }
+            else
+            {
+                HISTORY_PRINT("[BasePriceHistoryManager] SaveHistory: ERROR - Write failed after ", maxRetries, " attempts");
+                return false;
+            }
+        }
         
         // Step 2: Delete old file if exists
         if(FileIsExist(filePath))

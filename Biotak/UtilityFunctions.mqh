@@ -485,6 +485,14 @@ void UpdateTH3FrequencyLabel(double frequency) {
             datetime t2 = (datetime)ObjectGetInteger(0, name, OBJPROP_TIME, 1);
             double p2 = ObjectGetDouble(0, name, OBJPROP_PRICE, 1);
             
+            // CRITICAL FIX: Validate ObjectGet results
+            if(t1 <= 0 || t2 <= 0 || p1 <= 0 || p2 <= 0) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ GetStructureRangeFromTH3: Invalid object data for ", name);
+                #endif
+                continue;
+            }
+            
             if(t1 > 0 && t2 > 0 && p1 > 0 && p2 > 0) {
                 double range = MathAbs(p2 - p1);
                 

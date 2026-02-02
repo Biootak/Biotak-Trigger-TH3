@@ -708,12 +708,13 @@ double ApplyCalculatorOperator(const double value1, const double value2,
         case OP_PLUS: return value1 + value2;
         case OP_MINUS: return value1 - value2;
         case OP_MULTIPLY: return value1 * value2;
-        case OP_DIVIDE: 
-            if(value2 == 0) {
+        case OP_DIVIDE:
+            // CRITICAL FIX: Use epsilon check for floating-point safety
+            if(MathAbs(value2) < 0.000001) {
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ ApplyCalculatorOperator: Division by zero detected! Returning value1.");
+                Print("❌ ApplyCalculatorOperator: Division by zero/near-zero detected! value2=", DoubleToString(value2, 8));
                 #endif
-                return value1; // Safe fallback: ignore division
+                return 0; // Fail explicitly instead of silent fallback
             }
             return value1 / value2;
         case OP_AVERAGE: return (value1 + value2) / 2.0;

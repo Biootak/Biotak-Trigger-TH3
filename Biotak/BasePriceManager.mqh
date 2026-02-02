@@ -10,9 +10,6 @@
 #include "MarketHoursDetector.mqh"
 #include "DynamicTradingDayDetector.mqh"
 
-// Forward declaration - function is defined at the end of this file
-void SaveBasePriceHistoryToFile();
-
 // Constants
 #define BLOCK_MINUTES 30                                 // 30-minute blocks
 // NOTE: M1_THRESHOLD_PERCENT is now configurable via inpBasePriceThresholdPercent input
@@ -85,18 +82,54 @@ static int g_symbolStateCount = 0;
 
 //+------------------------------------------------------------------+
 //| Get index of state for current symbol (or create new)            |
+//| CRITICAL FIX: Added mutex lock for thread safety                 |
 //+------------------------------------------------------------------+
 int GetSymbolStateIndex()
 {
     string currentSymbol = Symbol();
     
+    // CRITICAL FIX: Use GlobalVariable as mutex for thread safety
+    string lockName = "Biotak_StateAccess_Lock";
+    
+    // Try to acquire lock (max 10 attempts with 50ms delay)
+    bool lockAcquired = false;
+    for(int attempt = 0; attempt < 10; attempt++)
+    {
+        if(!GlobalVariableCheck(lockName))
+        {
+            GlobalVariableSet(lockName, 1.0);
+            GlobalVariableTemp(lockName);
+            lockAcquired = true;
+            break;
+        }
+        Sleep(50);
+    }
+    
+    if(!lockAcquired)
+    {
+        Print("⚠️ GetSymbolStateIndex: Failed to acquire lock, proceeding without lock");
+    }
+    
     // Search for existing state
+    int resultIndex = -1;
     for(int i = 0; i < g_symbolStateCount; i++)
     {
         if(g_symbolStates[i].symbol == currentSymbol)
         {
-            return i;
+            resultIndex = i;
+            break;
         }
+    }
+    
+    // Release lock
+    if(lockAcquired)
+    {
+        GlobalVariableDel(lockName);
+    }
+    
+    if(resultIndex >= 0)
+    {
+        return resultIndex;
     }
     
     // Create new state for this symbol

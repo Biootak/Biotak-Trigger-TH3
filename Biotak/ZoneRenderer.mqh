@@ -24,6 +24,16 @@ void ResolveLineStyles(
     SLineRenderInfo &outLines[])
 {
     int count = ArraySize(levels);
+    
+    // CRITICAL FIX: Validate array size before resize
+    if(count <= 0 || count > MAX_SAFE_LEVELS) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ResolveLineStyles: Invalid level count=", count);
+        #endif
+        ArrayResize(outLines, 0);
+        return;
+    }
+    
     ArrayResize(outLines, count);
     
     // CRITICAL: بررسی خالی نبودن objectPrefix

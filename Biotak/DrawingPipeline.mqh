@@ -70,6 +70,10 @@ void DrawLevelsAndZones(
     // ═══════════════════════════════════════════════════════════════
     RenderBatch(lines, zones);
     
+    // MEMORY FIX: Free arrays after use
+    ArrayFree(lines);
+    ArrayFree(zones);
+    
     #ifdef ENABLE_DEBUG_LOGS
     Print("✅ DrawLevelsAndZones: Pipeline completed successfully");
     #endif

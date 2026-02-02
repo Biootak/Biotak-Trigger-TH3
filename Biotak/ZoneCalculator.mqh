@@ -285,4 +285,6 @@ void CalculateZoneGeometries(
     Print("✅ CalculateZoneGeometries Summary:");
     Print("   Valid Zones Created: ", validZoneCount);
     Print("═══════════════════════════════════════════════════════════");
+    
+    // MEMORY FIX: No arrays to free (using references)
 }

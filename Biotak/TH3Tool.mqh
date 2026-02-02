@@ -287,10 +287,27 @@ WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
     if(analysis.AB_Minutes <= 0) analysis.AB_Minutes = 1;
     if(analysis.BC_Minutes <= 0) analysis.BC_Minutes = 1;
     
-    // محاسبه سرعت موج‌ها (پیپ در دقیقه)
-    analysis.XA_Speed = (analysis.XA_Distance / pipSize) / analysis.XA_Minutes;
-    analysis.AB_Speed = (analysis.AB_Distance / pipSize) / analysis.AB_Minutes;
-    analysis.BC_Speed = (analysis.BC_Distance / pipSize) / analysis.BC_Minutes;
+    // CRITICAL FIX: Validate division operands with epsilon check
+    if(MathAbs(analysis.AB_Minutes) < 0.001) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateWaveAnalysis: AB_Minutes too small (", analysis.AB_Minutes, "), cannot calculate speed");
+        #endif
+        analysis.AB_Speed = 0;
+    } else {
+        analysis.AB_Speed = (analysis.AB_Distance / pipSize) / analysis.AB_Minutes;
+    }
+    
+    if(MathAbs(analysis.XA_Minutes) < 0.001) {
+        analysis.XA_Speed = 0;
+    } else {
+        analysis.XA_Speed = (analysis.XA_Distance / pipSize) / analysis.XA_Minutes;
+    }
+    
+    if(MathAbs(analysis.BC_Minutes) < 0.001) {
+        analysis.BC_Speed = 0;
+    } else {
+        analysis.BC_Speed = (analysis.BC_Distance / pipSize) / analysis.BC_Minutes;
+    }
     
     // محاسبه زاویه‌های Gann (یکبار برای همیشه)
     analysis.XA_Angle = CalculateWaveAngle(tX, pX, tA, pA);
@@ -774,7 +791,15 @@ double CalculateTimeSymmetry(datetime tA, datetime tB, datetime tC)
     if(timeAB <= 0 || timeBC <= 0) return 1.0;
     
     // نسبت تقارن: هر چه نزدیک‌تر به 1، تقارن بیشتر
-    double ratio = (timeAB > timeBC) ? ((double)timeBC / timeAB) : ((double)timeAB / timeBC);
+    // CRITICAL FIX: Validate division operands
+    double ratio = 0;
+    if(timeAB > 0 && timeBC > 0) {
+        ratio = (timeAB > timeBC) ? ((double)timeBC / timeAB) : ((double)timeAB / timeBC);
+    } else {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ CalculateTimeSymmetry: Invalid time values - AB=", timeAB, ", BC=", timeBC);
+        #endif
+    }
     
     return ratio;
 }
@@ -867,7 +892,16 @@ double CalculateFrequencyError(double pA, double pB, double pC,
     // محاسبه خطا: فاصله بین D و Step N
     // خطا به صورت درصد از AB نمایش داده میشه
     double error = MathAbs(pD - stepPrice);
-    double errorPercent = (error / AB_Distance) * 100.0;
+    
+    // CRITICAL FIX: Validate division operand
+    double errorPercent = 0;
+    if(MathAbs(AB_Distance) > 0.000001) {
+        errorPercent = (error / AB_Distance) * 100.0;
+    } else {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ CalculateFrequencyError: AB_Distance too small (", AB_Distance, ")");
+        #endif
+    }
     
     return errorPercent;
 }
@@ -1331,6 +1365,7 @@ bool AutoSelectBestFrequency(string patternName)
     datetime tC = (datetime)ObjectGetInteger(0, lineBC, OBJPROP_TIME, 1);
     double pC = ObjectGetDouble(0, lineBC, OBJPROP_PRICE, 1);
     
+    // CRITICAL FIX: Validate all retrieved values
     if(tA <= 0 || tB <= 0 || tC <= 0 || pA <= 0 || pB <= 0 || pC <= 0) {
         Print("❌ Invalid pattern data");
         return false;

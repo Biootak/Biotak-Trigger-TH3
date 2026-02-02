@@ -291,6 +291,14 @@ double CalculateWeightedATR() {
     double atrValues[];
     CalculateATRBatch(atrValues);
     
+    // CRITICAL FIX: Validate array size before access
+    if(ArraySize(atrValues) < 6) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateWeightedATR: ATR batch calculation failed, array size=", ArraySize(atrValues));
+        #endif
+        return 0;
+    }
+    
     // Calculate weighted sum
     double weightedSum = 0.0;
     int totalWeight = 0;

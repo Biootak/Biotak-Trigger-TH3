@@ -42,8 +42,15 @@ int OnInitHandler() {
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
     string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(triggerGvarName)) {
-        // Restore saved state
-        g_triggerLevelsEnabled = (bool)GlobalVariableGet(triggerGvarName);
+        // SECURITY FIX: Validate value before casting
+        double gvarValue = GlobalVariableGet(triggerGvarName);
+        if(gvarValue != 0.0 && gvarValue != 1.0) {
+            Print("⚠️ OnInit: Corrupted trigger state (", gvarValue, "), resetting to default");
+            GlobalVariableSet(triggerGvarName, inpShowTrigger ? 1.0 : 0.0);
+            g_triggerLevelsEnabled = inpShowTrigger;
+        } else {
+            g_triggerLevelsEnabled = (bool)gvarValue;
+        }
         if(!GlobalVariableTemp(triggerGvarName)) {
             Print("⚠️ OnInit: GlobalVariableTemp() failed for ", triggerGvarName);
         }
@@ -55,8 +62,15 @@ int OnInitHandler() {
     // Initialize Lines visibility state - restore from GlobalVariable or use input parameter
     string linesGvarName = "Biotak_LinesVisible_" + IntegerToString(ChartID());
     if(GlobalVariableCheck(linesGvarName)) {
-        // Restore saved state
-        g_linesVisible = (bool)GlobalVariableGet(linesGvarName);
+        // SECURITY FIX: Validate value before casting
+        double gvarValue = GlobalVariableGet(linesGvarName);
+        if(gvarValue != 0.0 && gvarValue != 1.0) {
+            Print("⚠️ OnInit: Corrupted lines state (", gvarValue, "), resetting to default");
+            GlobalVariableSet(linesGvarName, inpShowLines ? 1.0 : 0.0);
+            g_linesVisible = inpShowLines;
+        } else {
+            g_linesVisible = (bool)gvarValue;
+        }
         if(!GlobalVariableTemp(linesGvarName)) {
             Print("⚠️ OnInit: GlobalVariableTemp() failed for ", linesGvarName);
         }
