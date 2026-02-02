@@ -4,13 +4,40 @@
 //+------------------------------------------------------------------+
 
 int OnInitHandler() {
+    // ═══════════════════════════════════════════════════════════════════
+    // PHASE 1: CHECK HIDDEN STATE (but don't return early)
+    // ═══════════════════════════════════════════════════════════════════
     // CRITICAL FIX: Always initialize indicator fully, even if hidden
     // This ensures objects exist and can be shown later with F key
     // We'll hide objects at the END of initialization, not at the beginning
     
-    // Check hidden state but DON'T return early
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-    bool shouldBeHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
+    bool shouldBeHidden = false;  // Default: visible
+    
+    // GOLD FIX: Safe GlobalVariable check with validation
+    if(GlobalVariableCheck(gvar_name)) {
+        double gvarValue = GlobalVariableGet(gvar_name);
+        // Validate: only accept 0.0 or 1.0 (prevent corruption)
+        if(gvarValue == 0.0 || gvarValue == 1.0) {
+            shouldBeHidden = (bool)gvarValue;
+        } else {
+            // Corrupted value - reset to visible
+            GlobalVariableSet(gvar_name, 0.0);
+            GlobalVariableTemp(gvar_name);
+            shouldBeHidden = false;
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ OnInit: Corrupted hidden state detected, reset to visible");
+            #endif
+        }
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("🔧 OnInit: shouldBeHidden=", shouldBeHidden);
+    #endif
+    
+    // ═══════════════════════════════════════════════════════════════════
+    // PHASE 2: FULL INITIALIZATION (always execute)
+    // ═══════════════════════════════════════════════════════════════════
     
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
     string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
@@ -251,28 +278,27 @@ int OnInitHandler() {
     // ========================================
     InitializeLearningSystem();
     
-    // ========================================
-    // CRITICAL FIX: Hide objects if indicator should be hidden
-    // This must be done AFTER full initialization
-    // ========================================
+    // ═══════════════════════════════════════════════════════════════════
+    // PHASE 3: SET FLAGS FOR HIDDEN STATE (objects will be created later)
+    // ═══════════════════════════════════════════════════════════════════
+    // CRITICAL FIX: Don't try to hide objects in OnInit - they don't exist yet!
+    // Objects are created in OnCalculate → RedrawAllObjects → DrawMainLevels
+    // We just set the flag here, and objects will be hidden when created
+    
     if(shouldBeHidden) {
-        // Indicator should be hidden - hide TH levels but preserve TH3 tool objects
-        int total = ObjectsTotal(0, -1, -1);
-        for(int i = total - 1; i >= 0; i--)
-        {
-            string objName = ObjectName(0, i, -1, -1);
-            
-            // Hide only TH level objects (with prefix)
-            if(StringFind(objName, inpObjectPrefix) == 0)
-            {
-                ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-            }
-            // TH3 objects remain visible (user drawings should persist)
-        }
-        CleanupCustomPriceObjects(false, true);
+        // GOLD FIX: Set flag to prevent object creation/display
+        // Objects will check this flag when being created
+        g_redrawTHLevelsNeeded = false;  // Don't draw levels
         
         #ifdef ENABLE_DEBUG_LOGS
-        Print("🔒 Indicator initialized in HIDDEN state - objects created but hidden");
+        Print("🔒 OnInit: Indicator in HIDDEN state - objects will be hidden when created");
+        #endif
+    } else {
+        // Normal mode - objects will be created and shown
+        g_redrawTHLevelsNeeded = true;
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("👁️ OnInit: Indicator VISIBLE - objects will be created normally");
         #endif
     }
     
@@ -297,6 +323,80 @@ void CreateCustomPriceLine(double price, int digits)
         Print("⚠️ Failed to create custom price line. Error: ", GetLastError());
         g_customPriceLineCreated = false;
     }
+}
+
+//+------------------------------------------------------------------+
+//| Helper function to hide all TH objects (DRY)                     |
+//| تابع کمکی برای مخفی کردن همه اشیاء TH                            |
+//|                                                                  |
+//| GOLD FIX: Centralized hide logic to avoid code duplication      |
+//| Used by: OnInit, RedrawAllObjects, F key handler                |
+//| COVERS: TH levels, labels, zones, mode labels, custom price     |
+//+------------------------------------------------------------------+
+void HideAllTHObjects()
+{
+    int total = ObjectsTotal(0, -1, -1);
+    int hiddenCount = 0;
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 1: Hide TH level objects (with prefix)
+    // ═══════════════════════════════════════════════════════════════
+    for(int i = total - 1; i >= 0; i--)
+    {
+        string objName = ObjectName(0, i, -1, -1);
+        
+        // Hide only TH level objects (with prefix)
+        if(StringFind(objName, inpObjectPrefix) == 0)
+        {
+            if(ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
+                hiddenCount++;
+            }
+        }
+        // TH3 objects remain visible (user drawings should persist)
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 2: Hide mode labels (no prefix)
+    // ═══════════════════════════════════════════════════════════════
+    // GOLD FIX: These labels don't have prefix, hide them separately
+    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
+        ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        hiddenCount++;
+    }
+    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
+        ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        hiddenCount++;
+    }
+    if(ObjectFind(0, g_factorLabelName) >= 0) {
+        ObjectSetInteger(0, g_factorLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        hiddenCount++;
+    }
+    if(ObjectFind(0, g_frequencyLabelName) >= 0) {
+        ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        hiddenCount++;
+    }
+    if(ObjectFind(0, g_lockStatusLabelName) >= 0) {
+        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        hiddenCount++;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 3: Hide custom price line (no prefix)
+    // ═══════════════════════════════════════════════════════════════
+    if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+        hiddenCount++;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    static datetime s_lastHideLog = 0;
+    datetime currentTime = TimeGMT();
+    // Throttle logging to once per 5 seconds
+    if(currentTime - s_lastHideLog > 5) {
+        Print("🔒 HideAllTHObjects: Hidden ", hiddenCount, " objects (levels + labels + custom price)");
+        s_lastHideLog = currentTime;
+    }
+    #endif
 }
 
 // Helper function to clean up custom price selection objects
@@ -1127,6 +1227,17 @@ void RedrawAllObjects(bool force_redraw=false)
         if(inpShowTHLevels) g_redrawTHLevelsNeeded = true;
         g_calculatedOnce = true;
     }
+    
+    // ═══════════════════════════════════════════════════════════════════
+    // CRITICAL FIX: Hide ALL objects if indicator is in hidden state
+    // ═══════════════════════════════════════════════════════════════════
+    // GOLD FIX: Check AFTER all object creation (DrawMainLevels + DisplayFractalTHs + DisplayStandardTHs)
+    // This ensures ALL objects are hidden, not just some
+    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    if(GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name)) {
+        // GOLD FIX: Use helper function to avoid code duplication
+        HideAllTHObjects();
+    }
 
     // MATCHING MOTIVEWAVE: Use half-hourly base price (updated at 11:59, 12:29, 12:59, ...)
     // This matches MotiveWave implementation exactly
@@ -1459,38 +1570,59 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 
         if(lparam == hideKeyCode)
         {
+            // ═══════════════════════════════════════════════════════════════
+            // F KEY HANDLER: HIDE/SHOW TOGGLE
+            // ═══════════════════════════════════════════════════════════════
             string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-            double currentState = GlobalVariableGet(gvar_name);
-            bool isBecomingHidden = !currentState;
+            
+            // GOLD FIX: Safe state toggle with validation
+            double currentState = 0.0;
+            if(GlobalVariableCheck(gvar_name)) {
+                currentState = GlobalVariableGet(gvar_name);
+                // Validate: only accept 0.0 or 1.0
+                if(currentState != 0.0 && currentState != 1.0) {
+                    currentState = 0.0; // Reset corrupted value
+                }
+            }
+            
+            bool isBecomingHidden = (currentState == 0.0); // Toggle
 
-            GlobalVariableSet(gvar_name, isBecomingHidden);
+            // GOLD FIX: Atomic state update
+            if(!GlobalVariableSet(gvar_name, isBecomingHidden ? 1.0 : 0.0)) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ F key: Failed to set GlobalVariable, Error: ", GetLastError());
+                #endif
+            }
             GlobalVariableTemp(gvar_name); // Ignore failure - not critical
 
             if(isBecomingHidden)
             {
-                // Hide only TH level objects (NOT TH3 tool objects)
-                int total = ObjectsTotal(0, -1, -1);
-                for(int i = total - 1; i >= 0; i--)
-                {
-                    string objName = ObjectName(0, i, -1, -1);
-                    
-                    // Hide only TH level objects (with prefix)
-                    if(StringFind(objName, inpObjectPrefix) == 0)
-                    {
-                        ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-                    }
-                    
-                    // TH3 objects are NOT hidden - they remain visible
-                }
+                // ═══════════════════════════════════════════════════════════════
+                // HIDE ALL OBJECTS
+                // ═══════════════════════════════════════════════════════════════
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("🔒 F key: Hiding all objects");
+                #endif
+                
+                // GOLD FIX: Use centralized helper function (DRY)
+                HideAllTHObjects();
                 
                 // Clean up custom price selection objects (force delete the line)
                 CleanupCustomPriceObjects(false, true);
+                
+                // GOLD FIX: Set flag to prevent unnecessary redraws
+                g_redrawTHLevelsNeeded = false;
             }
             else
             {
-                // Show all hidden TH level objects
-                // CRITICAL FIX: Force complete recreation of all objects
-                // This ensures zones and all objects are properly recreated
+                // ═══════════════════════════════════════════════════════════════
+                // SHOW ALL OBJECTS (F key pressed while hidden)
+                // ═══════════════════════════════════════════════════════════════
+                // GOLD FIX: Complete recreation strategy for reliability
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("👁️ F key: Showing all objects");
+                #endif
                 
                 // Step 1: Delete ALL TH level objects (force clean slate)
                 string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
@@ -1506,8 +1638,12 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 RedrawAllObjects(true);
                 
                 // Step 4: Apply Trigger state filter to newly created objects
-                // CRITICAL FIX: Respect Trigger state when showing objects
+                // GOLD FIX: Batch operation with error handling
                 int total = ObjectsTotal(0, -1, -1);
+                int shownCount = 0;
+                int hiddenCount = 0;
+                int failedCount = 0;
+                
                 for(int i = total - 1; i >= 0; i--)
                 {
                     string objName = ObjectName(0, i, -1, -1);
@@ -1515,18 +1651,28 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                     // Check TH level objects
                     if(StringFind(objName, inpObjectPrefix) == 0)
                     {
-                        // CRITICAL FIX: Identify Trigger objects by NAME pattern (not color)
-                        // This is more reliable than color-based detection
+                        // GOLD FIX: Identify Trigger objects by NAME pattern (not color)
                         bool isTriggerObject = (StringFind(objName, "TriggerTH_Up_") >= 0 || 
                                                StringFind(objName, "TriggerTH_Down_") >= 0);
                         
                         // If Trigger is disabled, hide Trigger objects
                         if(isTriggerObject && !g_triggerLevelsEnabled)
                         {
-                            ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                            if(ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
+                                hiddenCount++;
+                            } else {
+                                failedCount++;
+                            }
+                        } else {
+                            shownCount++;
                         }
                     }
                 }
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ F key: Shown ", shownCount, " objects, hidden ", hiddenCount, 
+                      " Trigger objects (", failedCount, " failed)");
+                #endif
             }
             ChartRedraw(); // Redraw chart to apply visual changes
         }
