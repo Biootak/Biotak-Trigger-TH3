@@ -81,52 +81,89 @@ static BasePriceState g_symbolStates[];
 static int g_symbolStateCount = 0;
 
 //+------------------------------------------------------------------+
+//| CONSTANTS - Buffer Overflow Prevention                           |
+//+------------------------------------------------------------------+
+#define MAX_SYMBOL_STATES 100              // Maximum symbols to track
+#define LOCK_TIMEOUT_SECONDS 2             // Stale lock timeout
+#define LOCK_MAX_ATTEMPTS 5                // Maximum lock acquisition attempts
+#define LOCK_RETRY_DELAY_MS 20             // Delay between lock attempts
+
+//+------------------------------------------------------------------+
 //| Get index of state for current symbol (or create new)            |
-//| CRITICAL FIX: Enhanced mutex with per-symbol lock                |
+//| CRITICAL FIX: Buffer overflow prevention + Enhanced mutex        |
 //+------------------------------------------------------------------+
 int GetSymbolStateIndex()
 {
     string currentSymbol = Symbol();
     
-    // GOLD FIX #10: Per-symbol lock to prevent cross-symbol contention
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #1: Buffer Overflow Prevention
+    // ═══════════════════════════════════════════════════════════════
+    if(g_symbolStateCount < 0) {
+        Print("❌ CRITICAL: Corrupted symbol state count (", g_symbolStateCount, ")");
+        g_symbolStateCount = 0;
+        ArrayResize(g_symbolStates, 0);
+        return -1;
+    }
+    
+    if(g_symbolStateCount >= MAX_SYMBOL_STATES) {
+        Print("❌ CRITICAL: Symbol state limit reached (", MAX_SYMBOL_STATES, ")");
+        Print("   Cannot track more symbols. Consider increasing MAX_SYMBOL_STATES.");
+        return -1;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #2: Enhanced Lock with Stale Detection
+    // ═══════════════════════════════════════════════════════════════
     string lockName = "Biotak_StateAccess_Lock_" + currentSymbol;
     string lockTimeName = lockName + "_Time";
     
-    // Check for stale lock (older than 2 seconds - reduced from 5)
+    // Check for stale lock
     if(GlobalVariableCheck(lockTimeName)) {
         datetime lockTime = (datetime)GlobalVariableGet(lockTimeName);
-        if(TimeCurrent() - lockTime > 2) {
+        if(TimeCurrent() - lockTime > LOCK_TIMEOUT_SECONDS) {
             Print("⚠️ Stale lock detected (", TimeCurrent() - lockTime, "s old), forcing release");
             GlobalVariableDel(lockName);
             GlobalVariableDel(lockTimeName);
         }
     }
     
-    // Try to acquire lock (max 5 attempts with 20ms delay - optimized)
+    // Try to acquire lock
     bool lockAcquired = false;
-    for(int attempt = 0; attempt < 5; attempt++)
+    for(int attempt = 0; attempt < LOCK_MAX_ATTEMPTS; attempt++)
     {
         if(!GlobalVariableCheck(lockName))
         {
             GlobalVariableSet(lockName, 1.0);
             GlobalVariableSet(lockTimeName, (double)TimeCurrent());
             GlobalVariableTemp(lockName);
-            GlobalVariableTemp(lockTimeName); // CRITICAL FIX: Temp for both variables
+            GlobalVariableTemp(lockTimeName);
             lockAcquired = true;
             break;
         }
-        Sleep(20); // Reduced from 50ms
+        Sleep(LOCK_RETRY_DELAY_MS);
     }
     
     if(!lockAcquired)
     {
-        Print("❌ CRITICAL: GetSymbolStateIndex failed to acquire lock after 5 attempts");
-        Print("   Symbol: ", currentSymbol, " - Proceeding without lock (RISK: race condition)");
+        Print("❌ CRITICAL: GetSymbolStateIndex failed to acquire lock after ", LOCK_MAX_ATTEMPTS, " attempts");
+        Print("   Symbol: ", currentSymbol, " - Aborting to prevent race condition");
+        return -1; // CRITICAL FIX: Return error instead of proceeding
     }
     
-    // Search for existing state
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #3: Bounds-Checked Search
+    // ═══════════════════════════════════════════════════════════════
     int resultIndex = -1;
-    for(int i = 0; i < g_symbolStateCount; i++)
+    int arraySize = ArraySize(g_symbolStates);
+    
+    // Validate array size matches count
+    if(arraySize != g_symbolStateCount) {
+        Print("⚠️ WARNING: Array size mismatch (size=", arraySize, ", count=", g_symbolStateCount, ")");
+        g_symbolStateCount = arraySize; // Sync
+    }
+    
+    for(int i = 0; i < g_symbolStateCount && i < arraySize; i++)
     {
         if(g_symbolStates[i].symbol == currentSymbol)
         {
@@ -135,19 +172,47 @@ int GetSymbolStateIndex()
         }
     }
     
-    // Release lock (CRITICAL: Release both variables)
-    if(lockAcquired)
-    {
-        GlobalVariableDel(lockName);
-        GlobalVariableDel(lockTimeName);
-    }
+    // Release lock
+    GlobalVariableDel(lockName);
+    GlobalVariableDel(lockTimeName);
     
     if(resultIndex >= 0)
     {
         return resultIndex;
     }
     
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX #4: Safe State Creation with Bounds Check
+    // ═══════════════════════════════════════════════════════════════
+    if(g_symbolStateCount >= MAX_SYMBOL_STATES) {
+        Print("❌ Cannot create new state - limit reached");
+        return -1;
+    }
+    
     // Create new state for this symbol
+    int newIndex = g_symbolStateCount;
+    
+    // Safe resize with validation
+    if(ArrayResize(g_symbolStates, newIndex + 1) != newIndex + 1) {
+        Print("❌ CRITICAL: Failed to resize symbol states array");
+        return -1;
+    }
+    
+    // Initialize new state
+    g_symbolStates[newIndex].symbol = currentSymbol;
+    g_symbolStates[newIndex].basePriceCached = 0.0;
+    g_symbolStates[newIndex].lastProcessedBlockTimestamp = 0;
+    g_symbolStates[newIndex].referenceM1Power = 0.0;
+    ArrayResize(g_symbolStates[newIndex].basePriceHistory, 0);
+    g_symbolStates[newIndex].historyCount = 0;
+    g_symbolStates[newIndex].lastHistoryDay = 0;
+    g_symbolStates[newIndex].lastHistoryYear = 0;
+    g_symbolStates[newIndex].systemInitialized = false;
+    
+    g_symbolStateCount++;
+    
+    Print("✅ Created new state for symbol: ", currentSymbol, " (Index: ", newIndex, ")");
+    return newIndex;
     ArrayResize(g_symbolStates, g_symbolStateCount + 1);
     g_symbolStates[g_symbolStateCount].symbol = currentSymbol;
     g_symbolStates[g_symbolStateCount].basePriceCached = EMPTY_VALUE;

@@ -249,8 +249,73 @@ void ReleaseStateLock() {
 // No need to duplicate it here
 
 //+------------------------------------------------------------------+
-//| SAFE FILE OPERATIONS - ENHANCED ERROR HANDLING                   |
+//| SAFE FILE OPERATIONS - RAII Pattern Implementation               |
+//| CRITICAL FIX: Guaranteed cleanup with RAII-style wrapper         |
 //+------------------------------------------------------------------+
+
+// File Handle Wrapper (RAII Pattern for MQL4)
+class CFileHandle {
+private:
+    int m_handle;
+    string m_filename;
+    bool m_isOpen;
+    
+public:
+    // Constructor
+    CFileHandle() : m_handle(INVALID_HANDLE), m_filename(""), m_isOpen(false) {}
+    
+    // Open file
+    bool Open(string filename, int flags, string delimiter = "") {
+        if(m_isOpen) {
+            Print("⚠️ File already open: ", m_filename);
+            return false;
+        }
+        
+        if(delimiter != "") {
+            m_handle = FileOpen(filename, flags, delimiter);
+        } else {
+            m_handle = FileOpen(filename, flags);
+        }
+        
+        if(m_handle == INVALID_HANDLE) {
+            int error = GetLastError();
+            Print("❌ File open failed: ", filename, " (Error: ", error, ")");
+            return false;
+        }
+        
+        m_filename = filename;
+        m_isOpen = true;
+        return true;
+    }
+    
+    // Get handle (for FileRead/Write operations)
+    int Handle() const { return m_handle; }
+    
+    // Check if open
+    bool IsOpen() const { return m_isOpen; }
+    
+    // Explicit close
+    void Close() {
+        if(m_isOpen && m_handle != INVALID_HANDLE) {
+            int tempHandle = m_handle;
+            m_handle = INVALID_HANDLE;
+            m_isOpen = false;
+            
+            FileClose(tempHandle);
+            int error = GetLastError();
+            if(error != 0) {
+                Print("⚠️ FileClose() error: ", error, " for file: ", m_filename);
+            }
+        }
+    }
+    
+    // Destructor (automatic cleanup)
+    ~CFileHandle() {
+        Close();
+    }
+};
+
+// Legacy wrapper functions for backward compatibility
 int SafeFileOpen(string filename, int flags, string delimiter = "") {
     int handle = INVALID_HANDLE;
     
@@ -270,18 +335,13 @@ int SafeFileOpen(string filename, int flags, string delimiter = "") {
 
 void SafeFileClose(int &handle) {
     if(handle != INVALID_HANDLE) {
-        // ═══════════════════════════════════════════════════════════════
-        // CRITICAL FIX: Reset handle FIRST to prevent reuse on error
-        // ═══════════════════════════════════════════════════════════════
         int tempHandle = handle;
         handle = INVALID_HANDLE; // Reset immediately
         
-        // Then close the file
         FileClose(tempHandle);
         int error = GetLastError();
         if(error != 0) {
             Print("⚠️ FileClose() error detected (Error: ", error, "), handle forcibly reset");
-            // Handle is already reset above, so no leak occurs
         }
     }
 }
@@ -403,41 +463,51 @@ void LoadLearnedWeights()
 //+------------------------------------------------------------------+
 //| Save Learned Weights to File                                     |
 //| ذخیره وزن‌های یادگیری شده در فایل                                |
+//| CRITICAL FIX: RAII pattern + comprehensive error handling        |
 //+------------------------------------------------------------------+
 LEARNING_ERROR_CODE SaveLearnedWeights()
 {
-    int handle = SafeFileOpen(WEIGHTS_FILE, FILE_WRITE|FILE_TXT|FILE_ANSI);
-    if(handle == INVALID_HANDLE) {
+    // RAII Pattern: Automatic cleanup on scope exit
+    CFileHandle file;
+    
+    if(!file.Open(WEIGHTS_FILE, FILE_WRITE|FILE_TXT|FILE_ANSI)) {
         return LEARNING_ERROR_FILE_OPEN_FAILED;
     }
     
-    // CRITICAL FIX: Add error checking for FileWrite operations
-    if(!FileWriteString(handle, "stepPriorityWeight=" + DoubleToString(g_weights.stepPriorityWeight, 4) + "\n")) {
-        Print("❌ SaveLearnedWeights: Write failed for stepPriorityWeight");
-        SafeFileClose(handle);
-        return false;
-    }
-    if(!FileWriteString(handle, "errorWeight=" + DoubleToString(g_weights.errorWeight, 4) + "\n")) {
-        Print("❌ SaveLearnedWeights: Write failed for errorWeight");
-        SafeFileClose(handle);
-        return false;
-    }
-    FileWriteString(handle, "speedConsistencyWeight=" + DoubleToString(g_weights.speedConsistencyWeight, 4) + "\n");
-    FileWriteString(handle, "timeSymmetryWeight=" + DoubleToString(g_weights.timeSymmetryWeight, 4) + "\n");
-    FileWriteString(handle, "fibonacciWeight=" + DoubleToString(g_weights.fibonacciWeight, 4) + "\n");
-    FileWriteString(handle, "freqDeviationWeight=" + DoubleToString(g_weights.freqDeviationWeight, 4) + "\n");
-    FileWriteString(handle, "consolidationWeight=" + DoubleToString(g_weights.consolidationWeight, 4) + "\n");
-    FileWriteString(handle, "step5Priority=" + DoubleToString(g_weights.step5Priority, 4) + "\n");
-    FileWriteString(handle, "step3_7Priority=" + DoubleToString(g_weights.step3_7Priority, 4) + "\n");
-    FileWriteString(handle, "step1Priority=" + DoubleToString(g_weights.step1Priority, 4) + "\n");
-    FileWriteString(handle, "totalPatterns=" + IntegerToString(g_weights.totalPatterns) + "\n");
-    FileWriteString(handle, "approvedPatterns=" + IntegerToString(g_weights.approvedPatterns) + "\n");
-    FileWriteString(handle, "rejectedPatterns=" + IntegerToString(g_weights.rejectedPatterns) + "\n");
-    FileWriteString(handle, "lastUpdate=" + IntegerToString((int)TimeCurrent()) + "\n");
+    // Helper macro for write operations
+    #define WRITE_WEIGHT(name, value) \
+        if(!FileWriteString(file.Handle(), name "=" + DoubleToString(value, 4) + "\n")) { \
+            Print("❌ SaveLearnedWeights: Write failed for " name); \
+            return LEARNING_ERROR_FILE_WRITE_FAILED; \
+        }
     
-    SafeFileClose(handle);
+    #define WRITE_INT(name, value) \
+        if(!FileWriteString(file.Handle(), name "=" + IntegerToString(value) + "\n")) { \
+            Print("❌ SaveLearnedWeights: Write failed for " name); \
+            return LEARNING_ERROR_FILE_WRITE_FAILED; \
+        }
+    
+    // Write all weights with error checking
+    WRITE_WEIGHT("stepPriorityWeight", g_weights.stepPriorityWeight);
+    WRITE_WEIGHT("errorWeight", g_weights.errorWeight);
+    WRITE_WEIGHT("speedConsistencyWeight", g_weights.speedConsistencyWeight);
+    WRITE_WEIGHT("timeSymmetryWeight", g_weights.timeSymmetryWeight);
+    WRITE_WEIGHT("fibonacciWeight", g_weights.fibonacciWeight);
+    WRITE_WEIGHT("freqDeviationWeight", g_weights.freqDeviationWeight);
+    WRITE_WEIGHT("consolidationWeight", g_weights.consolidationWeight);
+    WRITE_WEIGHT("step5Priority", g_weights.step5Priority);
+    WRITE_WEIGHT("step3_7Priority", g_weights.step3_7Priority);
+    WRITE_WEIGHT("step1Priority", g_weights.step1Priority);
+    WRITE_INT("totalPatterns", g_weights.totalPatterns);
+    WRITE_INT("approvedPatterns", g_weights.approvedPatterns);
+    WRITE_INT("rejectedPatterns", g_weights.rejectedPatterns);
+    WRITE_INT("lastUpdate", (int)TimeCurrent());
+    
+    #undef WRITE_WEIGHT
+    #undef WRITE_INT
+    
+    // File automatically closed by destructor
     Print("✅ Learned weights saved to file");
-    
     return LEARNING_SUCCESS;
 }
 

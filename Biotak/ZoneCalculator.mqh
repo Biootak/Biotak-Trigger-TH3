@@ -120,6 +120,7 @@ void ClassifyLevels(
 //+------------------------------------------------------------------+
 //| Calculate Zone Geometries                                        |
 //| محاسبه هندسه زون‌ها                                              |
+//| CRITICAL FIX: Array bounds validation                            |
 //+------------------------------------------------------------------+
 void CalculateZoneGeometries(
     const SLevelRawData &levels[],
@@ -130,11 +131,22 @@ void CalculateZoneGeometries(
     int count = ArraySize(levels);
     int classCount = ArraySize(classifications);
     
-    // CRITICAL: Array size validation
+    // ═══════════════════════════════════════════════════════════════
+    // CRITICAL FIX: Array size validation
+    // ═══════════════════════════════════════════════════════════════
     if(classCount != count) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateZoneGeometries: Array size mismatch - levels=", count, 
               ", classifications=", classCount);
+        #endif
+        ArrayResize(outGeometries, 0);
+        return;
+    }
+    
+    // SECURITY: Validate count is within safe limits
+    if(count <= 0 || count > MAX_SAFE_LEVELS) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateZoneGeometries: Invalid level count=", count);
         #endif
         ArrayResize(outGeometries, 0);
         return;
@@ -152,8 +164,6 @@ void CalculateZoneGeometries(
     Print("───────────────────────────────────────────────────────────");
     
     // GOLD FIX: Initialize ALL trackers (structure + trigger) with midpoint
-    // Track BOTH structure and trigger separately for proper zone creation
-    // This matches the logic in DrawTHLevels (CreateZoneWithTracking)
     double lastStructurePriceAbove = -1;
     double lastStructurePriceBelow = -1;
     double lastTriggerPriceAbove = -1;
@@ -162,6 +172,12 @@ void CalculateZoneGeometries(
     
     // Find and initialize with midpoint
     for(int i = 0; i < count; i++) {
+        // CRITICAL FIX: Bounds check before access
+        if(i >= count || i >= classCount) {
+            Print("❌ Index out of bounds: i=", i, ", count=", count, ", classCount=", classCount);
+            break;
+        }
+        
         if(levels[i].logicalStep == 0) {
             lastStructurePriceAbove = levels[i].price;
             lastStructurePriceBelow = levels[i].price;
@@ -189,6 +205,12 @@ void CalculateZoneGeometries(
     Print("🎨 Zone Calculation Process:");
     
     for(int i = 0; i < count; i++) {
+        // CRITICAL FIX: Bounds check
+        if(i >= count || i >= classCount) {
+            Print("❌ Index out of bounds in loop: i=", i);
+            break;
+        }
+        
         outGeometries[i].isValid = false;
         outGeometries[i].linkedLevelIndex = i;
         
@@ -204,8 +226,7 @@ void CalculateZoneGeometries(
             continue;
         }
         
-        // GOLD FIX: Determine Previous Price based on Structure/Trigger type
-        // This ensures zones are drawn between correct levels (matching DrawTHLevels logic)
+        // Determine Previous Price based on Structure/Trigger type
         double prevPrice = 0;
         bool canCalculate = false;
         bool isStructure = classifications[i].isStructure;
@@ -285,6 +306,4 @@ void CalculateZoneGeometries(
     Print("✅ CalculateZoneGeometries Summary:");
     Print("   Valid Zones Created: ", validZoneCount);
     Print("═══════════════════════════════════════════════════════════");
-    
-    // MEMORY FIX: No arrays to free (using references)
 }
