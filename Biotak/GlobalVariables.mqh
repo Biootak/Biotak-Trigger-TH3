@@ -1,3 +1,4 @@
+// GOLD FIX #8: Explicit initialization for all static variables in GlobalVariables.mqh
 static double g_highestHigh = EMPTY_VALUE;
 static double g_lowestLow = EMPTY_VALUE;
 static double g_currentPrice = 0.0;  // Close of last completed bar (matches MotiveWave's getBidClose)
@@ -9,9 +10,11 @@ static bool g_calculatedOnce = false;
 static double g_dailyClosePriceForTH = EMPTY_VALUE;
 bool g_redrawTHLevelsNeeded = true;
 
-// Performance tracking
+// GOLD FIX #8: Performance tracking with explicit initialization
 static int g_objectCountLast = 0;
 static datetime g_lastObjectCleanup = 0;
+// NOTE: g_cachedMarketPrice and g_cachedMarketPriceTime are declared in ZoneConstants.mqh
+static bool g_performanceMetricsInitialized = false;
 
 // TH basePrice 30-minute update (matching MotiveWave/Java implementation EXACTLY)
 // بیس پرایس هر 30 دقیقه با کلوز آخرین کندل بلاک قبلی آپدیت میشه

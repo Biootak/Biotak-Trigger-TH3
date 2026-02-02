@@ -118,26 +118,42 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     // PHASE 2: TIME CALCULATION (Race Condition Prevention - FIXED)
     // ═══════════════════════════════════════════════════════════════
     
-    // CRITICAL FIX: Atomic read with consistency validation
-    int safeBars = Bars;
+    // GOLD FIX #1: Enhanced race condition prevention with triple-check
+    int safeBars = 0;
     datetime currentTime = 0;
+    int maxRetries = 3;
+    bool atomicReadSuccess = false;
     
-    if(safeBars > 0) {
-        currentTime = Time[0];
+    for(int retry = 0; retry < maxRetries && !atomicReadSuccess; retry++) {
+        safeBars = Bars;
         
-        // Validate consistency - re-read if Bars changed during Time[0] access
-        int barsCheck = Bars;
-        if(currentTime <= 0 || barsCheck != safeBars) {
-            // Race condition detected - re-read atomically
-            safeBars = Bars;
-            currentTime = (safeBars > 0) ? Time[0] : TimeCurrent();
+        if(safeBars > 0) {
+            currentTime = Time[0];
             
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ CreateZone: Race condition detected, re-reading (Bars: ", safeBars, ")");
-            #endif
+            // Triple validation for atomic consistency
+            int barsCheck1 = Bars;
+            datetime timeCheck = Time[0];
+            int barsCheck2 = Bars;
+            
+            if(currentTime > 0 && timeCheck == currentTime && 
+               barsCheck1 == safeBars && barsCheck2 == safeBars) {
+                atomicReadSuccess = true;
+            } else {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ ZoneFactory: Race condition detected (attempt ", retry + 1, "/", maxRetries, ")");
+                #endif
+                Sleep(10); // Brief pause before retry
+            }
+        } else {
+            currentTime = TimeCurrent();
+            atomicReadSuccess = true;
         }
-    } else {
+    }
+    
+    if(!atomicReadSuccess) {
+        Print("❌ ZoneFactory: Failed atomic read after ", maxRetries, " attempts, using fallback");
         currentTime = TimeCurrent();
+        safeBars = 0;
     }
     
     // Final validation
@@ -273,19 +289,31 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     bool needsPropertyUpdate = true;
     
     if(!objectExists) {
-        // Create new zone
-        if(!ObjectCreate(0, request.name, OBJ_RECTANGLE, 0, 
-                       startTime, request.topPrice, 
-                       endTime, request.bottomPrice)) {
+        // GOLD FIX #4: Enhanced atomic zone creation with rollback
+        bool createSuccess = ObjectCreate(0, request.name, OBJ_RECTANGLE, 0, 
+                                         startTime, request.topPrice, 
+                                         endTime, request.bottomPrice);
+        
+        if(!createSuccess) {
             int error = GetLastError();
             result.errorMessage = StringFormat("Failed to create zone '%s': MT4 Error %d", 
                                               request.name, error);
             result.errorCode = error;
             
-            // CRITICAL: Cleanup partial object (atomic operation)
-            if(ObjectFind(0, request.name) >= 0) {
+            // CRITICAL: Atomic cleanup - ensure no partial objects remain
+            int cleanupAttempts = 0;
+            while(ObjectFind(0, request.name) >= 0 && cleanupAttempts < 3) {
                 ObjectDelete(0, request.name);
+                cleanupAttempts++;
+                if(cleanupAttempts > 1) {
+                    Sleep(10); // Brief pause for MT4 to process
+                }
             }
+            
+            if(ObjectFind(0, request.name) >= 0) {
+                Print("⚠️ Failed to cleanup partial zone object after ", cleanupAttempts, " attempts");
+            }
+            
             return result;
         }
         needsPropertyUpdate = true;

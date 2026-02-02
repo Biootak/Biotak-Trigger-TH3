@@ -12,38 +12,17 @@
 #define MAX_LEARNING_DATA_SIZE 10000        // Maximum patterns to store (circular buffer)
 #define MIN_PATTERNS_FOR_LEARNING 5         // Minimum patterns before weight adjustment
 #define FREQUENCY_CHANGE_THRESHOLD 0.001    // Minimum change to detect frequency modification
+#define BUFFER_SAFETY_MARGIN 100            // Safety margin before hitting max size
 
+// GOLD FIX #2: Enhanced circular buffer with overflow protection
 // CIRCULAR BUFFER IMPLEMENTATION:
 // وقتی تعداد پترن‌ها به MAX_LEARNING_DATA_SIZE می‌رسد، قدیمی‌ترین پترن حذف می‌شود
 // این باعث می‌شود که حافظه همیشه محدود بماند و جدیدترین داده‌ها نگه داشته شوند
 // When pattern count reaches MAX_LEARNING_DATA_SIZE, oldest pattern is removed
 // This ensures memory stays bounded and newest data is retained
-#define SCREENSHOT_RENDER_DELAY_MS 300      // Delay for chart rendering before screenshot
-#define SCREENSHOT_WIDTH 1920               // Full HD width
-#define SCREENSHOT_HEIGHT 1080              // Full HD height
-#define MAX_FILENAME_LENGTH 255             // MT4 filename limit
-#define WEIGHT_ADJUSTMENT_FACTOR 0.02       // Gradual weight adjustment rate
-#define MIN_CONSOLIDATION_WEIGHT 0.01       // Minimum consolidation weight
-#define MAX_CONSOLIDATION_WEIGHT 0.15       // Maximum consolidation weight
-#define MIN_STEP_PRIORITY 0.3               // Minimum step priority
-#define MAX_STEP_PRIORITY 0.9               // Maximum step priority
-#define PATTERN_BARS_PADDING 30             // Extra bars for screenshot visibility
 
 //+------------------------------------------------------------------+
-//| ERROR CODES                                                       |
-//+------------------------------------------------------------------+
-enum LEARNING_ERROR_CODE {
-    LEARNING_SUCCESS = 0,
-    LEARNING_ERROR_INVALID_INDEX = -1,
-    LEARNING_ERROR_FILE_OPEN_FAILED = -2,
-    LEARNING_ERROR_FILE_WRITE_FAILED = -3,
-    LEARNING_ERROR_INVALID_DATA = -4,
-    LEARNING_ERROR_MEMORY_LIMIT = -5,
-    LEARNING_ERROR_STATE_CONFLICT = -6
-};
-
-//+------------------------------------------------------------------+
-//| Pattern Learning Data Structure                                  |
+//| Pattern Learning Data Structure (MUST BE BEFORE USAGE)          |
 //| ساختار داده یادگیری الگو                                         |
 //+------------------------------------------------------------------+
 struct PatternLearningData {
@@ -91,6 +70,72 @@ struct PatternLearningData {
     string screenshotFilename;
 };
 
+// Global learning data array with size tracking
+static PatternLearningData g_learningData[];
+static int g_learningDataCount = 0;
+static bool g_learningDataInitialized = false;
+#define SCREENSHOT_RENDER_DELAY_MS 300      // Delay for chart rendering before screenshot
+#define SCREENSHOT_WIDTH 1920               // Full HD width
+#define SCREENSHOT_HEIGHT 1080              // Full HD height
+#define MAX_FILENAME_LENGTH 255             // MT4 filename limit
+#define WEIGHT_ADJUSTMENT_FACTOR 0.02       // Gradual weight adjustment rate
+#define MIN_CONSOLIDATION_WEIGHT 0.01       // Minimum consolidation weight
+#define MAX_CONSOLIDATION_WEIGHT 0.15       // Maximum consolidation weight
+#define MIN_STEP_PRIORITY 0.3               // Minimum step priority
+#define MAX_STEP_PRIORITY 0.9               // Maximum step priority
+#define PATTERN_BARS_PADDING 30             // Extra bars for screenshot visibility
+
+//+------------------------------------------------------------------+
+//| GOLD FIX #2: Safe array append with circular buffer overflow     |
+//+------------------------------------------------------------------+
+bool SafeAppendLearningData(const PatternLearningData &newData) {
+    // Initialize if needed
+    if(!g_learningDataInitialized) {
+        ArrayResize(g_learningData, 0);
+        g_learningDataCount = 0;
+        g_learningDataInitialized = true;
+    }
+    
+    // CRITICAL: Check for overflow BEFORE resize
+    if(g_learningDataCount >= MAX_LEARNING_DATA_SIZE) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Learning data buffer full, implementing circular buffer");
+        #endif
+        
+        // Shift all elements left (remove oldest)
+        for(int i = 0; i < MAX_LEARNING_DATA_SIZE - 1; i++) {
+            g_learningData[i] = g_learningData[i + 1];
+        }
+        g_learningDataCount = MAX_LEARNING_DATA_SIZE - 1;
+    }
+    
+    // Safe resize with bounds check
+    int newSize = g_learningDataCount + 1;
+    if(ArrayResize(g_learningData, newSize) != newSize) {
+        Print("❌ Failed to resize learning data array");
+        return false;
+    }
+    
+    // Append new data
+    g_learningData[g_learningDataCount] = newData;
+    g_learningDataCount++;
+    
+    return true;
+}
+
+//+------------------------------------------------------------------+
+//| ERROR CODES                                                       |
+//+------------------------------------------------------------------+
+enum LEARNING_ERROR_CODE {
+    LEARNING_SUCCESS = 0,
+    LEARNING_ERROR_INVALID_INDEX = -1,
+    LEARNING_ERROR_FILE_OPEN_FAILED = -2,
+    LEARNING_ERROR_FILE_WRITE_FAILED = -3,
+    LEARNING_ERROR_INVALID_DATA = -4,
+    LEARNING_ERROR_MEMORY_LIMIT = -5,
+    LEARNING_ERROR_STATE_CONFLICT = -6
+};
+
 //+------------------------------------------------------------------+
 //| Learned Weights Structure                                        |
 //| ساختار وزن‌های یادگیری شده                                       |
@@ -119,9 +164,7 @@ struct LearnedWeights {
 //+------------------------------------------------------------------+
 //| GLOBAL STATE - Thread-Safe Management                            |
 //+------------------------------------------------------------------+
-// ذخیره‌سازی داده‌های یادگیری
-static PatternLearningData g_learningData[];
-static int g_learningDataCount = 0;
+// NOTE: g_learningData[] and g_learningDataCount already declared above
 
 // الگوی فعلی در انتظار بازخورد
 static string g_currentPatternForFeedback = "";
@@ -206,40 +249,10 @@ double ClampValue(double value, double minVal, double maxVal) {
 }
 
 //+------------------------------------------------------------------+
-//| FILE PATH SANITIZATION - SECURITY HARDENED                       |
+//| FILE PATH SANITIZATION - Use function from InputValidationEnhanced.mqh |
 //+------------------------------------------------------------------+
-string SanitizeFilename(string filename) {
-    // SECURITY: Remove path traversal attempts
-    StringReplace(filename, "..", "_");
-    StringReplace(filename, "./", "_");
-    StringReplace(filename, ".\\", "_");
-    
-    // SECURITY: Remove all path separators
-    StringReplace(filename, "/", "_");
-    StringReplace(filename, "\\", "_");
-    
-    // Remove dangerous characters
-    StringReplace(filename, ":", "_");
-    StringReplace(filename, "*", "_");
-    StringReplace(filename, "?", "_");
-    StringReplace(filename, "\"", "_");
-    StringReplace(filename, "<", "_");
-    StringReplace(filename, ">", "_");
-    StringReplace(filename, "|", "_");
-    
-    // SECURITY: Validate no path separators remain
-    if(StringFind(filename, "/") >= 0 || StringFind(filename, "\\") >= 0) {
-        Print("⚠️ SECURITY: Path traversal attempt blocked in filename");
-        filename = "INVALID_FILENAME";
-    }
-    
-    // Limit length
-    if(StringLen(filename) > MAX_FILENAME_LENGTH) {
-        filename = StringSubstr(filename, 0, MAX_FILENAME_LENGTH);
-    }
-    
-    return filename;
-}
+// NOTE: SanitizeFilename() is now provided by InputValidationEnhanced.mqh
+// No need to duplicate it here
 
 //+------------------------------------------------------------------+
 //| SAFE FILE OPERATIONS - ENHANCED ERROR HANDLING                   |

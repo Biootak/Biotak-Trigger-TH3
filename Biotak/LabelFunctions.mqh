@@ -133,6 +133,13 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
     int intervals[];
     GetCachedIntervals(baseMultiplier, intervals);
     
+    // GOLD FIX #11: Array bounds checking - get size for safe access
+    int intervalSize = ArraySize(intervals);
+    if(intervalSize == 0) {
+        Print("❌ DrawTHLevels: Empty intervals array, cannot draw structure levels");
+        return;
+    }
+    
     #ifdef ENABLE_DEBUG_LOGS
     Print("📊 DrawTHLevels using Base Multiplier: ", baseMultiplier,
           " → L1=", intervals[0], ", L2=", intervals[1], ", L3=", intervals[2],
@@ -220,7 +227,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureL5Style;
                 lineWidth = inpStructureL5Width;
                 percentageTooltip = structurePercentages[4];
-            } else if (intervals[3] > 0 && stepCountAbove % intervals[3] == 0 && inpShowStructure && inpShowStructureL4) {
+            } else if (intervalSize > 3 && intervals[3] > 0 && stepCountAbove % intervals[3] == 0 && inpShowStructure && inpShowStructureL4) {
                 lineNameAbove = prefix + "StructureLevel4_Up_" + IntegerToString(stepCountAbove / intervals[3]);
                 tooltipAbove = StringFormat("[%s] %s +%d | Price: %s | TH: %.1f pips", overlapTFs, overlapLevels, stepCountAbove / intervals[3], DoubleToString(priceLevelAbove, Digits), quadrupleStructureTFTHStepSizePoints / 10.0);
                 levelInfoAbove = StringFormat("%s %s +%d", overlapTFs, overlapLevels, stepCountAbove / intervals[3]);
@@ -228,7 +235,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureL4Style;
                 lineWidth = inpStructureL4Width;
                 percentageTooltip = structurePercentages[3];
-            } else if (intervals[2] > 0 && stepCountAbove % intervals[2] == 0 && inpShowStructure && inpShowStructureL3) {
+            } else if (intervalSize > 2 && intervals[2] > 0 && stepCountAbove % intervals[2] == 0 && inpShowStructure && inpShowStructureL3) {
                 lineNameAbove = prefix + "StructureLevel3_Up_" + IntegerToString(stepCountAbove / intervals[2]);
                 tooltipAbove = StringFormat("[%s] %s +%d | Price: %s | TH: %.1f pips", overlapTFs, overlapLevels, stepCountAbove / intervals[2], DoubleToString(priceLevelAbove, Digits), tripleStructureTFTHStepSizePoints / 10.0);
                 levelInfoAbove = StringFormat("%s %s +%d", overlapTFs, overlapLevels, stepCountAbove / intervals[2]);
@@ -236,7 +243,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureL3Style;
                 lineWidth = inpStructureL3Width;
                 percentageTooltip = structurePercentages[2];
-            } else if (intervals[1] > 0 && stepCountAbove % intervals[1] == 0 && inpShowStructure && inpShowStructureL2) {
+            } else if (intervalSize > 1 && intervals[1] > 0 && stepCountAbove % intervals[1] == 0 && inpShowStructure && inpShowStructureL2) {
                 lineNameAbove = prefix + "StructureLevel2_Up_" + IntegerToString(stepCountAbove / intervals[1]);
                 tooltipAbove = StringFormat("[%s] %s +%d | Price: %s | TH: %.1f pips", overlapTFs, overlapLevels, stepCountAbove / intervals[1], DoubleToString(priceLevelAbove, Digits), doubleStructureTFTHStepSizePoints / 10.0);
                 levelInfoAbove = StringFormat("%s %s +%d", overlapTFs, overlapLevels, stepCountAbove / intervals[1]);
@@ -244,7 +251,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 lineStyle = inpStructureL2Style;
                 lineWidth = inpStructureL2Width;
                 percentageTooltip = structurePercentages[1];
-            } else if (intervals[0] > 0 && stepCountAbove % intervals[0] == 0 && inpShowStructure && inpShowStructureL1) {
+            } else if (intervalSize > 0 && intervals[0] > 0 && stepCountAbove % intervals[0] == 0 && inpShowStructure && inpShowStructureL1) {
                 lineNameAbove = prefix + "StructureLevel1_Up_" + IntegerToString(stepCountAbove / intervals[0]);
                 tooltipAbove = StringFormat("[%s] %s +%d | Price: %s | TH: %.1f pips", overlapTFs, overlapLevels, stepCountAbove / intervals[0], DoubleToString(priceLevelAbove, Digits), structureTFTHStepSizePoints / 10.0);
                 levelInfoAbove = StringFormat("%s %s +%d", overlapTFs, overlapLevels, stepCountAbove / intervals[0]);

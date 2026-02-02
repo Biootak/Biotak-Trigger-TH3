@@ -88,8 +88,19 @@ int GetSymbolStateIndex()
 {
     string currentSymbol = Symbol();
     
-    // CRITICAL FIX: Use GlobalVariable as mutex for thread safety
+    // GOLD FIX #10: Enhanced mutex with timeout and stale lock detection
     string lockName = "Biotak_StateAccess_Lock";
+    string lockTimeName = lockName + "_Time";
+    
+    // Check for stale lock (older than 5 seconds)
+    if(GlobalVariableCheck(lockTimeName)) {
+        datetime lockTime = (datetime)GlobalVariableGet(lockTimeName);
+        if(TimeCurrent() - lockTime > 5) {
+            Print("⚠️ Stale lock detected (", TimeCurrent() - lockTime, "s old), forcing release");
+            GlobalVariableDel(lockName);
+            GlobalVariableDel(lockTimeName);
+        }
+    }
     
     // Try to acquire lock (max 10 attempts with 50ms delay)
     bool lockAcquired = false;
@@ -98,6 +109,7 @@ int GetSymbolStateIndex()
         if(!GlobalVariableCheck(lockName))
         {
             GlobalVariableSet(lockName, 1.0);
+            GlobalVariableSet(lockTimeName, (double)TimeCurrent());
             GlobalVariableTemp(lockName);
             lockAcquired = true;
             break;

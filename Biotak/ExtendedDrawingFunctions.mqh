@@ -546,8 +546,18 @@ double CalculateTripleComboStepSize(const double basePrice,
             break;
             
         case COMBO_OP_ADD:
-            // Add: A + B + C
-            result = stepValue1 + stepValue2 + stepValue3;
+            // GOLD FIX #7: Overflow protection for triple addition
+            {
+                double maxSafeValue = DBL_MAX / 3.0;
+                if(stepValue1 > maxSafeValue || stepValue2 > maxSafeValue || stepValue3 > maxSafeValue) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    Print("❌ Overflow risk in COMBO_OP_ADD (triple), using safe fallback");
+                    #endif
+                    result = MathMax(stepValue1, MathMax(stepValue2, stepValue3));
+                } else {
+                    result = stepValue1 + stepValue2 + stepValue3;
+                }
+            }
             break;
             
         case COMBO_OP_MIN:

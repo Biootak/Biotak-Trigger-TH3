@@ -21,26 +21,39 @@
 // - Short Step (SS) = structureTH * 1.5
 // - Long Step (LS) = structureTH * 2.0
 
-// OPTIMIZED: Cache TH calculations with improved precision and epsilon checks
+// GOLD FIX #3: Enhanced epsilon-based validation with proper floating-point comparison
+#define EPSILON_PRICE 1e-10
+#define EPSILON_PERCENTAGE 1e-10
+#define MAX_SAFE_PRICE 1000000.0
+#define MAX_SAFE_PERCENTAGE 1000.0
+
 double CalculateTH(const double price, const int digits, const double percentage) {
-    // SECURITY: Enhanced validation for extreme values
-    if(price <= 0.0001 || percentage <= 0.0001) {
+    // CRITICAL FIX: Use epsilon for floating-point comparison
+    if(price < EPSILON_PRICE || percentage < EPSILON_PERCENTAGE) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("❌ CalculateTH: Invalid input - price=", price, ", percentage=", percentage);
+        Print("❌ CalculateTH: Invalid input - price=", DoubleToString(price, 10), 
+              ", percentage=", DoubleToString(percentage, 10));
         #endif
         return 0;
     }
-    if(price > 1000000.0) { // Prevent overflow
-        Print("⚠️ CalculateTH: Price too large (", DoubleToString(price, 5), "), possible data corruption");
+    
+    // SECURITY: Prevent overflow with proper bounds
+    if(price > MAX_SAFE_PRICE) {
+        Print("❌ CalculateTH: Price too large (", DoubleToString(price, 5), "), exceeds MAX_SAFE_PRICE");
         return 0;
     }
+    
+    // VALIDATION: Digits range check
     if(digits < 0 || digits > 8) {
-        Print("⚠️ CalculateTH: Invalid digits (", digits, "), must be 0-8");
+        Print("❌ CalculateTH: Invalid digits (", digits, "), must be 0-8");
         return 0;
     }
-    if(percentage > 1000.0) {
-        Print("⚠️ CalculateTH: Percentage too large (", DoubleToString(percentage, 3), "%), clamping to 1000%");
-        // Don't return 0, just clamp - this is a soft limit
+    
+    // VALIDATION: Percentage range with hard limit
+    if(percentage > MAX_SAFE_PERCENTAGE) {
+        Print("❌ CalculateTH: Percentage too large (", DoubleToString(percentage, 3), 
+              "%), exceeds MAX_SAFE_PERCENTAGE");
+        return 0;
     }
     
     // OPTIMIZATION: Enhanced cache with hash-based comparison

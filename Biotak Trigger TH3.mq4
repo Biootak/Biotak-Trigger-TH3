@@ -20,6 +20,17 @@
 #include "Biotak\InputValidator.mqh"
 #include "Biotak\GlobalVariables.mqh"
 // PerformanceMonitor.mqh removed
+
+// ═══════════════════════════════════════════════════════════════════
+// GOLD FIX: Security & Performance Enhancements
+// ═══════════════════════════════════════════════════════════════════
+#include "Biotak\PerformanceOptimizations.mqh"
+#include "Biotak\InputValidationEnhanced.mqh"
+
+#ifdef DEBUG_BUILD
+#include "Biotak\Tests\SecurityAuditTests.mqh"
+#endif
+
 #include "Biotak\UtilityFunctions.mqh"
 #include "Biotak\TimeframeFunctions.mqh"
 #include "Biotak\FractalTimeframes.mqh"

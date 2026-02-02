@@ -37,13 +37,42 @@
 //| Get history file path for a specific date and symbol             |
 //| Format: .biotak/history/base_price_history_SYMBOL_YYYY_DDD.txt   |
 //+------------------------------------------------------------------+
+// GOLD FIX #9: Comprehensive filename sanitization
+string SanitizeSymbolForFilename(const string symbol) {
+    string safe = symbol;
+    
+    // Remove path traversal attempts
+    StringReplace(safe, "..", "");
+    StringReplace(safe, "/", "");
+    StringReplace(safe, "\\", "");
+    StringReplace(safe, ":", "");
+    
+    // Remove null bytes and control characters
+    StringReplace(safe, "\0", "");
+    StringReplace(safe, "\n", "");
+    StringReplace(safe, "\r", "");
+    StringReplace(safe, "\t", "");
+    
+    // Remove pipe and other dangerous characters
+    StringReplace(safe, "|", "");
+    StringReplace(safe, "<", "");
+    StringReplace(safe, ">", "");
+    StringReplace(safe, "\"", "");
+    StringReplace(safe, "*", "");
+    StringReplace(safe, "?", "");
+    
+    // Ensure not empty after sanitization
+    if(StringLen(safe) == 0) {
+        safe = "UNKNOWN";
+    }
+    
+    return safe;
+}
+
 string GetHistoryFilePath(int year, int dayOfYear)
 {
-    // Get current symbol and sanitize it for filename
-    string symbol = Symbol();
-    StringReplace(symbol, "/", "");  // Remove slashes (e.g., EUR/USD -> EURUSD)
-    StringReplace(symbol, "\\", ""); // Remove backslashes
-    StringReplace(symbol, ":", "");  // Remove colons
+    // GOLD FIX #9: Use comprehensive sanitization
+    string symbol = SanitizeSymbolForFilename(Symbol());
     
     // Format: base_price_history_EURUSD_2024_325.txt
     string filename = StringFormat("%s%s_%d_%03d%s", 
@@ -72,12 +101,17 @@ int LoadBasePriceHistory(int year, int dayOfYear, string &history[])
     int maxRetries = 3;
     int retryDelay = 100;
     
+    // GOLD FIX #6: Declare fileHandle outside loop for proper cleanup
+    int fileHandle = INVALID_HANDLE;
+    bool fileOpened = false;
+    
     for(int attempt = 0; attempt < maxRetries; attempt++)
     {
-        // Try to open file for reading
-        int fileHandle = FileOpen(filePath, FILE_READ | FILE_TXT | FILE_ANSI);
+        // GOLD FIX #6: Enhanced file handle management with guaranteed cleanup
+        fileHandle = FileOpen(filePath, FILE_READ | FILE_TXT | FILE_ANSI);
+        fileOpened = (fileHandle != INVALID_HANDLE);
         
-        if(fileHandle == INVALID_HANDLE)
+        if(!fileOpened)
         {
             int errorCode = GetLastError();
             
@@ -140,7 +174,11 @@ int LoadBasePriceHistory(int year, int dayOfYear, string &history[])
             count++;
         }
         
-        FileClose(fileHandle);
+        // CRITICAL: Guaranteed file handle cleanup
+        if(fileHandle != INVALID_HANDLE) {
+            FileClose(fileHandle);
+            fileHandle = INVALID_HANDLE;
+        }
         
         if(attempt > 0)
         {
@@ -156,7 +194,11 @@ int LoadBasePriceHistory(int year, int dayOfYear, string &history[])
         return count;
     }
     
-    // Should not reach here
+    // GOLD FIX #6: Ensure cleanup even on unexpected exit
+    if(fileHandle != INVALID_HANDLE) {
+        FileClose(fileHandle);
+    }
+    
     ArrayResize(history, 0);
     return 0;
 }
