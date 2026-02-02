@@ -115,22 +115,36 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     }
     
     // ═══════════════════════════════════════════════════════════════
-    // PHASE 2: TIME CALCULATION (Race Condition Prevention)
+    // PHASE 2: TIME CALCULATION (Race Condition Prevention - FIXED)
     // ═══════════════════════════════════════════════════════════════
     
-    // CRITICAL: Atomic read of Bars and Time[0] to avoid race condition
+    // CRITICAL FIX: Atomic read with consistency validation
     int safeBars = Bars;
-    datetime currentTime = (safeBars > 0) ? Time[0] : TimeCurrent();
+    datetime currentTime = 0;
     
-    // GOLD FIX: Validate consistency between Bars and Time[0]
-    if(safeBars > 0 && currentTime <= 0) {
-        // Re-read if inconsistent (rare edge case)
-        safeBars = Bars;
+    if(safeBars > 0) {
         currentTime = Time[0];
         
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ CreateZone: Inconsistent Bars/Time detected, re-reading");
-        #endif
+        // Validate consistency - re-read if Bars changed during Time[0] access
+        int barsCheck = Bars;
+        if(currentTime <= 0 || barsCheck != safeBars) {
+            // Race condition detected - re-read atomically
+            safeBars = Bars;
+            currentTime = (safeBars > 0) ? Time[0] : TimeCurrent();
+            
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ CreateZone: Race condition detected, re-reading (Bars: ", safeBars, ")");
+            #endif
+        }
+    } else {
+        currentTime = TimeCurrent();
+    }
+    
+    // Final validation
+    if(currentTime <= 0) {
+        result.errorMessage = "Failed to get valid current time after race condition check";
+        result.errorCode = ERR_ZONE_RENDER_FAILED;
+        return result;
     }
     
     datetime startTime = request.startTime;

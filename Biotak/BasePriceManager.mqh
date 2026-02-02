@@ -4,6 +4,8 @@
 //| Matches MotiveWave/Java implementation exactly                    |
 //+------------------------------------------------------------------+
 
+#property strict
+
 #include "BasePriceHistoryManager.mqh"
 #include "MarketHoursDetector.mqh"
 #include "DynamicTradingDayDetector.mqh"
@@ -689,13 +691,14 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
     Print("[BasePriceManager] MergeHistoryLists() - Merging ", existingCount, " existing + ", rebuiltCount, " rebuilt entries");
 #endif
     
-    // Use a simple map approach: store time blocks we've seen
+    // CRITICAL FIX: Buffer overflow prevention with bounds checking
+    int maxSize = existingCount + rebuiltCount;
     string timeBlocks[];
     string entries[];
     int totalEntries = 0;
     
-    ArrayResize(timeBlocks, existingCount + rebuiltCount);
-    ArrayResize(entries, existingCount + rebuiltCount);
+    ArrayResize(timeBlocks, maxSize);
+    ArrayResize(entries, maxSize);
     
     // Add existing entries first (they take precedence)
     for(int i = 0; i < existingCount; i++)
@@ -722,6 +725,14 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
         
         if(!exists)
         {
+            // CRITICAL: Bounds check before adding
+            if(totalEntries >= maxSize) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ MergeHistoryLists: Buffer full at ", totalEntries, " entries, truncating");
+                #endif
+                break;
+            }
+            
             timeBlocks[totalEntries] = timeBlock;
             entries[totalEntries] = entry;
             totalEntries++;
@@ -753,6 +764,14 @@ void MergeHistoryLists(const string &existingHistory[], const int existingCount,
         
         if(!exists)
         {
+            // CRITICAL: Bounds check before adding
+            if(totalEntries >= maxSize) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ MergeHistoryLists: Buffer full at ", totalEntries, " entries, truncating rebuilt entries");
+                #endif
+                break;
+            }
+            
             timeBlocks[totalEntries] = timeBlock;
             entries[totalEntries] = entry;
             totalEntries++;

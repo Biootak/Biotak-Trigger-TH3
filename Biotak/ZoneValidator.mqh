@@ -207,28 +207,62 @@ bool ValidateCompleteConfig(
     int &outCount,
     double &outZoneHeight)
 {
-    // Step 1: Validate arrays
-    if(!ValidateInputArrays(levels, outCount)) {
+    // PERF FIX: Single-pass validation (avoid redundant checks)
+    outCount = ArraySize(levels);
+    
+    // Combined validation in one pass
+    if(outCount <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ValidateCompleteConfig: Empty levels array");
+        #endif
         return false;
     }
     
-    // Step 2: Validate step size
-    if(!ValidateStepSize(stepSize)) {
+    if(stepSize <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ValidateCompleteConfig: Invalid stepSize=", stepSize);
+        #endif
         return false;
     }
     
-    // Step 3: Validate config
-    if(!ValidateStyleConfig(config)) {
+    // Validate config (inline for performance)
+    if(config.zoneHeightPercent < 0 || config.zoneHeightPercent > 1.0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ValidateCompleteConfig: Invalid zoneHeightPercent=", config.zoneHeightPercent);
+        #endif
         return false;
     }
     
-    // Step 4: Calculate and validate zone height
-    // GOLD FIX: Unified formula matching all other modes
-    // Formula: zoneHeight = stepSize * heightPercent * 0.5
-    // This means: heightPercent of step, split equally (±half each side of midpoint)
-    // Example: stepSize=100, heightPercent=0.25 → zoneHeight=12.5 (±12.5 from midpoint)
+    if(config.zoneTransparency < 0 || config.zoneTransparency > 100) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ValidateCompleteConfig: Invalid zoneTransparency=", config.zoneTransparency);
+        #endif
+        return false;
+    }
+    
+    if(config.baseMultiplier < 1) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ValidateCompleteConfig: Invalid baseMultiplier=", config.baseMultiplier);
+        #endif
+        return false;
+    }
+    
+    // Check for NULL prices (quick scan)
+    for(int i = 0; i < outCount; i++) {
+        if(levels[i].price <= 0) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ ValidateCompleteConfig: Invalid price at index ", i, ": ", levels[i].price);
+            #endif
+            return false;
+        }
+    }
+    
+    // Calculate and validate zone height
     outZoneHeight = stepSize * config.zoneHeightPercent * 0.5;
-    if(!ValidateZoneHeight(outZoneHeight, stepSize)) {
+    if(outZoneHeight <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ ValidateCompleteConfig: Invalid zoneHeight=", outZoneHeight);
+        #endif
         return false;
     }
     

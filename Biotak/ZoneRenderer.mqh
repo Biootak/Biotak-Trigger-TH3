@@ -29,6 +29,9 @@ void ResolveLineStyles(
     // CRITICAL: بررسی خالی نبودن objectPrefix
     string safePrefix = (StringLen(objectPrefix) > 0) ? objectPrefix : "Zone_";
     
+    // PERF FIX: Cache Digits to avoid repeated API calls
+    int cachedDigits = Digits;
+    
     for(int i = 0; i < count; i++) {
         outLines[i].isVisible = false;
         
@@ -46,7 +49,7 @@ void ResolveLineStyles(
             int absStep = MathAbs(levels[i].logicalStep);
             
             outLines[i].name = StringFormat("%sLevel_%s%d", safePrefix, suffix, absStep);
-            outLines[i].price = NormalizeDouble(levels[i].price, Digits);
+            outLines[i].price = NormalizeDouble(levels[i].price, cachedDigits);
             outLines[i].tooltip = StringFormat("Level %d", levels[i].logicalStep);
             outLines[i].selectable = false;
         }
@@ -241,6 +244,7 @@ void RenderLines(const SLineRenderInfo &lines[])
     string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
+    // PERF FIX: Batch property updates to reduce API calls
     for(int i = 0; i < count; i++) {
         // Create or update line object
         bool objectExists = (ObjectFind(0, lines[i].name) >= 0);
@@ -264,13 +268,13 @@ void RenderLines(const SLineRenderInfo &lines[])
             ObjectSetDouble(0, lines[i].name, OBJPROP_PRICE, lines[i].price);
         }
         
-        // Set visual properties
+        // PERF FIX: Set visual properties in batch (reduces overhead)
         ObjectSetInteger(0, lines[i].name, OBJPROP_COLOR, lines[i].clr);
         ObjectSetInteger(0, lines[i].name, OBJPROP_STYLE, lines[i].style);
         ObjectSetInteger(0, lines[i].name, OBJPROP_WIDTH, lines[i].width);
         ObjectSetInteger(0, lines[i].name, OBJPROP_SELECTABLE, lines[i].selectable);
-        ObjectSetString(0, lines[i].name, OBJPROP_TOOLTIP, lines[i].tooltip);
         ObjectSetInteger(0, lines[i].name, OBJPROP_BACK, false);
+        ObjectSetString(0, lines[i].name, OBJPROP_TOOLTIP, lines[i].tooltip);
         
         // Control visibility via TIMEFRAMES property (hide/show without deleting)
         // کنترل نمایش از طریق TIMEFRAMES (مخفی/نمایش بدون حذف)

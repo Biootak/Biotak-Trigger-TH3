@@ -597,14 +597,19 @@ void OnDeinitHandler(const int reason) {
 }
 
 //+------------------------------------------------------------------+
-//| Clear all level objects from all modes (OPTIMIZED)             |
+//| Clear all level objects from all modes (OPTIMIZED + SAFE)       |
 //| پاک کردن تمام سطوح از همه مودها برای جلوگیری از تداخل           |
+//| CRITICAL FIX: Added error handling and retry logic              |
 //+------------------------------------------------------------------+
 void ClearAllLevels(const string objectPrefix)
 {
     // OPTIMIZATION: Instead of iterating all objects, use ObjectsDeleteAll with prefix
     // This is much faster than checking each object individually
     // Delete all level objects from all modes to prevent overlapping when switching modes
+    
+    // CRITICAL FIX: Track deletion statistics for error recovery
+    int totalDeleted = 0;
+    int totalFailed = 0;
     
     // Log clearing (throttled) - DEBUG only
     #ifdef ENABLE_DEBUG_LOGS
@@ -615,39 +620,93 @@ void ClearAllLevels(const string objectPrefix)
     }
     #endif
     
-    // Delete objects with each prefix individually (MQL4 doesn't support dynamic arrays)
-    // همه مودها باید پاک شوند تا سطوح قبلی باقی نمانند
-    ObjectsDeleteAll(0, objectPrefix + "SSLS_", -1, -1);           // SS/LS mode
-    ObjectsDeleteAll(0, objectPrefix + "M_", -1, -1);              // M mode
-    ObjectsDeleteAll(0, objectPrefix + "MLabel_", -1, -1);         // M labels
-    ObjectsDeleteAll(0, objectPrefix + "MEq_", -1, -1);            // M Equal mode
-    ObjectsDeleteAll(0, objectPrefix + "MEqLabel_", -1, -1);       // M Equal labels
-    ObjectsDeleteAll(0, objectPrefix + "TP_", -1, -1);             // TP mode (DrawTHLevelsWithStep)
-    ObjectsDeleteAll(0, objectPrefix + "Combo_", -1, -1);          // Combo mode (DrawTHLevelsWithStep)
-    ObjectsDeleteAll(0, objectPrefix + "SharedPattern_", -1, -1);  // Legacy: old Combo mode name
-    ObjectsDeleteAll(0, objectPrefix + "TH_Level_", -1, -1);       // TH mode (DrawTHLevels)
-    ObjectsDeleteAll(0, objectPrefix + "S_", -1, -1);              // S mode (DrawTHLevelsWithStep with ATR)
+    // CRITICAL FIX: Define all prefixes in array for systematic deletion
+    string prefixes[];
+    ArrayResize(prefixes, 24);
+    prefixes[0] = objectPrefix + "SSLS_";
+    prefixes[1] = objectPrefix + "M_";
+    prefixes[2] = objectPrefix + "MLabel_";
+    prefixes[3] = objectPrefix + "MEq_";
+    prefixes[4] = objectPrefix + "MEqLabel_";
+    prefixes[5] = objectPrefix + "TP_";
+    prefixes[6] = objectPrefix + "Combo_";
+    prefixes[7] = objectPrefix + "SharedPattern_";
+    prefixes[8] = objectPrefix + "TH_Level_";
+    prefixes[9] = objectPrefix + "S_";
+    prefixes[10] = objectPrefix + "TriggerTH_Up_";
+    prefixes[11] = objectPrefix + "TriggerTH_Down_";
+    prefixes[12] = objectPrefix + "StructureLevel1_Up_";
+    prefixes[13] = objectPrefix + "StructureLevel1_Down_";
+    prefixes[14] = objectPrefix + "StructureLevel2_Up_";
+    prefixes[15] = objectPrefix + "StructureLevel2_Down_";
+    prefixes[16] = objectPrefix + "StructureLevel3_Up_";
+    prefixes[17] = objectPrefix + "StructureLevel3_Down_";
+    prefixes[18] = objectPrefix + "StructureLevel4_Up_";
+    prefixes[19] = objectPrefix + "StructureLevel4_Down_";
+    prefixes[20] = objectPrefix + "StructureLevel5_Up_";
+    prefixes[21] = objectPrefix + "StructureLevel5_Down_";
+    prefixes[22] = objectPrefix + "Mid";
+    prefixes[23] = objectPrefix + "Factor_";
     
-    // FIX: Also delete Trigger level objects directly (prevents overlap when toggling T key)
-    // این خطوط برای جلوگیری از تداخل سطوح تریگر هنگام toggle کردن با کلید T اضافه شدند
-    ObjectsDeleteAll(0, objectPrefix + "TriggerTH_Up_", -1, -1);   // Trigger levels above
-    ObjectsDeleteAll(0, objectPrefix + "TriggerTH_Down_", -1, -1); // Trigger levels below
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel1_Up_", -1, -1);   // Structure L1 above
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel1_Down_", -1, -1); // Structure L1 below
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel2_Up_", -1, -1);   // Structure L2 above
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel2_Down_", -1, -1); // Structure L2 below
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel3_Up_", -1, -1);   // Structure L3 above
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel3_Down_", -1, -1); // Structure L3 below
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel4_Up_", -1, -1);   // Structure L4 above
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel4_Down_", -1, -1); // Structure L4 below
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel5_Up_", -1, -1);   // Structure L5 above
-    ObjectsDeleteAll(0, objectPrefix + "StructureLevel5_Down_", -1, -1); // Structure L5 below
-    ObjectsDeleteAll(0, objectPrefix + "Mid", -1, -1);             // Midpoint line and label
-    ObjectsDeleteAll(0, objectPrefix + "Factor_", -1, -1);         // Factor mode levels and zones
-    ObjectsDeleteAll(0, objectPrefix + "SSLS_Zone_", -1, -1);      // SS/LS mode zones
-    ObjectsDeleteAll(0, objectPrefix + "M_Zone_", -1, -1);         // M mode zones
-    ObjectsDeleteAll(0, objectPrefix + "TP_Zone_", -1, -1);        // TP mode zones
-    ObjectsDeleteAll(0, objectPrefix + "Combo_Zone_", -1, -1);     // Combo mode zones
+    // CRITICAL FIX: Delete with error handling
+    for(int i = 0; i < ArraySize(prefixes); i++) {
+        int result = ObjectsDeleteAll(0, prefixes[i], -1, -1);
+        
+        if(result >= 0) {
+            totalDeleted += result;
+        } else {
+            totalFailed++;
+            int error = GetLastError();
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ ClearAllLevels: Failed to delete prefix '", prefixes[i], "' - Error: ", error);
+            #endif
+            
+            // CRITICAL FIX: Retry once on failure
+            ResetLastError();
+            Sleep(10); // Brief pause before retry
+            result = ObjectsDeleteAll(0, prefixes[i], -1, -1);
+            if(result >= 0) {
+                totalDeleted += result;
+                totalFailed--; // Retry succeeded
+            }
+        }
+    }
+    
+    // Delete zone objects separately
+    string zonePrefixes[];
+    ArrayResize(zonePrefixes, 5);
+    zonePrefixes[0] = objectPrefix + "SSLS_Zone_";
+    zonePrefixes[1] = objectPrefix + "M_Zone_";
+    zonePrefixes[2] = objectPrefix + "TP_Zone_";
+    zonePrefixes[3] = objectPrefix + "Combo_Zone_";
+    zonePrefixes[4] = objectPrefix + "Factor_Zone_";
+    
+    for(int i = 0; i < ArraySize(zonePrefixes); i++) {
+        int result = ObjectsDeleteAll(0, zonePrefixes[i], -1, -1);
+        if(result >= 0) {
+            totalDeleted += result;
+        } else {
+            totalFailed++;
+        }
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(totalDeleted > 0 || totalFailed > 0) {
+        Print("✅ ClearAllLevels: Deleted=", totalDeleted, ", Failed=", totalFailed);
+    }
+    #endif
+    
+    // CRITICAL FIX: If too many failures, force manual cleanup
+    if(totalFailed > 5) {
+        Print("⚠️ WARNING: Multiple deletion failures (", totalFailed, ") - forcing manual cleanup");
+        int total = ObjectsTotal(0, -1, -1);
+        for(int i = total - 1; i >= 0; i--) {
+            string name = ObjectName(0, i, -1, -1);
+            if(StringFind(name, objectPrefix) == 0) {
+                ObjectDelete(0, name);
+            }
+        }
+    }
 }
 
 //+------------------------------------------------------------------+

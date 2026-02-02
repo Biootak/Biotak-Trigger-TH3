@@ -125,10 +125,36 @@ struct LabelPosition {
 };
 LabelPosition g_labelPositions[];
 
+//+------------------------------------------------------------------+
+//| Sanitize Symbol Name for GlobalVariable Usage                    |
+//| پاکسازی نام سیمبل برای استفاده در GlobalVariable                 |
+//| CRITICAL FIX: Prevents collision and injection-like issues      |
+//+------------------------------------------------------------------+
+string SanitizeSymbolName(const string symbol) {
+    string safe = symbol;
+    
+    // Remove potentially problematic characters
+    StringReplace(safe, "_", "");
+    StringReplace(safe, "|", "");
+    StringReplace(safe, ":", "");
+    StringReplace(safe, "/", "");
+    StringReplace(safe, "\\", "");
+    StringReplace(safe, " ", "");
+    StringReplace(safe, ".", "");
+    StringReplace(safe, "-", "");
+    
+    // Ensure result is not empty
+    if(StringLen(safe) == 0) {
+        safe = "UNKNOWN";
+    }
+    
+    return safe;
+}
+
 // Helper function to cleanup all GlobalVariables for this indicator
 void CleanupAllGlobalVariables() {
     string chartIdStr = IntegerToString(ChartID());
-    string symbolName = Symbol();
+    string symbolName = SanitizeSymbolName(Symbol()); // CRITICAL FIX: Sanitize symbol name
     
     // Clean up each GlobalVariable individually (MQL4 doesn't support dynamic arrays)
     string gvar1 = "Biotak_isHidden_" + chartIdStr;

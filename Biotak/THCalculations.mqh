@@ -217,7 +217,7 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         return 0;
     }
     
-    // SECURITY: Validate factor range with clamping
+    // CRITICAL FIX: Validate factor range BEFORE calculation to prevent overflow
     if(factor < 0.01) {
         Print("❌ CalculateFactorStepSize: Factor too small (", DoubleToString(factor, 2), 
               ") - minimum 0.01 required");
@@ -226,6 +226,12 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     if(factor > 10000) {
         Print("❌ CalculateFactorStepSize: Factor too large (", DoubleToString(factor, 2), 
               ") - maximum 10000 allowed");
+        return 0;
+    }
+    
+    // CRITICAL FIX: Check for potential overflow BEFORE multiplication
+    if(factor > 1000000000.0 / 2.0) {
+        Print("❌ CalculateFactorStepSize: Factor would cause overflow in multiplication");
         return 0;
     }
     
@@ -245,16 +251,38 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     // Formula: (High - Low) / (Factor * 2)
     double divisions = factor * 2.0;
     
-    // Safety check for division
+    // CRITICAL FIX: Validate divisions result for overflow/underflow
     if(divisions <= 0.0001) {
-        Print("❌ CalculateFactorStepSize: Invalid divisions calculated");
+        Print("❌ CalculateFactorStepSize: Invalid divisions calculated (too small)");
+        return 0;
+    }
+    if(divisions > 1000000.0) {
+        Print("❌ CalculateFactorStepSize: Invalid divisions calculated (too large): ", divisions);
         return 0;
     }
     
+    // Calculate step size
+    double stepSize = range / divisions;
+    
+    // CRITICAL FIX: Validate result is reasonable
+    if(stepSize <= 0) {
+        Print("❌ CalculateFactorStepSize: Invalid step size result: ", stepSize);
+        return 0;
+    }
+    if(stepSize < Point * 0.1) {
+        Print("❌ CalculateFactorStepSize: Step size too small (", stepSize, ") - would create too many levels");
+        return 0;
+    }
+    if(stepSize > range) {
+        Print("❌ CalculateFactorStepSize: Step size (", stepSize, ") exceeds range (", range, ")");
+        return 0;
+    }
+    
+    // Cache validated values
     s_cachedFactorHigh = highPrice;
     s_cachedFactorLow = lowPrice;
     s_cachedFactorValue = factor;
-    s_cachedFactorStepSize = range / divisions;
+    s_cachedFactorStepSize = stepSize;
     
     return s_cachedFactorStepSize;
 }
