@@ -241,6 +241,37 @@ WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
     WaveAnalysis analysis;
     double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
     
+    // SECURITY: Validate time ordering (X < A < B < C)
+    if(!(tX < tA && tA < tB && tB < tC)) {
+        Print("❌ AnalyzeThreeWaves: Invalid time ordering (X < A < B < C required)");
+        Print("   tX=", TimeToString(tX), ", tA=", TimeToString(tA), ", tB=", TimeToString(tB), ", tC=", TimeToString(tC));
+        // Return default values
+        analysis.XA_Distance = 0;
+        analysis.AB_Distance = 0;
+        analysis.BC_Distance = 0;
+        analysis.XA_Minutes = 1;
+        analysis.AB_Minutes = 1;
+        analysis.BC_Minutes = 1;
+        analysis.XA_Speed = 0;
+        analysis.AB_Speed = 0;
+        analysis.BC_Speed = 0;
+        analysis.XA_Angle = 0;
+        analysis.AB_Angle = 0;
+        analysis.BC_Angle = 0;
+        analysis.AB_XA_Ratio = 1;
+        analysis.BC_AB_Ratio = 1;
+        analysis.AB_XA_TimeRatio = 1;
+        analysis.BC_AB_TimeRatio = 1;
+        analysis.AB_XA_SpeedRatio = 1;
+        analysis.BC_AB_SpeedRatio = 1;
+        analysis.isImpulsive = false;
+        analysis.isCorrectional = false;
+        analysis.avgSpeed = 0;
+        analysis.speedConsistency = 0;
+        analysis.timeSymmetry = 0;
+        return analysis;
+    }
+    
     // محاسبه طول موج‌ها (قیمت)
     analysis.XA_Distance = MathAbs(pA - pX);
     analysis.AB_Distance = MathAbs(pB - pA);
@@ -317,6 +348,16 @@ WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
 //+------------------------------------------------------------------+
 double CalculateWaveAngle(datetime tStart, double pStart, datetime tEnd, double pEnd)
 {
+    // SECURITY: Validate inputs
+    if(tEnd <= tStart) {
+        Print("⚠️ CalculateWaveAngle: Invalid time range");
+        return 0;
+    }
+    if(pStart <= 0 || pEnd <= 0) {
+        Print("⚠️ CalculateWaveAngle: Invalid prices");
+        return 0;
+    }
+    
     // محاسبه تغییرات قیمت و زمان
     double priceChange = MathAbs(pEnd - pStart);
     int timeChangeMinutes = (int)((tEnd - tStart) / 60);

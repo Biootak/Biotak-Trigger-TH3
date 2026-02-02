@@ -21,41 +21,42 @@
 // - Short Step (SS) = structureTH * 1.5
 // - Long Step (LS) = structureTH * 2.0
 
-// OPTIMIZED: Cache TH calculations with better tolerance for price comparison
+// OPTIMIZED: Cache TH calculations with improved precision and epsilon checks
 double CalculateTH(const double price, const int digits, const double percentage) {
-    // OPTIMIZATION: Early validation to avoid unnecessary processing
-    if(price <= 0 || percentage <= 0) {
+    // SECURITY: Epsilon check for extreme values
+    if(price <= 0.0001 || percentage <= 0.0001) {
+        return 0;
+    }
+    if(price > 1000000.0) { // Prevent overflow
+        Print("⚠️ CalculateTH: Price too large (", price, "), possible data corruption");
         return 0;
     }
     if(digits < 0 || digits > 8) {
         return 0;
     }
     
-    // OPTIMIZATION: Enhanced cache with tolerance for price comparison
+    // OPTIMIZATION: Enhanced cache with hash-based comparison
     static double s_lastPrice = 0.0;
     static int s_lastDigits = -1;
     static double s_lastPercentage = 0.0;
     static double s_lastResult = 0.0;
-    static datetime s_lastCacheTime = 0;
     
-    // Cache hit check with tolerance (avoid floating point comparison issues)
-    double priceDiff = MathAbs(price - s_lastPrice);
-    double tolerance = price * 0.0000001; // 0.00001% tolerance
+    // FIX: Use exact comparison with normalized values
+    double normalizedPrice = NormalizeDouble(price, digits);
+    double normalizedPercentage = NormalizeDouble(percentage, 6);
     
-    if(priceDiff < tolerance && digits == s_lastDigits && percentage == s_lastPercentage) {
+    if(normalizedPrice == s_lastPrice && digits == s_lastDigits && normalizedPercentage == s_lastPercentage) {
         return s_lastResult;
     }
     
     // Cache miss - calculate and update
-    s_lastPrice = price;
+    s_lastPrice = normalizedPrice;
     s_lastDigits = digits;
-    s_lastPercentage = percentage;
-    s_lastCacheTime = TimeCurrent();
+    s_lastPercentage = normalizedPercentage;
     
     // Formula matching MotiveWave EXACTLY:
     // thStepPriceUnits = (basePrice * percentage) / 100.0
-    // Note: percentage is already in percentage form (e.g., 0.0208 = 2.08%)
-    s_lastResult = (price * percentage) / 100.0;
+    s_lastResult = (normalizedPrice * normalizedPercentage) / 100.0;
     return s_lastResult;
 }
 
@@ -186,18 +187,28 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         s_cachedFactorPeriod = Period();
     }
     
-    // Validate inputs FIRST (before cache check)
-    if(highPrice <= 0 || lowPrice <= 0) {
-        Print("CalculateFactorStepSize: Invalid prices - High=", highPrice, ", Low=", lowPrice);
+    // SECURITY: Validate inputs with epsilon checks
+    if(highPrice <= 0.0001 || lowPrice <= 0.0001) {
+        Print("❌ CalculateFactorStepSize: Invalid prices - High=", highPrice, ", Low=", lowPrice);
         return 0;
     }
+    
+    // SECURITY: Minimum range check (prevent precision loss)
+    double range = highPrice - lowPrice;
+    double minRange = Point * 10; // At least 10 pips
+    if(range < minRange) {
+        Print("❌ CalculateFactorStepSize: Range too small (", range, ") - minimum ", minRange, " required");
+        return 0;
+    }
+    
     if(highPrice <= lowPrice) {
-        Print("CalculateFactorStepSize: Invalid range - High (", highPrice, ") must be greater than Low (", lowPrice, ")");
+        Print("❌ CalculateFactorStepSize: Invalid range - High (", highPrice, ") must be greater than Low (", lowPrice, ")");
         return 0;
     }
+    
     // Support 2 decimal places: minimum 0.01, maximum 10000
     if(factor < 0.01 || factor > 10000) {
-        Print("CalculateFactorStepSize: Invalid factor (", factor, ") - must be 0.01-10000");
+        Print("❌ CalculateFactorStepSize: Invalid factor (", factor, ") - must be 0.01-10000");
         return 0;
     }
     
@@ -215,15 +226,11 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     }
 
     // Formula: (High - Low) / (Factor * 2)
-    // Factor 1 -> Div 2 (Midpoint)
-    // Factor 2 -> Div 4 (Quarters)
-    // Factor 3 -> Div 6
-    double range = highPrice - lowPrice;
     double divisions = factor * 2.0;
     
     // Safety check for division
-    if(divisions <= 0) {
-        Print("CalculateFactorStepSize: Invalid divisions calculated");
+    if(divisions <= 0.0001) {
+        Print("❌ CalculateFactorStepSize: Invalid divisions calculated");
         return 0;
     }
     

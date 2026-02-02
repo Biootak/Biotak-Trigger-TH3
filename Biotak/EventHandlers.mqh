@@ -17,17 +17,17 @@ int OnInitHandler() {
     // GOLD FIX: Safe GlobalVariable check with validation
     if(GlobalVariableCheck(gvar_name)) {
         double gvarValue = GlobalVariableGet(gvar_name);
-        // Validate: only accept 0.0 or 1.0 (prevent corruption)
+        // SECURITY: Validate value is exactly 0.0 or 1.0 (prevent corruption)
         if(gvarValue == 0.0 || gvarValue == 1.0) {
             shouldBeHidden = (bool)gvarValue;
         } else {
-            // Corrupted value - reset to visible
+            // Corrupted value - reset to visible and log warning
             GlobalVariableSet(gvar_name, 0.0);
-            GlobalVariableTemp(gvar_name);
+            if(!GlobalVariableTemp(gvar_name)) {
+                Print("⚠️ OnInit: GlobalVariableTemp() failed for ", gvar_name);
+            }
             shouldBeHidden = false;
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ OnInit: Corrupted hidden state detected, reset to visible");
-            #endif
+            Print("⚠️ OnInit: Corrupted hidden state (", gvarValue, ") detected, reset to visible");
         }
     }
     
@@ -44,7 +44,9 @@ int OnInitHandler() {
     if(GlobalVariableCheck(triggerGvarName)) {
         // Restore saved state
         g_triggerLevelsEnabled = (bool)GlobalVariableGet(triggerGvarName);
-        GlobalVariableTemp(triggerGvarName); // Ignore failure - not critical
+        if(!GlobalVariableTemp(triggerGvarName)) {
+            Print("⚠️ OnInit: GlobalVariableTemp() failed for ", triggerGvarName);
+        }
     } else {
         // First time - use input parameter
         g_triggerLevelsEnabled = inpShowTrigger;
@@ -55,7 +57,9 @@ int OnInitHandler() {
     if(GlobalVariableCheck(linesGvarName)) {
         // Restore saved state
         g_linesVisible = (bool)GlobalVariableGet(linesGvarName);
-        GlobalVariableTemp(linesGvarName); // Ignore failure - not critical
+        if(!GlobalVariableTemp(linesGvarName)) {
+            Print("⚠️ OnInit: GlobalVariableTemp() failed for ", linesGvarName);
+        }
     } else {
         // First time - use input parameter
         g_linesVisible = inpShowLines;

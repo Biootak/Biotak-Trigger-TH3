@@ -9,9 +9,15 @@
 //+------------------------------------------------------------------+
 //| CONSTANTS - No Magic Numbers                                     |
 //+------------------------------------------------------------------+
-#define MAX_LEARNING_DATA_SIZE 10000        // Maximum patterns to store
+#define MAX_LEARNING_DATA_SIZE 10000        // Maximum patterns to store (circular buffer)
 #define MIN_PATTERNS_FOR_LEARNING 5         // Minimum patterns before weight adjustment
 #define FREQUENCY_CHANGE_THRESHOLD 0.001    // Minimum change to detect frequency modification
+
+// CIRCULAR BUFFER IMPLEMENTATION:
+// وقتی تعداد پترن‌ها به MAX_LEARNING_DATA_SIZE می‌رسد، قدیمی‌ترین پترن حذف می‌شود
+// این باعث می‌شود که حافظه همیشه محدود بماند و جدیدترین داده‌ها نگه داشته شوند
+// When pattern count reaches MAX_LEARNING_DATA_SIZE, oldest pattern is removed
+// This ensures memory stays bounded and newest data is retained
 #define SCREENSHOT_RENDER_DELAY_MS 300      // Delay for chart rendering before screenshot
 #define SCREENSHOT_WIDTH 1920               // Full HD width
 #define SCREENSHOT_HEIGHT 1080              // Full HD height
@@ -179,13 +185,19 @@ double ClampValue(double value, double minVal, double maxVal) {
 }
 
 //+------------------------------------------------------------------+
-//| FILE PATH SANITIZATION                                           |
+//| FILE PATH SANITIZATION - SECURITY HARDENED                       |
 //+------------------------------------------------------------------+
 string SanitizeFilename(string filename) {
-    // Remove dangerous characters
+    // SECURITY: Remove path traversal attempts
     StringReplace(filename, "..", "_");
+    StringReplace(filename, "./", "_");
+    StringReplace(filename, ".\\", "_");
+    
+    // SECURITY: Remove all path separators
     StringReplace(filename, "/", "_");
     StringReplace(filename, "\\", "_");
+    
+    // Remove dangerous characters
     StringReplace(filename, ":", "_");
     StringReplace(filename, "*", "_");
     StringReplace(filename, "?", "_");
@@ -193,6 +205,12 @@ string SanitizeFilename(string filename) {
     StringReplace(filename, "<", "_");
     StringReplace(filename, ">", "_");
     StringReplace(filename, "|", "_");
+    
+    // SECURITY: Validate no path separators remain
+    if(StringFind(filename, "/") >= 0 || StringFind(filename, "\\") >= 0) {
+        Print("⚠️ SECURITY: Path traversal attempt blocked in filename");
+        filename = "INVALID_FILENAME";
+    }
     
     // Limit length
     if(StringLen(filename) > MAX_FILENAME_LENGTH) {
@@ -203,7 +221,7 @@ string SanitizeFilename(string filename) {
 }
 
 //+------------------------------------------------------------------+
-//| SAFE FILE OPERATIONS                                             |
+//| SAFE FILE OPERATIONS - ENHANCED ERROR HANDLING                   |
 //+------------------------------------------------------------------+
 int SafeFileOpen(string filename, int flags, string delimiter = "") {
     int handle = INVALID_HANDLE;
@@ -224,7 +242,12 @@ int SafeFileOpen(string filename, int flags, string delimiter = "") {
 
 void SafeFileClose(int &handle) {
     if(handle != INVALID_HANDLE) {
+        // Close file and check for errors via GetLastError()
         FileClose(handle);
+        int error = GetLastError();
+        if(error != 0) {
+            Print("⚠️ FileClose() error detected (Error: ", error, ")");
+        }
         handle = INVALID_HANDLE;
     }
 }
@@ -484,12 +507,27 @@ LEARNING_ERROR_CODE SavePatternForLearning(
     }
     
     // ========================================
-    // Memory limit check
+    // SECURITY: Memory limit check with bounds validation
     // ========================================
-    if(g_learningDataCount >= MAX_LEARNING_DATA_SIZE) {
+    if(g_learningDataCount < 0) {
         ReleaseStateLock();
-        Print("❌ Cannot save pattern - memory limit reached");
+        Print("❌ Cannot save pattern - corrupted count: ", g_learningDataCount);
         return LEARNING_ERROR_MEMORY_LIMIT;
+    }
+    
+    // CIRCULAR BUFFER: When limit reached, remove oldest entry
+    // این باعث می‌شود که همیشه جدیدترین پترن‌ها نگه داشته شوند
+    if(g_learningDataCount >= MAX_LEARNING_DATA_SIZE) {
+        Print("⚠️ Learning data limit reached (", MAX_LEARNING_DATA_SIZE, ") - removing oldest pattern");
+        
+        // Shift all entries one position left (remove first, oldest entry)
+        for(int i = 0; i < g_learningDataCount - 1; i++) {
+            g_learningData[i] = g_learningData[i + 1];
+        }
+        g_learningDataCount--;
+        
+        // Update CSV file to reflect removal
+        UpdateLearningCSV();
     }
     
     // ========================================

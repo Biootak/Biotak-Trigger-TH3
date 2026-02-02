@@ -17,12 +17,18 @@ int ValidateInputs()
     // CRITICAL VALIDATIONS (Must Pass)
     // ═══════════════════════════════════════════════════════════════
     
-    // 1. Base Price Threshold Percent (0.001-10.0)
-    if(inpBasePriceThresholdPercent < 0.001 || inpBasePriceThresholdPercent > 10.0) {
+    // 1. Base Price Threshold Percent (0.001-10.0) with epsilon check
+    if(inpBasePriceThresholdPercent < 0.0001 || inpBasePriceThresholdPercent > 10.0) {
         Print("❌ ERROR: Base Price Threshold (", DoubleToString(inpBasePriceThresholdPercent, 3), ") out of range");
-        Print("   Valid range: 0.001 - 10.0");
+        Print("   Valid range: 0.0001 - 10.0 (epsilon-safe)");
         Print("   Recommended: 0.066 (default)");
         return INIT_PARAMETERS_INCORRECT;
+    }
+    
+    // SECURITY: Additional check for extreme precision loss
+    if(inpBasePriceThresholdPercent < 0.001) {
+        Print("⚠️ WARNING: Base Price Threshold (", DoubleToString(inpBasePriceThresholdPercent, 6), ") is very small");
+        Print("   May cause floating-point precision issues");
     }
     
     // 2. Harmonic Ratio (1.01-2.0)
