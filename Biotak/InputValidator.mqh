@@ -389,6 +389,12 @@ int ValidateInputs()
     }
     
     // ═══════════════════════════════════════════════════════════════
+    // COMBO MODE CONFIGURATION VALIDATION
+    // ═══════════════════════════════════════════════════════════════
+    
+    ValidateComboModeConfiguration();
+    
+    // ═══════════════════════════════════════════════════════════════
     // SUCCESS
     // ═══════════════════════════════════════════════════════════════
     
@@ -397,5 +403,156 @@ int ValidateInputs()
     #endif
     
     return INIT_SUCCEEDED;
+}
+
+//+------------------------------------------------------------------+
+//| Validate Combo Mode Configuration and Print User Guidance        |
+//| اعتبارسنجی تنظیمات Combo Mode و چاپ راهنمای کاربر                |
+//|                                                                  |
+//| CRITICAL: This function provides user-visible guidance           |
+//| Shows which settings are active/ignored based on selected mode   |
+//+------------------------------------------------------------------+
+void ValidateComboModeConfiguration() {
+    Print("═══════════════════════════════════════════════════════════════");
+    Print("📊 COMBO MODE CONFIGURATION VALIDATION");
+    Print("═══════════════════════════════════════════════════════════════");
+    
+    // ═══════════════════════════════════════════════════════════════
+    // SHOW SELECTED MODE
+    // ═══════════════════════════════════════════════════════════════
+    string modeName = "";
+    switch(inpComboMode) {
+        case COMBO_MODE_QUICK_TEST: modeName = "Quick Test"; break;
+        case COMBO_MODE_PRESET: modeName = "Preset"; break;
+        case COMBO_MODE_ADVANCED: modeName = "Advanced"; break;
+        default: modeName = "UNKNOWN"; break;
+    }
+    
+    Print("✅ SELECTED MODE: ", modeName);
+    Print("───────────────────────────────────────────────────────────────");
+    
+    // ═══════════════════════════════════════════════════════════════
+    // MODE-SPECIFIC VALIDATION AND GUIDANCE
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(inpComboMode == COMBO_MODE_QUICK_TEST) {
+        // ═══════════════════════════════════════════════════════════
+        // QUICK TEST MODE
+        // ═══════════════════════════════════════════════════════════
+        Print("📌 ACTIVE SETTINGS (Quick Test Mode):");
+        Print("   • Preset: ", EnumToString(inpQuickTestPreset));
+        Print("   • Step Type: ", EnumToString(inpQuickTestStepType));
+        Print("   • Mean Type: ", EnumToString(inpQuickTestMeanType));
+        Print("");
+        Print("❌ IGNORED SETTINGS:");
+        Print("   • Preset Mode settings (inpComboPreset)");
+        Print("   • Advanced Mode settings (Topology, Components, Operators)");
+        Print("");
+        Print("ℹ️  FLOW: Preset → Step Type → Mean Type → Result");
+        
+    } else if(inpComboMode == COMBO_MODE_PRESET) {
+        // ═══════════════════════════════════════════════════════════
+        // PRESET MODE
+        // ═══════════════════════════════════════════════════════════
+        Print("📌 ACTIVE SETTINGS (Preset Mode):");
+        Print("   • Selected Preset: ", EnumToString(inpComboPreset));
+        Print("");
+        Print("❌ IGNORED SETTINGS:");
+        Print("   • Quick Test settings (Preset, Step Type, Mean Type)");
+        Print("   • Advanced Mode settings (Topology, Components, Operators)");
+        Print("");
+        Print("ℹ️  FLOW: Select Preset → Automatic calculation → Result");
+        
+    } else if(inpComboMode == COMBO_MODE_ADVANCED) {
+        // ═══════════════════════════════════════════════════════════
+        // ADVANCED MODE
+        // ═══════════════════════════════════════════════════════════
+        Print("📌 ACTIVE SETTINGS (Advanced Mode):");
+        Print("   • Topology: ", EnumToString(inpComboTopology));
+        Print("   • Component 1: ", EnumToString(inpComboComp1));
+        Print("   • Operator 1: ", EnumToString(inpComboOp1));
+        Print("   • Component 2: ", EnumToString(inpComboComp2));
+        Print("   • Operator 2: ", EnumToString(inpComboOp2));
+        Print("   • Component 3: ", EnumToString(inpComboComp3));
+        Print("   • Operator 3: ", EnumToString(inpComboOp3));
+        Print("   • Component 4: ", EnumToString(inpComboComp4));
+        Print("");
+        Print("❌ IGNORED SETTINGS:");
+        Print("   • Quick Test settings (Preset, Step Type, Mean Type)");
+        Print("   • Preset Mode settings (inpComboPreset)");
+        Print("");
+        
+        // ═══════════════════════════════════════════════════════════
+        // ADVANCED MODE VALIDATION
+        // ═══════════════════════════════════════════════════════════
+        
+        // Count non-IGNORE components
+        int activeComponents = 0;
+        if(inpComboComp1 != COMP_IGNORE) activeComponents++;
+        if(inpComboComp2 != COMP_IGNORE) activeComponents++;
+        if(inpComboComp3 != COMP_IGNORE) activeComponents++;
+        if(inpComboComp4 != COMP_IGNORE) activeComponents++;
+        
+        // CRITICAL VALIDATION: At least 1 component required
+        if(activeComponents == 0) {
+            Print("⚠️  WARNING: All components are set to IGNORE!");
+            Print("   Advanced Mode requires at least 1 active component");
+            Print("   Please select at least one component (not IGNORE)");
+        } else {
+            Print("✅ Active Components: ", activeComponents);
+        }
+        
+        // ═══════════════════════════════════════════════════════════
+        // N-ARY OPERATOR WARNING
+        // ═══════════════════════════════════════════════════════════
+        bool hasNaryOperator = false;
+        string naryOpName = "";
+        
+        if(inpComboOp1 >= OP_GEOMETRIC_MEAN_ALL && inpComboOp1 <= OP_MAX_ALL) {
+            hasNaryOperator = true;
+            naryOpName = EnumToString(inpComboOp1);
+        } else if(inpComboOp2 >= OP_GEOMETRIC_MEAN_ALL && inpComboOp2 <= OP_MAX_ALL) {
+            hasNaryOperator = true;
+            naryOpName = EnumToString(inpComboOp2);
+        } else if(inpComboOp3 >= OP_GEOMETRIC_MEAN_ALL && inpComboOp3 <= OP_MAX_ALL) {
+            hasNaryOperator = true;
+            naryOpName = EnumToString(inpComboOp3);
+        }
+        
+        if(hasNaryOperator) {
+            Print("");
+            Print("⚠️  N-ARY OPERATOR DETECTED: ", naryOpName);
+            Print("   ⚠️  TOPOLOGY WILL BE IGNORED!");
+            Print("   N-ary operators collect ALL non-IGNORE components");
+            Print("   and apply the operation to all of them at once.");
+            Print("   Other operators (Op2, Op3) will also be ignored.");
+        }
+        
+        // ═══════════════════════════════════════════════════════════
+        // TOPOLOGY EXPLANATION
+        // ═══════════════════════════════════════════════════════════
+        if(!hasNaryOperator) {
+            Print("");
+            Print("ℹ️  TOPOLOGY: ", EnumToString(inpComboTopology));
+            if(inpComboTopology == TOPOLOGY_LINEAR) {
+                Print("   Formula: ((C1 op1 C2) op2 C3) op3 C4");
+                Print("   Sequential left-to-right evaluation");
+            } else {
+                Print("   Formula: (C1 op1 C2) op2 (C3 op3 C4)");
+                Print("   Two groups combined with middle operator");
+            }
+        }
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // GLOBAL SETTINGS (All Modes)
+    // ═══════════════════════════════════════════════════════════════
+    Print("");
+    Print("🌐 GLOBAL SETTINGS (Used by all modes):");
+    Print("   • Aggregate Mean Type: ", EnumToString(inpAggregateMeanType));
+    Print("   ℹ️  Used ONLY for COMP_*_MEAN components");
+    Print("   ℹ️  Example: COMP_TRIGGER_MEAN = Mean(Trigger_TH, Trigger_SS, Trigger_LS)");
+    
+    Print("═══════════════════════════════════════════════════════════════");
 }
 

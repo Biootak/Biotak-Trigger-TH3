@@ -140,6 +140,33 @@ enum ENUM_STRUCTURE_BASE_MULTIPLIER {
 #define MAX_HARMONIC_RATIO 2.0    // حداکثر 2x (maximum variation)
 #define DEFAULT_HARMONIC_RATIO 1.333  // Golden-like ratio (4/3)
 
+//+------------------------------------------------------------------+
+//| Mean Type Selection (for aggregates and quick test)              |
+//| انتخاب نوع میانگین (برای aggregates و تست سریع)                 |
+//+------------------------------------------------------------------+
+enum ENUM_MEAN_TYPE {
+    MEAN_ARITHMETIC = 0,    // Arithmetic Mean: (A + B + ...) / n
+    MEAN_GEOMETRIC = 1,     // Geometric Mean: ⁿ√(A × B × ...)
+    MEAN_HARMONIC = 2       // Harmonic Mean: n / (1/A + 1/B + ...)
+};
+
+// NOTE: ENUM_QUICK_TEST_MODE removed - not used anywhere
+// Quick Test is controlled by ENUM_COMBO_MODE instead
+
+//+------------------------------------------------------------------+
+//| Quick Test Presets (Simplified Component Selection)              |
+//| Preset‌های تست سریع (انتخاب ساده components)                     |
+//|                                                                  |
+//| NOTE: CUSTOM removed - use Advanced mode for full control       |
+//+------------------------------------------------------------------+
+enum ENUM_QUICK_TEST_PRESET {
+    QUICK_PRESET_TRIGGER_PATTERN = 0,       // Trigger + Pattern (2 TF)
+    QUICK_PRESET_ALL_4TF = 1,               // Sub + Trigger + Pattern + Structure (4 TF)
+    QUICK_PRESET_TRIGGER_PATTERN_STRUCTURE = 2,  // Trigger + Pattern + Structure (3 TF)
+    QUICK_PRESET_PATTERN_STRUCTURE = 3,     // Pattern + Structure (2 TF)
+    QUICK_PRESET_TRIGGER_ONLY = 4           // Trigger only (1 TF)
+};
+
 // SS/LS basis type
 enum ENUM_SSLS_BASIS_TYPE {
     SSLS_BASIS_STRUCTURE = 0,   // Based on Structure TH
@@ -188,23 +215,62 @@ enum ENUM_COMBO_COMPONENT_ITEM {
     COMP_STRUCTURE_SS = 10,     // Structure SS
     COMP_STRUCTURE_LS = 11,     // Structure LS
     
+    // ═══════════════════════════════════════════════════════════════
+    // AGGREGATE COMPONENTS (میانگین‌های ترکیبی)
+    // These calculate the mean of TH, SS, LS for a timeframe
+    // ═══════════════════════════════════════════════════════════════
+    COMP_SUB_MEAN = 12,         // Sub Mean: (Sub_TH + Sub_SS + Sub_LS) / 3
+    COMP_TRIGGER_MEAN = 13,     // Trigger Mean: (Trigger_TH + Trigger_SS + Trigger_LS) / 3
+    COMP_PATTERN_MEAN = 14,     // Pattern Mean: (Pattern_TH + Pattern_SS + Pattern_LS) / 3
+    COMP_STRUCTURE_MEAN = 15,   // Structure Mean: (Structure_TH + Structure_SS + Structure_LS) / 3
+    
     // Special
-    COMP_IGNORE = 12            // Ignore (None)
+    COMP_IGNORE = 16            // Ignore (None)
 };
 
 //+------------------------------------------------------------------+
 //| Combo Operators for Calculator Mode (Manual)                     |
 //| عملگرهای ترکیبی برای حالت ماشین حساب (دستی)                      |
+//|                                                                  |
+//| BINARY OPERATORS (2 operands): OP_PLUS to OP_HARMONIC_MEAN      |
+//| N-ARY OPERATORS (all components): OP_GEOMETRIC_MEAN_ALL to end  |
+//|                                                                  |
+//| USAGE EXAMPLE (N-ARY):                                           |
+//| Component 1: Trigger SS                                          |
+//| Operator 1: Geometric Mean (All)  ← Collects ALL components     |
+//| Component 2: Pattern LS                                          |
+//| Operator 2: [Ignored]                                            |
+//| Component 3: Structure TH                                        |
+//| Operator 3: [Ignored]                                            |
+//| Component 4: Ignore                                              |
+//| Result: ³√(Trigger_SS × Pattern_LS × Structure_TH)              |
 //+------------------------------------------------------------------+
 enum ENUM_COMBO_OPERATOR {
-    OP_PLUS = 0,                // Plus (+)
-    OP_MINUS = 1,               // Minus (-)
-    OP_MULTIPLY = 2,            // Multiply (*)
-    OP_DIVIDE = 3,              // Divide (/)
-    OP_AVERAGE = 4,             // Average (Avg)
-    OP_MAX = 5,                 // Maximum (Max)
-    OP_MIN = 6,                 // Minimum (Min)
-    OP_NONE = 7                 // None (End Chain)
+    // ═══════════════════════════════════════════════════════════════
+    // BINARY OPERATORS (عملگرهای دوتایی) - Work on 2 values
+    // ═══════════════════════════════════════════════════════════════
+    OP_PLUS = 0,                // Plus: A + B
+    OP_MINUS = 1,               // Minus: A - B
+    OP_MULTIPLY = 2,            // Multiply: A × B
+    OP_DIVIDE = 3,              // Divide: A ÷ B
+    OP_AVERAGE = 4,             // Arithmetic Mean: (A + B) / 2
+    OP_GEOMETRIC_MEAN = 5,      // Geometric Mean: √(A × B)
+    OP_HARMONIC_MEAN = 6,       // Harmonic Mean: 2AB / (A + B)
+    
+    // ═══════════════════════════════════════════════════════════════
+    // N-ARY OPERATORS (عملگرهای چندتایی) - Work on ALL active components
+    // When used as Operator 1, collects ALL non-IGNORE components
+    // ═══════════════════════════════════════════════════════════════
+    OP_GEOMETRIC_MEAN_ALL = 7,  // Geometric Mean (All): ⁿ√(C1 × C2 × ... × Cn)
+    OP_ARITHMETIC_MEAN_ALL = 8, // Arithmetic Mean (All): (C1 + C2 + ... + Cn) / n
+    OP_HARMONIC_MEAN_ALL = 9,   // Harmonic Mean (All): n / (1/C1 + 1/C2 + ... + 1/Cn)
+    OP_MIN_ALL = 10,            // Minimum (All): min(C1, C2, ..., Cn)
+    OP_MAX_ALL = 11,            // Maximum (All): max(C1, C2, ..., Cn)
+    
+    // ═══════════════════════════════════════════════════════════════
+    // SPECIAL
+    // ═══════════════════════════════════════════════════════════════
+    OP_NONE = 12                // None (End Chain)
 };
 
 //+------------------------------------------------------------------+
@@ -225,21 +291,43 @@ enum ENUM_COMBO_OPERATION {
     COMBO_OP_ADD = 1,           // Add: A + B
     COMBO_OP_SUBTRACT = 2,      // Subtract: A - B (or |A - B|)
     COMBO_OP_MULTIPLY = 3,      // Multiply: A × B
-    COMBO_OP_MIN = 4,           // Minimum: min(A, B)
-    COMBO_OP_MAX = 5,           // Maximum: max(A, B)
+    COMBO_OP_MIN = 4,           // Minimum: min(A, B) or min(A, B, C)
+    COMBO_OP_MAX = 5,           // Maximum: max(A, B) or max(A, B, C)
     COMBO_OP_WEIGHTED = 6       // Weighted: A×W1 + B×W2 (W1+W2=1)
 };
 
 //+------------------------------------------------------------------+
-//| Combo Mode Selection (Preset vs Manual)                         |
-//| انتخاب حالت Combo (Preset یا Manual)                            |
+//| Combo Mode Selection (Quick Test / Preset / Advanced)            |
+//| انتخاب حالت Combo (تست سریع / Preset / پیشرفته)                 |
 //|                                                                  |
-//| PRESET: Quick select from 9 ready-to-use combinations           |
-//| MANUAL: Full control over timeframes, steps, and operation      |
+//| THREE INDEPENDENT MODES - No overlap, no conflicts              |
+//|                                                                  |
+//| QUICK_TEST: Fast testing with presets (For testing combinations)|
+//|   - Select preset (which timeframes)                            |
+//|   - Select step type (TH/SS/LS for all)                         |
+//|   - Select mean type (how to combine)                           |
+//|   Uses: inpQuickTestPreset, inpQuickTestStepType, inpQuickTestMeanType |
+//|                                                                  |
+//| PRESET: Quick select from ready-to-use combinations             |
+//|   - 15 predefined combinations                                  |
+//|   - Each preset has fixed components and operation              |
+//|   - Recommended for daily use                                   |
+//|   Uses: inpComboPreset                                          |
+//|                                                                  |
+//| ADVANCED: Full manual control (For power users)                 |
+//|   - Select topology (Linear/Dual Group)                         |
+//|   - Select 4 components and 3 operators                         |
+//|   - Supports N-ary operators (work on all components)           |
+//|   - Maximum flexibility                                         |
+//|   Uses: inpComboTopology, inpComboComp1-4, inpComboOp1-3       |
+//|                                                                  |
+//| GLOBAL SETTING (All modes):                                     |
+//|   - inpAggregateMeanType: ONLY for COMP_*_MEAN components       |
 //+------------------------------------------------------------------+
 enum ENUM_COMBO_MODE {
-    COMBO_MODE_PRESET = 0,      // Preset Mode (Quick Select - Recommended)
-    COMBO_MODE_MANUAL = 1       // Manual Mode (Full Control - Advanced)
+    COMBO_MODE_QUICK_TEST = 0,  // Quick Test (Fast testing)
+    COMBO_MODE_PRESET = 1,      // Preset Mode (Recommended)
+    COMBO_MODE_ADVANCED = 2     // Advanced Mode (Full control)
 };
 
 //+------------------------------------------------------------------+
@@ -308,10 +396,11 @@ enum ENUM_COMBO_PRESET {
     COMBO_PRESET_VOLATILITY_ADAPTIVE = 12,  // Volatility: (Structure + Sub) / 2
     
     // ═══════════════════════════════════════════════════════════════
-    // CATEGORY 5: MANUAL (دستی) - For Advanced Users (2% usage)
+    // CATEGORY 5: ADVANCED USER (دستی) - For Advanced Users (2% usage)
+    // These presets redirect to Advanced Mode for full control
     // ═══════════════════════════════════════════════════════════════
-    COMBO_PRESET_MANUAL_DUAL = 13,          // Manual Dual: User-defined (2 components)
-    COMBO_PRESET_MANUAL_TRIPLE = 14         // Manual Triple: User-defined (3 components)
+    COMBO_PRESET_MANUAL_DUAL = 13,          // Advanced Dual: User-defined (2 components) → Redirects to Advanced Mode
+    COMBO_PRESET_MANUAL_TRIPLE = 14         // Advanced Triple: User-defined (3 components) → Redirects to Advanced Mode
 };
 
 // Mode label duration options

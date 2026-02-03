@@ -690,6 +690,84 @@ bool GetComboComponentParams(const ENUM_COMBO_COMPONENT_ITEM item,
 double GetStepSizeFromComponent(const double basePrice, const ENUM_COMBO_COMPONENT_ITEM comp) {
     if (comp == COMP_IGNORE) return 0;
     
+    // ═══════════════════════════════════════════════════════════════
+    // AGGREGATE COMPONENTS (Mean of TH, SS, LS) - با نوع قابل تنظیم
+    // ═══════════════════════════════════════════════════════════════
+    if(comp >= COMP_SUB_MEAN && comp <= COMP_STRUCTURE_MEAN) {
+        ENUM_COMBO_TIMEFRAME_TYPE tfType;
+        
+        // Determine timeframe based on component
+        switch(comp) {
+            case COMP_SUB_MEAN:       tfType = COMBO_TF_SUB; break;
+            case COMP_TRIGGER_MEAN:   tfType = COMBO_TF_TRIGGER; break;
+            case COMP_PATTERN_MEAN:   tfType = COMBO_TF_PATTERN; break;
+            case COMP_STRUCTURE_MEAN: tfType = COMBO_TF_STRUCTURE; break;
+            default: return 0;
+        }
+        
+        ENUM_TIMEFRAMES tf = GetTimeframeByType(tfType);
+        if(tf <= 0) return 0;
+        
+        // Calculate TH, SS, LS for this timeframe
+        double th = GetStepSizeForBasisType(basePrice, 1.0, tf);   // TH multiplier = 1.0
+        double ss = GetStepSizeForBasisType(basePrice, 1.5, tf);   // SS multiplier = 1.5
+        double ls = GetStepSizeForBasisType(basePrice, 2.0, tf);   // LS multiplier = 2.0
+        
+        // GOLD FIX: Validate that at least ONE value is valid
+        int validCount = 0;
+        if(th > 0) validCount++;
+        if(ss > 0) validCount++;
+        if(ls > 0) validCount++;
+        
+        if(validCount == 0) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ GetStepSizeFromComponent: All MEAN components invalid for ", EnumToString(comp));
+            #endif
+            return 0;
+        }
+        
+        // OBSERVABILITY FIX: Warn if not all values are valid
+        if(validCount < 3) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ GetStepSizeFromComponent: Only ", validCount, "/3 values valid for ", EnumToString(comp));
+            Print("   TH: ", (th > 0 ? DoubleToString(th, Digits) : "INVALID"));
+            Print("   SS: ", (ss > 0 ? DoubleToString(ss, Digits) : "INVALID"));
+            Print("   LS: ", (ls > 0 ? DoubleToString(ls, Digits) : "INVALID"));
+            #endif
+            
+            // Production warning for incomplete mean calculation
+            if(validCount == 1) {
+                Print("ℹ️ MEAN COMPONENT INFO: ", EnumToString(comp), 
+                      " - Only 1/3 values valid. Result equals the single valid value.");
+            } else if(validCount == 2) {
+                Print("ℹ️ MEAN COMPONENT INFO: ", EnumToString(comp), 
+                      " - Only 2/3 values valid. Mean calculated from 2 values.");
+            }
+        }
+        
+        // Build array with only valid values
+        double validValues[];
+        ArrayResize(validValues, validCount);
+        int idx = 0;
+        if(th > 0) validValues[idx++] = th;
+        if(ss > 0) validValues[idx++] = ss;
+        if(ls > 0) validValues[idx++] = ls;
+        
+        // Calculate mean based on configured type
+        double result = CalculateMeanByType(validValues, inpAggregateMeanType);
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("✅ GetStepSizeFromComponent: MEAN component ", EnumToString(comp), 
+              " = ", DoubleToString(result, Digits), " (", validCount, "/3 valid values, ",
+              EnumToString(inpAggregateMeanType), " mean)");
+        #endif
+        
+        return result;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // REGULAR COMPONENTS (Individual TH, SS, LS)
+    // ═══════════════════════════════════════════════════════════════
     ENUM_COMBO_TIMEFRAME_TYPE tfType;
     ENUM_COMBO_STEP_TYPE stepType;
     
@@ -707,6 +785,377 @@ double GetStepSizeFromComponent(const double basePrice, const ENUM_COMBO_COMPONE
 }
 
 //+------------------------------------------------------------------+
+//| N-ARY MEAN CALCULATORS - For Multi-Component Operations          |
+//| محاسبه‌گرهای میانگین چندتایی - برای عملیات چند جزئی              |
+//+------------------------------------------------------------------+
+
+//+------------------------------------------------------------------+
+//| Calculate Geometric Mean of N values: ⁿ√(v1 × v2 × ... × vn)    |
+//| محاسبه میانگین هندسی N مقدار                                      |
+//|                                                                  |
+//| GOLD FIX: Uses logarithmic approach to prevent overflow          |
+//| Formula: exp((ln(v1) + ln(v2) + ... + ln(vn)) / n)              |
+//+------------------------------------------------------------------+
+double CalculateGeometricMeanN(const double &values[]) {
+    int n = ArraySize(values);
+    if(n == 0) return 0;
+    if(n == 1) return values[0];
+    
+    // ═══════════════════════════════════════════════════════════════
+    // LOGARITHMIC APPROACH (Prevents overflow for large values)
+    // ═══════════════════════════════════════════════════════════════
+    
+    double logSum = 0;
+    
+    for(int i = 0; i < n; i++) {
+        // Check for non-positive values
+        if(values[i] <= 0) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ CalculateGeometricMeanN: Non-positive value at index ", i, ": ", values[i]);
+            #endif
+            return 0;
+        }
+        
+        // Sum of logarithms instead of product
+        logSum += MathLog(values[i]);
+    }
+    
+    // Calculate geometric mean: exp(average of logs)
+    // Formula: exp((ln(v1) + ln(v2) + ... + ln(vn)) / n)
+    double result = MathExp(logSum / n);
+    
+    // SAFETY: Validate result
+    if(result <= 0 || result > DBL_MAX / 2.0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateGeometricMeanN: Invalid result=", result);
+        #endif
+        return 0;
+    }
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Arithmetic Mean of N values: (v1 + v2 + ... + vn) / n |
+//| محاسبه میانگین حسابی N مقدار                                      |
+//+------------------------------------------------------------------+
+double CalculateArithmeticMeanN(const double &values[]) {
+    int n = ArraySize(values);
+    if(n == 0) return 0;
+    if(n == 1) return values[0];
+    
+    double sum = 0;
+    for(int i = 0; i < n; i++) {
+        sum += values[i];
+    }
+    
+    return sum / n;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Harmonic Mean of N values: n / (1/v1 + 1/v2 + ... + 1/vn) |
+//| محاسبه میانگین هارمونیک N مقدار                                   |
+//+------------------------------------------------------------------+
+double CalculateHarmonicMeanN(const double &values[]) {
+    int n = ArraySize(values);
+    if(n == 0) return 0;
+    if(n == 1) return values[0];
+    
+    double reciprocalSum = 0;
+    for(int i = 0; i < n; i++) {
+        if(MathAbs(values[i]) < 0.000001) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ CalculateHarmonicMeanN: Zero/near-zero value at index ", i, ": ", values[i]);
+            #endif
+            return 0;
+        }
+        reciprocalSum += 1.0 / values[i];
+    }
+    
+    if(MathAbs(reciprocalSum) < 0.000001) return 0;
+    
+    return n / reciprocalSum;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Minimum of N values: min(v1, v2, ..., vn)             |
+//| محاسبه حداقل N مقدار                                             |
+//+------------------------------------------------------------------+
+double CalculateMinN(const double &values[]) {
+    int n = ArraySize(values);
+    if(n == 0) return 0;
+    if(n == 1) return values[0];
+    
+    double minVal = values[0];
+    for(int i = 1; i < n; i++) {
+        if(values[i] < minVal) minVal = values[i];
+    }
+    
+    return minVal;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Maximum of N values: max(v1, v2, ..., vn)             |
+//| محاسبه حداکثر N مقدار                                            |
+//+------------------------------------------------------------------+
+double CalculateMaxN(const double &values[]) {
+    int n = ArraySize(values);
+    if(n == 0) return 0;
+    if(n == 1) return values[0];
+    
+    double maxVal = values[0];
+    for(int i = 1; i < n; i++) {
+        if(values[i] > maxVal) maxVal = values[i];
+    }
+    
+    return maxVal;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate mean based on type (Unified Interface)                 |
+//| محاسبه میانگین بر اساس نوع (رابط یکپارچه)                        |
+//|                                                                  |
+//| This is the MAIN interface for all mean calculations             |
+//| Used by: Quick Test, Aggregate Components, N-ary Operators      |
+//+------------------------------------------------------------------+
+double CalculateMeanByType(const double &values[], const ENUM_MEAN_TYPE meanType) {
+    int n = ArraySize(values);
+    
+    // Validation
+    if(n == 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateMeanByType: Empty array");
+        #endif
+        return 0;
+    }
+    
+    if(n == 1) return values[0];
+    
+    // Calculate based on type
+    double result = 0;
+    
+    switch(meanType) {
+        case MEAN_ARITHMETIC:
+            result = CalculateArithmeticMeanN(values);
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ CalculateMeanByType: Arithmetic Mean of ", n, " values = ", 
+                  DoubleToString(result, Digits));
+            #endif
+            break;
+            
+        case MEAN_GEOMETRIC:
+            result = CalculateGeometricMeanN(values);
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ CalculateMeanByType: Geometric Mean of ", n, " values = ", 
+                  DoubleToString(result, Digits));
+            #endif
+            break;
+            
+        case MEAN_HARMONIC:
+            result = CalculateHarmonicMeanN(values);
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("✅ CalculateMeanByType: Harmonic Mean of ", n, " values = ", 
+                  DoubleToString(result, Digits));
+            #endif
+            break;
+            
+        default:
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ CalculateMeanByType: Unknown mean type ", meanType);
+            #endif
+            return 0;
+    }
+    
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| QUICK TEST MODE FUNCTIONS                                        |
+//| توابع حالت تست سریع                                              |
+//+------------------------------------------------------------------+
+
+//+------------------------------------------------------------------+
+//| Collect components from Quick Test preset or checkboxes          |
+//| جمع‌آوری components از preset یا چک‌باکس‌های Quick Test          |
+//|                                                                  |
+//| Returns: Number of selected components                           |
+//+------------------------------------------------------------------+
+int CollectQuickTestComponents(ENUM_COMBO_COMPONENT_ITEM &components[]) {
+    ArrayResize(components, 0);
+    
+    // ═══════════════════════════════════════════════════════════════
+    // Determine which timeframes to use based on preset
+    // ═══════════════════════════════════════════════════════════════
+    bool useSub = false, useTrigger = false, usePattern = false, useStructure = false;
+    
+    switch(inpQuickTestPreset) {
+        case QUICK_PRESET_TRIGGER_PATTERN:
+            useTrigger = true;
+            usePattern = true;
+            break;
+            
+        case QUICK_PRESET_ALL_4TF:
+            useSub = true;
+            useTrigger = true;
+            usePattern = true;
+            useStructure = true;
+            break;
+            
+        case QUICK_PRESET_TRIGGER_PATTERN_STRUCTURE:
+            useTrigger = true;
+            usePattern = true;
+            useStructure = true;
+            break;
+            
+        case QUICK_PRESET_PATTERN_STRUCTURE:
+            usePattern = true;
+            useStructure = true;
+            break;
+            
+        case QUICK_PRESET_TRIGGER_ONLY:
+            useTrigger = true;
+            break;
+            
+        default:
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ CollectQuickTestComponents: Unknown preset=", inpQuickTestPreset);
+            #endif
+            return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // Pre-allocate array (PERFORMANCE FIX)
+    // ═══════════════════════════════════════════════════════════════
+    int maxComponents = 4;  // Sub, Trigger, Pattern, Structure
+    ArrayResize(components, maxComponents);
+    int count = 0;
+    
+    // ═══════════════════════════════════════════════════════════════
+    // Add components based on step type (NO RESIZE IN LOOP)
+    // ═══════════════════════════════════════════════════════════════
+    if(useSub) {
+        if(inpQuickTestStepType == COMBO_STEP_TH) components[count++] = COMP_SUB_TH;
+        else if(inpQuickTestStepType == COMBO_STEP_SS) components[count++] = COMP_SUB_SS;
+        else components[count++] = COMP_SUB_LS;
+    }
+    
+    if(useTrigger) {
+        if(inpQuickTestStepType == COMBO_STEP_TH) components[count++] = COMP_TRIGGER_TH;
+        else if(inpQuickTestStepType == COMBO_STEP_SS) components[count++] = COMP_TRIGGER_SS;
+        else components[count++] = COMP_TRIGGER_LS;
+    }
+    
+    if(usePattern) {
+        if(inpQuickTestStepType == COMBO_STEP_TH) components[count++] = COMP_PATTERN_TH;
+        else if(inpQuickTestStepType == COMBO_STEP_SS) components[count++] = COMP_PATTERN_SS;
+        else components[count++] = COMP_PATTERN_LS;
+    }
+    
+    if(useStructure) {
+        if(inpQuickTestStepType == COMBO_STEP_TH) components[count++] = COMP_STRUCTURE_TH;
+        else if(inpQuickTestStepType == COMBO_STEP_SS) components[count++] = COMP_STRUCTURE_SS;
+        else components[count++] = COMP_STRUCTURE_LS;
+    }
+    
+    // Resize to actual count
+    ArrayResize(components, count);
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    if(count > 0) {
+        Print("✅ CollectQuickTestComponents: Collected ", count, " components");
+        for(int i = 0; i < count; i++) {
+            Print("   [", i, "] = ", EnumToString(components[i]));
+        }
+    } else {
+        Print("❌ CollectQuickTestComponents: No components collected!");
+    }
+    #endif
+    
+    return count;
+}
+
+//+------------------------------------------------------------------+
+//| Quick Test Mode Calculator                                       |
+//| محاسبه‌گر حالت تست سریع                                          |
+//|                                                                  |
+//| Calculates step size based on selected checkboxes and mean type |
+//+------------------------------------------------------------------+
+double CalculateQuickTestStepSize(const double basePrice) {
+    // ═══════════════════════════════════════════════════════════════
+    // 1. VALIDATION
+    // ═══════════════════════════════════════════════════════════════
+    if(basePrice <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ CalculateQuickTestStepSize: Invalid basePrice=", basePrice);
+        #endif
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // 2. COLLECT SELECTED COMPONENTS
+    // ═══════════════════════════════════════════════════════════════
+    ENUM_COMBO_COMPONENT_ITEM selectedComponents[];
+    int componentCount = CollectQuickTestComponents(selectedComponents);
+    
+    if(componentCount == 0) {
+        Print("❌ Quick Test: No components selected");
+        Alert("⚠️ QUICK TEST MODE ERROR\n\nNo components selected!\nPlease select at least one timeframe in Quick Test settings.");
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // 3. CALCULATE VALUES FOR EACH COMPONENT
+    // ═══════════════════════════════════════════════════════════════
+    double componentValues[];
+    ArrayResize(componentValues, componentCount);
+    
+    for(int i = 0; i < componentCount; i++) {
+        double val = GetStepSizeFromComponent(basePrice, selectedComponents[i]);
+        
+        if(val <= 0) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ Quick Test: Component ", selectedComponents[i], " returned invalid value");
+            #endif
+            return 0;
+        }
+        
+        componentValues[i] = val;
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("  Component[", i, "] = ", DoubleToString(val, Digits));
+        #endif
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // 4. CALCULATE MEAN BASED ON SELECTED TYPE
+    // ═══════════════════════════════════════════════════════════════
+    double result = CalculateMeanByType(componentValues, inpQuickTestMeanType);
+    
+    if(result <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ Quick Test: Mean calculation failed");
+        #endif
+        return 0;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // 5. LOG RESULT
+    // ═══════════════════════════════════════════════════════════════
+    #ifdef ENABLE_DEBUG_LOGS
+    string meanTypeName = "";
+    switch(inpQuickTestMeanType) {
+        case MEAN_ARITHMETIC: meanTypeName = "Arithmetic"; break;
+        case MEAN_GEOMETRIC: meanTypeName = "Geometric"; break;
+        case MEAN_HARMONIC: meanTypeName = "Harmonic"; break;
+    }
+    Print("✅ Quick Test [", meanTypeName, " Mean of ", componentCount, " components]: Result=", 
+          DoubleToString(result, Digits));
+    #endif
+    
+    return NormalizeDouble(result, Digits);
+}
+
+//+------------------------------------------------------------------+
 //| Helper: Apply Combo Operator (Calculator Mode) - GOLDEN VERSION  |
 //| اعمال عملگر ترکیبی (حالت ماشین حساب) - نسخه اصلاح شده             |
 //+------------------------------------------------------------------+
@@ -715,9 +1164,15 @@ double ApplyCalculatorOperator(const double value1, const double value2,
     if(op == OP_NONE) return value1;
     
     switch(op) {
-        case OP_PLUS: return value1 + value2;
-        case OP_MINUS: return value1 - value2;
-        case OP_MULTIPLY: return value1 * value2;
+        case OP_PLUS: 
+            return value1 + value2;
+            
+        case OP_MINUS: 
+            return value1 - value2;
+            
+        case OP_MULTIPLY: 
+            return value1 * value2;
+            
         case OP_DIVIDE:
             // CRITICAL FIX: Use epsilon check for floating-point safety
             if(MathAbs(value2) < 0.000001) {
@@ -727,10 +1182,38 @@ double ApplyCalculatorOperator(const double value1, const double value2,
                 return 0; // Fail explicitly instead of silent fallback
             }
             return value1 / value2;
-        case OP_AVERAGE: return (value1 + value2) / 2.0;
-        case OP_MAX: return MathMax(value1, value2);
-        case OP_MIN: return MathMin(value1, value2);
-        default: return value1;
+            
+        case OP_AVERAGE: 
+            // Arithmetic Mean: (A + B) / 2
+            return (value1 + value2) / 2.0;
+            
+        case OP_GEOMETRIC_MEAN:
+            // Geometric Mean: √(A × B)
+            if(value1 <= 0 || value2 <= 0) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ ApplyCalculatorOperator: Geometric mean requires positive values! value1=", value1, " value2=", value2);
+                #endif
+                return 0;
+            }
+            return MathSqrt(value1 * value2);
+            
+        case OP_HARMONIC_MEAN: {
+            // Harmonic Mean: 2 / (1/A + 1/B) = 2AB / (A + B)
+            if(MathAbs(value1) < 0.000001 || MathAbs(value2) < 0.000001) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ ApplyCalculatorOperator: Harmonic mean requires non-zero values! value1=", value1, " value2=", value2);
+                #endif
+                return 0;
+            }
+            double sum = value1 + value2;
+            if(MathAbs(sum) < 0.000001) {
+                return 0;
+            }
+            return (2.0 * value1 * value2) / sum;
+        }
+            
+        default: 
+            return value1;
     }
 }
 
@@ -746,14 +1229,17 @@ double CalculateDualGroupTopology(const double basePrice) {
     
     // 1. Start with Component 1
     if(inpComboComp1 == COMP_IGNORE) {
-        #ifdef ENABLE_DEBUG_LOGS
         Print("❌ Calculator Mode (Dual): Component 1 cannot be IGNORE");
-        #endif
+        Alert("⚠️ ADVANCED MODE ERROR (Dual Group Topology)\n\nComponent 1 cannot be IGNORE!\nDual Group topology requires at least Component 1.");
         return 0;
     }
     
     double valG1 = GetStepSizeFromComponent(basePrice, inpComboComp1);
-    if(valG1 <= 0) return 0;
+    if(valG1 <= 0) {
+        Print("❌ Calculator Mode (Dual): Component 1 calculation failed");
+        Alert("⚠️ ADVANCED MODE ERROR\n\nFailed to calculate Component 1.\nPlease check your component selection.");
+        return 0;
+    }
     
     // 2. Apply Op1 with Component 2
     valG1 = ApplyOperationWithComponent(valG1, inpComboOp1, inpComboComp2, basePrice);
@@ -763,6 +1249,10 @@ double CalculateDualGroupTopology(const double basePrice) {
     // ═══════════════════════════════════════════════════════════════
     
     if(inpComboOp2 == OP_NONE || inpComboComp3 == COMP_IGNORE) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("ℹ️ Dual Group: Only Group 1 active (Op2=NONE or Comp3=IGNORE)");
+        Print("   Group 1 Result: ", DoubleToString(valG1, Digits));
+        #endif
         return valG1;
     }
     
@@ -772,23 +1262,72 @@ double CalculateDualGroupTopology(const double basePrice) {
     
     double valG2 = GetStepSizeFromComponent(basePrice, inpComboComp3);
     
-    // Only calculate G2 if valid
-    if(valG2 > 0) {
-        // Apply Op3 with Component 4
-        valG2 = ApplyOperationWithComponent(valG2, inpComboOp3, inpComboComp4, basePrice);
+    // CRITICAL: Validate Component 3
+    if(valG2 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Dual Group: Component 3 invalid or failed");
+        Print("   Component 3: ", EnumToString(inpComboComp3));
+        Print("   Fallback: Using Group 1 result only");
+        Print("   Group 1 Result: ", DoubleToString(valG1, Digits));
+        #endif
         
-        // ═══════════════════════════════════════════════════════════════
-        // FINAL COMBINATION: Group1 Op2 Group2
-        // ═══════════════════════════════════════════════════════════════
+        // Production warning (always show, not just debug)
+        Print("⚠️ DUAL GROUP TOPOLOGY WARNING: Component 3 (", EnumToString(inpComboComp3), 
+              ") calculation failed. Using Group 1 result only.");
         
-        double finalResult = ApplyCalculatorOperator(valG1, valG2, inpComboOp2);
-        
-        // Safety check
-        if(finalResult > 0) return finalResult;
+        return valG1;
     }
     
-    // Fallback to Group 1 if G2 fails or final result invalid
-    return valG1;
+    // Apply Op3 with Component 4
+    valG2 = ApplyOperationWithComponent(valG2, inpComboOp3, inpComboComp4, basePrice);
+    
+    // Validate Group 2 result after Op3
+    if(valG2 <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Dual Group: Group 2 calculation failed after Op3");
+        Print("   Op3: ", EnumToString(inpComboOp3));
+        Print("   Component 4: ", EnumToString(inpComboComp4));
+        Print("   Fallback: Using Group 1 result only");
+        Print("   Group 1 Result: ", DoubleToString(valG1, Digits));
+        #endif
+        
+        Print("⚠️ DUAL GROUP TOPOLOGY WARNING: Group 2 calculation failed. Using Group 1 result only.");
+        
+        return valG1;
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // FINAL COMBINATION: Group1 Op2 Group2
+    // ═══════════════════════════════════════════════════════════════
+    
+    double finalResult = ApplyCalculatorOperator(valG1, valG2, inpComboOp2);
+    
+    // CRITICAL: Validate final result
+    if(finalResult <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ Dual Group: Final combination failed");
+        Print("   Group 1: ", DoubleToString(valG1, Digits));
+        Print("   Op2: ", EnumToString(inpComboOp2));
+        Print("   Group 2: ", DoubleToString(valG2, Digits));
+        Print("   Result: ", DoubleToString(finalResult, Digits));
+        Print("   Fallback: Using Group 1 result only");
+        #endif
+        
+        Print("⚠️ DUAL GROUP TOPOLOGY WARNING: Final combination (", EnumToString(inpComboOp2), 
+              ") produced invalid result. Using Group 1 result only.");
+        
+        return valG1;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ Dual Group: SUCCESS");
+    Print("   Group 1: ", DoubleToString(valG1, Digits));
+    Print("   Op2: ", EnumToString(inpComboOp2));
+    Print("   Group 2: ", DoubleToString(valG2, Digits));
+    Print("   Final Result: ", DoubleToString(finalResult, Digits));
+    #endif
+    
+    return finalResult;
 }
 
 //+------------------------------------------------------------------+
@@ -802,19 +1341,60 @@ double ApplyOperationWithComponent(const double currentVal,
                                   const double basePrice) {
     // 1. Skip if Operator is NONE or Component is IGNORE
     //    Logic: Effectively "skip" this step, preserving currentVal
-    if (op == OP_NONE || nextComp == COMP_IGNORE) return currentVal;
+    if (op == OP_NONE || nextComp == COMP_IGNORE) {
+        #ifdef ENABLE_DEBUG_LOGS
+        if(op == OP_NONE) {
+            Print("ℹ️ ApplyOperationWithComponent: Operator is NONE, skipping");
+        } else {
+            Print("ℹ️ ApplyOperationWithComponent: Component is IGNORE, skipping");
+        }
+        #endif
+        return currentVal;
+    }
     
     // 2. Calculate Next Component Value
     double nextVal = GetStepSizeFromComponent(basePrice, nextComp);
     
     // 3. Validation: If next component is invalid (e.g., 0), skip operation
-    if (nextVal <= 0) return currentVal;
+    if (nextVal <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ ApplyOperationWithComponent: Next component invalid");
+        Print("   Component: ", EnumToString(nextComp));
+        Print("   Operator: ", EnumToString(op));
+        Print("   Keeping current value: ", DoubleToString(currentVal, Digits));
+        #endif
+        
+        Print("⚠️ CALCULATOR WARNING: Component ", EnumToString(nextComp), 
+              " calculation failed. Skipping operation ", EnumToString(op));
+        
+        return currentVal;
+    }
     
     // 4. Apply Operator safely
     double result = ApplyCalculatorOperator(currentVal, nextVal, op);
     
     // 5. Final Safety Check
-    if (result <= 0) return currentVal; // Fallback to previous valid value
+    if (result <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ ApplyOperationWithComponent: Operation produced invalid result");
+        Print("   Current: ", DoubleToString(currentVal, Digits));
+        Print("   Operator: ", EnumToString(op));
+        Print("   Next: ", DoubleToString(nextVal, Digits));
+        Print("   Result: ", DoubleToString(result, Digits));
+        Print("   Fallback to current value");
+        #endif
+        
+        Print("⚠️ CALCULATOR WARNING: Operation ", EnumToString(op), 
+              " produced invalid result. Keeping previous value.");
+        
+        return currentVal; // Fallback to previous valid value
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ ApplyOperationWithComponent: ", DoubleToString(currentVal, Digits), 
+          " ", EnumToString(op), " ", DoubleToString(nextVal, Digits), 
+          " = ", DoubleToString(result, Digits));
+    #endif
     
     return result;
 }
@@ -827,13 +1407,16 @@ double ApplyOperationWithComponent(const double currentVal,
 //+------------------------------------------------------------------+
 double CalculateLinearTopology(const double basePrice) {
     // 1. Start with Component 1 (Foundation)
-    if(inpComboComp1 == COMP_IGNORE) return 0;
+    if(inpComboComp1 == COMP_IGNORE) {
+        Print("❌ Calculator Mode (Linear): Component 1 is IGNORE");
+        Alert("⚠️ ADVANCED MODE ERROR (Linear Topology)\n\nComponent 1 cannot be IGNORE!\nLinear topology requires at least Component 1.");
+        return 0;
+    }
 
     double result = GetStepSizeFromComponent(basePrice, inpComboComp1);
     if(result <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
         Print("❌ Calculator Mode (Linear): Component 1 calculation failed");
-        #endif
+        Alert("⚠️ ADVANCED MODE ERROR\n\nFailed to calculate Component 1.\nPlease check your component selection.");
         return 0;
     }
     
@@ -852,6 +1435,10 @@ double CalculateLinearTopology(const double basePrice) {
 //+------------------------------------------------------------------+
 //| Calculator Mode Logic (Unified Entry Point) - GOLDEN VERSION     |
 //| منطق ماشین حساب (ورودی اصلی) - نسخه طلایی (بدون باگ و بهینه)     |
+//|                                                                  |
+//| SUPPORTS:                                                        |
+//| 1. N-ARY OPERATORS: If Op1 is N-ary, collects all components    |
+//| 2. BINARY OPERATORS: Normal topology-based calculation          |
 //+------------------------------------------------------------------+
 double CalculateCalculatorModeStepSize(const double basePrice) {
     // 1. Security & Validation Check
@@ -862,9 +1449,150 @@ double CalculateCalculatorModeStepSize(const double basePrice) {
         return 0;
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // 2. CHECK FOR N-ARY OPERATORS (Multi-Component Mode)
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(inpComboOp1 >= OP_GEOMETRIC_MEAN_ALL && inpComboOp1 <= OP_MAX_ALL) {
+        // N-ARY MODE: Collect all non-IGNORE components
+        double componentValues[];
+        ArrayResize(componentValues, 0);
+        
+        // Collect Component 1
+        if(inpComboComp1 != COMP_IGNORE) {
+            double val1 = GetStepSizeFromComponent(basePrice, inpComboComp1);
+            if(val1 > 0) {
+                ArrayResize(componentValues, ArraySize(componentValues) + 1);
+                componentValues[ArraySize(componentValues) - 1] = val1;
+            }
+        }
+        
+        // Collect Component 2
+        if(inpComboComp2 != COMP_IGNORE) {
+            double val2 = GetStepSizeFromComponent(basePrice, inpComboComp2);
+            if(val2 > 0) {
+                ArrayResize(componentValues, ArraySize(componentValues) + 1);
+                componentValues[ArraySize(componentValues) - 1] = val2;
+            }
+        }
+        
+        // Collect Component 3
+        if(inpComboComp3 != COMP_IGNORE) {
+            double val3 = GetStepSizeFromComponent(basePrice, inpComboComp3);
+            if(val3 > 0) {
+                ArrayResize(componentValues, ArraySize(componentValues) + 1);
+                componentValues[ArraySize(componentValues) - 1] = val3;
+            }
+        }
+        
+        // Collect Component 4
+        if(inpComboComp4 != COMP_IGNORE) {
+            double val4 = GetStepSizeFromComponent(basePrice, inpComboComp4);
+            if(val4 > 0) {
+                ArrayResize(componentValues, ArraySize(componentValues) + 1);
+                componentValues[ArraySize(componentValues) - 1] = val4;
+            }
+        }
+        
+        // Validate: Need at least 1 component
+        int componentCount = ArraySize(componentValues);
+        if(componentCount == 0) {
+            Print("❌ N-ARY Mode: No valid components found");
+            Alert("⚠️ ADVANCED MODE ERROR (N-ary Operator)\n\nAll components are set to IGNORE!\nPlease select at least one component.");
+            return 0;
+        }
+        
+        // OBSERVABILITY: Warn if less than expected components
+        int expectedComponents = 0;
+        if(inpComboComp1 != COMP_IGNORE) expectedComponents++;
+        if(inpComboComp2 != COMP_IGNORE) expectedComponents++;
+        if(inpComboComp3 != COMP_IGNORE) expectedComponents++;
+        if(inpComboComp4 != COMP_IGNORE) expectedComponents++;
+        
+        if(componentCount < expectedComponents) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ N-ARY Mode: Only ", componentCount, "/", expectedComponents, " components valid");
+            #endif
+            Print("ℹ️ N-ARY OPERATOR INFO: Using ", componentCount, " valid components out of ", 
+                  expectedComponents, " selected.");
+        }
+        
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("ℹ️ N-ARY Mode: Collected ", componentCount, " valid components");
+        for(int i = 0; i < componentCount; i++) {
+            Print("   Component[", i, "] = ", DoubleToString(componentValues[i], Digits));
+        }
+        #endif
+        
+        // Calculate N-ary result based on operator
+        double naryResult = 0;
+        
+        switch(inpComboOp1) {
+            case OP_GEOMETRIC_MEAN_ALL:
+                naryResult = CalculateGeometricMeanN(componentValues);
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ N-ARY Mode: Geometric Mean of ", componentCount, " components = ", 
+                      DoubleToString(naryResult, Digits));
+                #endif
+                break;
+                
+            case OP_ARITHMETIC_MEAN_ALL:
+                naryResult = CalculateArithmeticMeanN(componentValues);
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ N-ARY Mode: Arithmetic Mean of ", componentCount, " components = ", 
+                      DoubleToString(naryResult, Digits));
+                #endif
+                break;
+                
+            case OP_HARMONIC_MEAN_ALL:
+                naryResult = CalculateHarmonicMeanN(componentValues);
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ N-ARY Mode: Harmonic Mean of ", componentCount, " components = ", 
+                      DoubleToString(naryResult, Digits));
+                #endif
+                break;
+                
+            case OP_MIN_ALL:
+                naryResult = CalculateMinN(componentValues);
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ N-ARY Mode: Minimum of ", componentCount, " components = ", 
+                      DoubleToString(naryResult, Digits));
+                #endif
+                break;
+                
+            case OP_MAX_ALL:
+                naryResult = CalculateMaxN(componentValues);
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("✅ N-ARY Mode: Maximum of ", componentCount, " components = ", 
+                      DoubleToString(naryResult, Digits));
+                #endif
+                break;
+                
+            default:
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("❌ N-ARY Mode: Unknown operator ", inpComboOp1);
+                #endif
+                return 0;
+        }
+        
+        // Validate and return
+        if(naryResult <= 0) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ N-ARY Mode: Result is <= 0");
+            #endif
+            return 0;
+        }
+        
+        return NormalizeDouble(naryResult, Digits);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // 3. BINARY MODE: Normal Topology-Based Calculation
+    // ═══════════════════════════════════════════════════════════════
+
     double finalResult = 0;
 
-    // 2. Dispatch based on Topology
+    // Dispatch based on Topology
     if(inpComboTopology == TOPOLOGY_LINEAR) {
         finalResult = CalculateLinearTopology(basePrice);
     }
@@ -872,7 +1600,7 @@ double CalculateCalculatorModeStepSize(const double basePrice) {
         finalResult = CalculateDualGroupTopology(basePrice);
     }
     
-    // 3. Final Validation
+    // 4. Final Validation
     if(finalResult <= 0) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ Calculator Mode Result is <= 0");
@@ -880,7 +1608,7 @@ double CalculateCalculatorModeStepSize(const double basePrice) {
         return 0;
     }
     
-    // 4. Optimization: Normalize Result
+    // 5. Optimization: Normalize Result
     finalResult = NormalizeDouble(finalResult, Digits);
     
     #ifdef ENABLE_DEBUG_LOGS
@@ -908,6 +1636,7 @@ double CalculateCalculatorModeStepSize(const double basePrice) {
 //| - Thread-safe (no global state modification)                    |
 //| - Performance optimized with early returns                      |
 //| - NOW SUPPORTS TRIPLE PRESETS! ✅                                |
+//| - NOW SUPPORTS QUICK TEST MODE! ⚡                               |
 //+------------------------------------------------------------------+
 double CalculateComboStepSize(const double basePrice) {
     // ═══════════════════════════════════════════════════════════════
@@ -915,29 +1644,39 @@ double CalculateComboStepSize(const double basePrice) {
     // ═══════════════════════════════════════════════════════════════
     
     if(basePrice <= 0) {
-        #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid basePrice=", basePrice);
-        #endif
-        // Alert("ERROR: Invalid base price for Combo calculation"); // Removed for Golden Version
+        Alert("⚠️ COMBO MODE ERROR\n\nInvalid base price for calculation.\nPlease check your settings.");
         return 0;
     }
     
     // ═══════════════════════════════════════════════════════════════
-    // GOLD FIX: Check Manual Mode FIRST (before preset check)
+    // PRIORITY 1: Quick Test Mode
     // ═══════════════════════════════════════════════════════════════
     
-    if(inpComboMode == COMBO_MODE_MANUAL) {
-        // Manual Mode (Calculator Mode): Use Calculator Logic (4 Components + Operators)
-        // حالت دستی (ماشین حساب): استفاده از منطق ماشین حساب (4 جزء + عملگرها)
+    if(inpComboMode == COMBO_MODE_QUICK_TEST) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("✅ CalculateComboStepSize: MANUAL (CALCULATOR) mode detected");
+        Print("✅ CalculateComboStepSize: QUICK TEST mode detected");
+        #endif
+        
+        return CalculateQuickTestStepSize(basePrice);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PRIORITY 2: Advanced Mode (Calculator Mode)
+    // ═══════════════════════════════════════════════════════════════
+    
+    if(inpComboMode == COMBO_MODE_ADVANCED) {
+        // Advanced Mode (Calculator Mode): Use Calculator Logic (4 Components + Operators)
+        // حالت پیشرفته (ماشین حساب): استفاده از منطق ماشین حساب (4 جزء + عملگرها)
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("✅ CalculateComboStepSize: ADVANCED (CALCULATOR) mode detected");
         #endif
         
         return CalculateCalculatorModeStepSize(basePrice);
     }
     
     // ═══════════════════════════════════════════════════════════════
-    // PRESET MODE: Check for Triple presets or Manual presets
+    // PRIORITY 3: Preset Mode
     // ═══════════════════════════════════════════════════════════════
     
     // CRITICAL: Validate mode (must be PRESET if we reach here)
@@ -945,7 +1684,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid mode=", inpComboMode, " (expected PRESET)");
         #endif
-        // Alert("ERROR: Invalid Combo Mode configuration"); // Removed for Golden Version
+        Alert("⚠️ COMBO MODE ERROR\n\nInvalid Combo Mode configuration!\nExpected: Preset Mode\nActual: ", EnumToString(inpComboMode));
         return 0;
     }
     
@@ -978,11 +1717,17 @@ double CalculateComboStepSize(const double basePrice) {
             COMBO_OP_MIN);
     }
     else if(inpComboPreset == COMBO_PRESET_MANUAL_TRIPLE) {
-        // Manual Triple Preset -> Redirect to Calculator Mode
+        // Advanced Triple Preset -> Redirect to Advanced Mode
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("ℹ️ MANUAL_TRIPLE preset detected → Redirecting to Advanced Mode");
+        #endif
         return CalculateCalculatorModeStepSize(basePrice);
     }
     else if(inpComboPreset == COMBO_PRESET_MANUAL_DUAL) {
-        // Manual Dual Preset -> Redirect to Calculator Mode
+        // Advanced Dual Preset -> Redirect to Advanced Mode
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("ℹ️ MANUAL_DUAL preset detected → Redirecting to Advanced Mode");
+        #endif
         return CalculateCalculatorModeStepSize(basePrice);
     }
     
@@ -1001,6 +1746,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid tf1=", tf1);
         #endif
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid timeframe 1 configuration!\nPreset: ", EnumToString(inpComboPreset));
         return 0;
     }
     
@@ -1008,6 +1754,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid tf2=", tf2);
         #endif
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid timeframe 2 configuration!\nPreset: ", EnumToString(inpComboPreset));
         return 0;
     }
     
@@ -1015,6 +1762,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid step1Type=", step1Type);
         #endif
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid step type 1 configuration!\nPreset: ", EnumToString(inpComboPreset));
         return 0;
     }
     
@@ -1022,7 +1770,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid step2Type=", step2Type);
         #endif
-        // Alert("ERROR: Invalid Combo step type 2 configuration"); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid step type 2 configuration!\nPreset: ", EnumToString(inpComboPreset));
         return 0;
     }
     
@@ -1030,7 +1778,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid operation=", operation);
         #endif
-        // Alert("ERROR: Invalid Combo operation configuration"); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid operation configuration!\nPreset: ", EnumToString(inpComboPreset));
         return 0;
     }
     
@@ -1046,7 +1794,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid timeframe1 from tf1=", tf1);
         #endif
-        // Alert("ERROR: Failed to calculate timeframe 1"); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nFailed to calculate timeframe 1!\nTimeframe Type: ", EnumToString(tf1));
         return 0;
     }
     
@@ -1054,7 +1802,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid timeframe2 from tf2=", tf2);
         #endif
-        // Alert("ERROR: Failed to calculate timeframe 2"); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nFailed to calculate timeframe 2!\nTimeframe Type: ", EnumToString(tf2));
         return 0;
     }
     
@@ -1066,7 +1814,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid multiplier1=", multiplier1);
         #endif
-        // Alert("ERROR: Invalid step multiplier 1"); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid step multiplier 1!\nStep Type: ", EnumToString(step1Type));
         return 0;
     }
     
@@ -1074,7 +1822,7 @@ double CalculateComboStepSize(const double basePrice) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("❌ CalculateComboStepSize: Invalid multiplier2=", multiplier2);
         #endif
-        // Alert("ERROR: Invalid step multiplier 2"); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid step multiplier 2!\nStep Type: ", EnumToString(step2Type));
         return 0;
     }
     
@@ -1091,8 +1839,8 @@ double CalculateComboStepSize(const double basePrice) {
         Print("❌ CalculateComboStepSize: Invalid step1=", step1, 
               " for TF=", EnumToString(tf1), ", StepType=", EnumToString(step1Type));
         #endif
-        // Alert("ERROR: Failed to calculate step size 1\nTimeframe: " + EnumToString(tf1) + 
-        //       "\nStep Type: " + EnumToString(step1Type)); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nFailed to calculate step size 1!\nTimeframe: ", EnumToString(tf1), 
+              "\nStep Type: ", EnumToString(step1Type));
         return 0;
     }
     
@@ -1101,8 +1849,8 @@ double CalculateComboStepSize(const double basePrice) {
         Print("❌ CalculateComboStepSize: Invalid step2=", step2, 
               " for TF=", EnumToString(tf2), ", StepType=", EnumToString(step2Type));
         #endif
-        // Alert("ERROR: Failed to calculate step size 2\nTimeframe: " + EnumToString(tf2) + 
-        //       "\nStep Type: " + EnumToString(step2Type)); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nFailed to calculate step size 2!\nTimeframe: ", EnumToString(tf2), 
+              "\nStep Type: ", EnumToString(step2Type));
         return 0;
     }
     
@@ -1119,9 +1867,9 @@ double CalculateComboStepSize(const double basePrice) {
         Print("❌ CalculateComboStepSize: Invalid comboStep=", comboStep, 
               " after operation=", EnumToString(operation));
         #endif
-        // Alert("ERROR: Invalid result after Combo operation\nOperation: " + EnumToString(operation) +
-        //       "\nStep1: " + DoubleToString(step1, Digits) + 
-        //       "\nStep2: " + DoubleToString(step2, Digits)); // Removed for Golden Version
+        Alert("⚠️ PRESET MODE ERROR\n\nInvalid result after Combo operation!\nOperation: ", EnumToString(operation),
+              "\nStep1: ", DoubleToString(step1, Digits), 
+              "\nStep2: ", DoubleToString(step2, Digits));
         return 0;
     }
     
@@ -1936,12 +2684,14 @@ void GetPresetConfiguration(const ENUM_COMBO_PRESET preset,
             break;
         
         // ═══════════════════════════════════════════════════════════
-        // CATEGORY 5: MANUAL (دستی)
+        // CATEGORY 5: ADVANCED USER PRESETS (دستی)
+        // These presets redirect to Advanced Mode for full control
         // ═══════════════════════════════════════════════════════════
         
         case COMBO_PRESET_MANUAL_DUAL:
         case COMBO_PRESET_MANUAL_TRIPLE:
-            // 🔧 Manual: Use Smart Component Inputs
+            // 🔧 Advanced User Presets: Use Smart Component Inputs
+            // These are legacy presets that redirect to Advanced Mode
             {
                 ENUM_COMBO_TIMEFRAME_TYPE t1, t2;
                 ENUM_COMBO_STEP_TYPE s1, s2;
@@ -1956,7 +2706,7 @@ void GetPresetConfiguration(const ENUM_COMBO_PRESET preset,
                     tf1 = COMBO_TF_TRIGGER; step1 = COMBO_STEP_SS;
                     tf2 = COMBO_TF_PATTERN; step2 = COMBO_STEP_SS;
                 }
-                // NOTE: Manual Mode is now redirected to Calculator Mode in CalculateComboStepSize
+                // NOTE: These presets are redirected to Advanced Mode in CalculateComboStepSize
                 // This assignment is kept for legacy compatibility if GetPresetConfiguration is called elsewhere
                 operation = COMBO_OP_ADD; 
             }
