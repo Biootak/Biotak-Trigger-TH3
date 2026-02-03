@@ -1354,6 +1354,19 @@ void RedrawAllObjects(bool force_redraw=false)
                 // Skip TH3 structures (user drawings)
                 if(StringFind(objName, "TH3_Structure_") >= 0) continue;
                 
+                // CRITICAL FIX: Skip current timeframe objects to prevent them from disappearing
+                if(StringFind(objName, objectPrefix) >= 0) {
+                    #ifdef ENABLE_DEBUG_LOGS
+                    // Log once per hour to verify protection is working
+                    static datetime s_lastProtectionLog = 0;
+                    if(currentTime - s_lastProtectionLog > 3600) {
+                        Print("🛡️ PROTECTION ACTIVE: Preserved current object '", objName, "' from cleanup");
+                        s_lastProtectionLog = currentTime;
+                    }
+                    #endif
+                    continue;
+                }
+                
                 // Get object creation time
                 datetime objTime = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME);
                 

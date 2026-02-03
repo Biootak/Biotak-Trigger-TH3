@@ -136,6 +136,11 @@ int EmergencyCleanupObjects()
             continue;
         }
         
+        // CRITICAL FIX: Skip current indicator objects (prevent self-deletion)
+        if(StringFind(objName, inpObjectPrefix) >= 0) {
+            continue;
+        }
+        
         // Get object creation time
         datetime objTime = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME);
         
