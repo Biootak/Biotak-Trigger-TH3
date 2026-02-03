@@ -40,6 +40,7 @@ input bool inpShowMidpointLine = true;  // Show Midpoint Line
 
 input string Group_Separator_Display2 = "──── 1.3.2 Timeframes & Limits ────";
 input group "1.3.2 Timeframes"
+input string Info_PatternTimeframe = "Note: Current Timeframe = Pattern Timeframe";  // Info
 input bool inpShowTimeframeInLabels = true;  // Show Timeframe in Labels
 input bool inpShowFractalTHs = false;  // Show Fractal THs
 input bool inpShowStandardTHs = false;  // Show Standard THs
@@ -173,6 +174,7 @@ input int inpHarmonicLargeWidth = 2;  // Large Width
 // 3.8 Combo Configuration (Shared)
 input string Group_Separator_ComboBasis = "──── 3.8 Combo Config ────";
 input group "3.8 Config"
+input string Info_PatternTimeframe_Combo = "Note: Current Timeframe = Pattern Timeframe";  // Info
 input string Info_Combo_Shared = "Used by: Combo Step Mode + Factor Auto Basis";
 input ENUM_COMBO_MODE inpComboMode = COMBO_MODE_PRESET;  // Mode
 input ENUM_COMBO_PRESET inpComboPreset = COMBO_PRESET_BALANCED_MEDIUM;  // Preset
@@ -180,6 +182,7 @@ input ENUM_COMBO_PRESET inpComboPreset = COMBO_PRESET_BALANCED_MEDIUM;  // Prese
 // 3.9 Advanced Combo (Manual Only)
 input string Group_Separator_ComboAdvanced = "──── 3.9 Advanced ────";
 input group "3.9 Advanced"
+input string Info_PatternTimeframe_Adv = "Note: Current Timeframe = Pattern Timeframe";  // Info
 input string Info_Combo_Advanced = "⚠️ Advanced: Only for Manual Mode | Most users: Use Preset";
 input ENUM_CALCULATOR_TOPOLOGY inpComboTopology = TOPOLOGY_DUAL_GROUP; // Topology
 input string Info_Topology = "Linear: ((A+B)+C)+D | Dual: (A+B)+(C+D)";

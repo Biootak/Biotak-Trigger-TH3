@@ -1171,59 +1171,70 @@ double GetStepSizeForSharedComponent(const double basePrice,
     double multiplier;
     
     switch(component) {
-        // Sub components (1/4x timeframe) - New
+        // Sub components (1/16x timeframe) - User Request
         case COMP_SUB_TH:
-            timeframe = GetSubTimeframe();
-            multiplier = 1.0;
-            break;
         case COMP_SUB_SS:
-            timeframe = GetSubTimeframe();
-            multiplier = 1.5;
-            break;
         case COMP_SUB_LS:
-            timeframe = GetSubTimeframe();
-            multiplier = 2.0;
-            break;
+        {
+            int currentMinutes = Period();
+            int subMinutes = currentMinutes / 16;
+            if(subMinutes < 1) subMinutes = 1;
             
-        // Trigger components (current timeframe)
+            if(subMinutes <= 1) timeframe = PERIOD_M1;
+            else if(subMinutes <= 5) timeframe = PERIOD_M5;
+            else if(subMinutes <= 15) timeframe = PERIOD_M15;
+            else if(subMinutes <= 30) timeframe = PERIOD_M30;
+            else if(subMinutes <= 60) timeframe = PERIOD_H1;
+            else if(subMinutes <= 360) timeframe = PERIOD_H4;
+            else if(subMinutes <= 1440) timeframe = PERIOD_D1;
+            else if(subMinutes <= 10080) timeframe = PERIOD_W1;
+            else timeframe = PERIOD_MN1;
+
+            if(component == COMP_SUB_TH) multiplier = 1.0;
+            else if(component == COMP_SUB_SS) multiplier = 1.5;
+            else multiplier = 2.0;
+            break;
+        }
+            
+        // Trigger components (1/4x timeframe) - User Request
         case COMP_TRIGGER_TH:
-            timeframe = PERIOD_CURRENT;
+            timeframe = GetSubTimeframe();
             multiplier = 1.0;
             break;
         case COMP_TRIGGER_SS:
-            timeframe = PERIOD_CURRENT;
+            timeframe = GetSubTimeframe();
             multiplier = 1.5;
             break;
         case COMP_TRIGGER_LS:
-            timeframe = PERIOD_CURRENT;
+            timeframe = GetSubTimeframe();
             multiplier = 2.0;
             break;
             
-        // Pattern components (4x timeframe)
+        // Pattern components (Current timeframe) - User Request
         case COMP_PATTERN_TH:
-            timeframe = GetPatternTimeframe();
+            timeframe = (ENUM_TIMEFRAMES)Period();
             multiplier = 1.0;
             break;
         case COMP_PATTERN_SS:
-            timeframe = GetPatternTimeframe();
+            timeframe = (ENUM_TIMEFRAMES)Period();
             multiplier = 1.5;
             break;
         case COMP_PATTERN_LS:
-            timeframe = GetPatternTimeframe();
+            timeframe = (ENUM_TIMEFRAMES)Period();
             multiplier = 2.0;
             break;
             
-        // Structure components (16x timeframe)
+        // Structure components (4x timeframe) - User Request
         case COMP_STRUCTURE_TH:
-            timeframe = GetStructureTimeframe();
+            timeframe = GetPatternTimeframe();
             multiplier = 1.0;
             break;
         case COMP_STRUCTURE_SS:
-            timeframe = GetStructureTimeframe();
+            timeframe = GetPatternTimeframe();
             multiplier = 1.5;
             break;
         case COMP_STRUCTURE_LS:
-            timeframe = GetStructureTimeframe();
+            timeframe = GetPatternTimeframe();
             multiplier = 2.0;
             break;
             
@@ -1387,18 +1398,40 @@ ENUM_TIMEFRAMES GetTimeframeByType(const ENUM_COMBO_TIMEFRAME_TYPE tfType) {
     
     switch(tfType) {
         case COMBO_TF_SUB:
+            // User Request: Sub = 2 Fractals Lower (Current / 16)
+            {
+                int currentMinutes = Period();
+                int subMinutes = currentMinutes / 16;
+                if(subMinutes < 1) subMinutes = 1;
+                
+                // Map to closest standard timeframe (Reusing GetSubTimeframe logic style)
+                if(subMinutes <= 1) result = PERIOD_M1;
+                else if(subMinutes <= 5) result = PERIOD_M5;
+                else if(subMinutes <= 15) result = PERIOD_M15;
+                else if(subMinutes <= 30) result = PERIOD_M30;
+                else if(subMinutes <= 60) result = PERIOD_H1;
+                else if(subMinutes <= 360) result = PERIOD_H4;
+                else if(subMinutes <= 1440) result = PERIOD_D1;
+                else if(subMinutes <= 10080) result = PERIOD_W1;
+                else result = PERIOD_MN1;
+            }
+            break;
+
+        case COMBO_TF_TRIGGER:
+            // User Request: Trigger = 1 Fractal Lower (Current / 4)
             result = GetSubTimeframe();
             break;
-        case COMBO_TF_TRIGGER:
-            // GOLD FIX: PERIOD_CURRENT = 0, so use Period() to get actual timeframe
+
+        case COMBO_TF_PATTERN:
+            // User Request: Pattern = Current Timeframe
             result = (ENUM_TIMEFRAMES)Period();
             break;
-        case COMBO_TF_PATTERN:
+
+        case COMBO_TF_STRUCTURE:
+            // User Request: Structure = 1 Fractal Higher (Current * 4)
             result = GetPatternTimeframe();
             break;
-        case COMBO_TF_STRUCTURE:
-            result = GetStructureTimeframe();
-            break;
+
         default:
             #ifdef ENABLE_DEBUG_LOGS
             Print("⚠️ GetTimeframeByType: Unexpected tfType=", tfType, ", using current period");
