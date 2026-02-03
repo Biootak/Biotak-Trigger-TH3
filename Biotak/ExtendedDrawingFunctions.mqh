@@ -4259,8 +4259,9 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
     // Calculate historical range and viewport
     double historicalRange = highPrice - lowPrice;
     double currentPrice = iClose(_Symbol, _Period, 0);
-    double viewportTop = currentPrice + (historicalRange * 3.0);
-    double viewportBottom = currentPrice - (historicalRange * 3.0);
+    // INCREASED: From 3x to 10x to allow more levels on lower timeframes
+    double viewportTop = currentPrice + (historicalRange * 10.0);
+    double viewportBottom = currentPrice - (historicalRange * 10.0);
     
     // SAFETY: Limit levels if center is far from viewport
     int safeMaxAbove = maxLevelsAbove;
@@ -4345,18 +4346,6 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
         double step = (i % 2 == 0) ? baseStepSize : largeStepSize;
         cumulative += step;
         double priceLevel = centerPrice + cumulative;
-        
-        // SAFETY CHECK: Stop if level is extremely far from current price
-        if(priceLevel > viewportTop + (historicalRange * 2.0)) {
-            #ifdef ENABLE_DEBUG_LOGS
-            static bool s_warnedHarmonicAbove = false;
-            if(!s_warnedHarmonicAbove) {
-                Print("⚠️ Harmonic: Stopped drawing above - reached viewport limit");
-                s_warnedHarmonicAbove = true;
-            }
-            #endif
-            break;
-        }
         
         int logicalStep = i + 1;  // Harmonic uses sequential steps
         
@@ -4459,19 +4448,6 @@ void DrawFactorLevelsHarmonicFromCenter(const string objectPrefix, const double 
         double step = (i % 2 == 0) ? baseStepSize : largeStepSize;
         cumulative += step;
         double priceLevel = centerPrice - cumulative;
-        
-        // SAFETY CHECK: Stop if level is extremely far from current price
-        if(priceLevel < viewportBottom - (historicalRange * 2.0)) {
-            #ifdef ENABLE_DEBUG_LOGS
-            static bool s_warnedHarmonicBelow = false;
-            if(!s_warnedHarmonicBelow) {
-                Print("⚠️ Harmonic: Stopped drawing below - reached viewport limit");
-                s_warnedHarmonicBelow = true;
-            }
-            #endif
-            break;
-        }
-        // if(priceLevel < lowPrice) break;
         
         int logicalStep = i + 1;  // Harmonic uses sequential steps
         
@@ -4602,43 +4578,9 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     // PHASE 2: SAFETY CHECKS (Performance Protection)
     // ═══════════════════════════════════════════════════════════════
     
-    // Calculate historical range
-    double historicalRange = highPrice - lowPrice;
-    
-    // Check if centerPrice is extremely far from historical range
-    double distanceAbove = (centerPrice > highPrice) ? (centerPrice - highPrice) : 0;
-    double distanceBelow = (centerPrice < lowPrice) ? (lowPrice - centerPrice) : 0;
-    double maxDistance = MathMax(distanceAbove, distanceBelow);
-    
-    // SAFETY: If center is more than 5x historical range away, warn and limit
-    const double MAX_DISTANCE_MULTIPLIER = 5.0;
-    if(maxDistance > historicalRange * MAX_DISTANCE_MULTIPLIER) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ WARNING: Center price very far from historical range!");
-        Print("   Distance: ", DoubleToString(maxDistance, Digits), 
-              " (", DoubleToString(maxDistance / historicalRange, 1), "x range)");
-        Print("   This may cause performance issues. Consider adjusting Custom Price.");
-        #endif
-    }
-    
-    // SAFETY: Calculate reasonable viewport range (current price ± 3x historical range)
-    double currentPrice = iClose(_Symbol, _Period, 0);
-    double viewportTop = currentPrice + (historicalRange * 3.0);
-    double viewportBottom = currentPrice - (historicalRange * 3.0);
-    
-    // SAFETY: Limit actual drawing to reasonable levels
+    // Use user-defined level counts directly
     int safeMaxAbove = maxLevelsAbove;
     int safeMaxBelow = maxLevelsBelow;
-    
-    // If center is outside viewport, reduce level count
-    if(centerPrice > viewportTop || centerPrice < viewportBottom) {
-        safeMaxAbove = (int)MathMin(maxLevelsAbove, 100);  // Max 100 levels when far away
-        safeMaxBelow = (int)MathMin(maxLevelsBelow, 100);
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ Center outside viewport - limiting levels to ", safeMaxAbove, "/", safeMaxBelow);
-        #endif
-    }
     
     #ifdef ENABLE_DEBUG_LOGS
     Print("DrawFactorLevelsFromCenter: Center=", DoubleToString(centerPrice, Digits),
@@ -4730,20 +4672,6 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     while(levelsAboveCount < safeMaxAbove && iterations < maxIterations) {
         iterations++;
         double levelPrice = centerPrice + (stepSize * logicalStep);
-        
-        // SAFETY CHECK: Stop if level is extremely far from current price
-        // This prevents drawing thousands of invisible levels
-        if(levelPrice > viewportTop + (historicalRange * 2.0)) {
-            #ifdef ENABLE_DEBUG_LOGS
-            static bool s_warnedAbove = false;
-            if(!s_warnedAbove) {
-                Print("⚠️ Stopped drawing above - reached viewport limit");
-                Print("   Last level: ", DoubleToString(levelPrice, Digits));
-                s_warnedAbove = true;
-            }
-            #endif
-            break;  // Stop drawing - too far away
-        }
         
         // Check if this step should be drawn (matching M Mode logic)
         if(structureEnabled || triggerEnabled) {
@@ -4865,20 +4793,6 @@ void DrawFactorLevelsFromCenter(const string objectPrefix, const double centerPr
     while(levelsBelowCount < safeMaxBelow && iterations < maxIterations) {
         iterations++;
         double levelPrice = centerPrice - (stepSize * logicalStep);
-        
-        // SAFETY CHECK: Stop if level is extremely far from current price
-        // This prevents drawing thousands of invisible levels
-        if(levelPrice < viewportBottom - (historicalRange * 2.0)) {
-            #ifdef ENABLE_DEBUG_LOGS
-            static bool s_warnedBelow = false;
-            if(!s_warnedBelow) {
-                Print("⚠️ Stopped drawing below - reached viewport limit");
-                Print("   Last level: ", DoubleToString(levelPrice, Digits));
-                s_warnedBelow = true;
-            }
-            #endif
-            break;  // Stop drawing - too far away
-        }
         
         // Check if this step should be drawn (matching M Mode logic)
         if(structureEnabled || triggerEnabled) {

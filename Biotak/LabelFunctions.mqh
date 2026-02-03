@@ -291,6 +291,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
             // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
             // GOLD VERSION: Uses GetHighestStructureLevel for clean logic
+            // CRITICAL FIX: Pass fixed step size for consistent zone height
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
                 // GOLD FIX: Use centralized function instead of repeated else-if
@@ -299,12 +300,16 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 
                 string zoneName = prefix + "Zone_Above_" + IntegerToString(stepCountAbove);
                 
+                // CRITICAL FIX: Calculate fixed step size (matching M/SS/LS/Factor modes)
+                double fixedStepSize = thStepSizePoints * pointValue;
+                
                 // Use unified smart fallback function
                 // Note: We pass lastDrawnPriceAbove as both structure and fallback tracker
                 // because in TH mode, when neither is enabled, we still want to track the last drawn price
                 if(CreateZoneWithSmartFallback(zoneName, priceLevelAbove, isStructureLevel, lineColor,
                                               inpShowStructure, triggerEnabled,
-                                              lastDrawnPriceAbove, lastTriggerPriceAbove, lastDrawnPriceAbove)) {
+                                              lastDrawnPriceAbove, lastTriggerPriceAbove, lastDrawnPriceAbove,
+                                              fixedStepSize)) {  // Pass fixed step size
                     zoneCountAbove++;
                 }
             }
@@ -416,6 +421,7 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
             // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
             // GOLD VERSION: Uses GetHighestStructureLevel for clean logic
+            // CRITICAL FIX: Pass fixed step size for consistent zone height
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
                 // GOLD FIX: Use centralized function instead of repeated else-if
@@ -424,10 +430,14 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
                 
                 string zoneName = prefix + "Zone_Below_" + IntegerToString(stepCountBelow);
                 
+                // CRITICAL FIX: Calculate fixed step size (matching M/SS/LS/Factor modes)
+                double fixedStepSize = thStepSizePoints * pointValue;
+                
                 // Use unified smart fallback function
                 if(CreateZoneWithSmartFallback(zoneName, priceLevelBelow, isStructureLevel, lineColor,
                                               inpShowStructure, triggerEnabled,
-                                              lastDrawnPriceBelow, lastTriggerPriceBelow, lastDrawnPriceBelow)) {
+                                              lastDrawnPriceBelow, lastTriggerPriceBelow, lastDrawnPriceBelow,
+                                              fixedStepSize)) {  // Pass fixed step size
                     zoneCountBelow++;
                 }
             }

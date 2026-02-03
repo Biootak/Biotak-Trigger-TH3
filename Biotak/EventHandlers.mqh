@@ -481,6 +481,39 @@ void OnDeinitHandler(const int reason) {
     Print("🧹 Starting cleanup - Reason: ", reason);
     #endif
     
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 1: Stop Timer (if active)
+    // ═══════════════════════════════════════════════════════════════
+    EventKillTimer();
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 2: Delete ALL Labels (with and without prefix)
+    // ═══════════════════════════════════════════════════════════════
+    // Delete mode labels (no prefix)
+    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
+        ObjectDelete(0, g_stepModeLabelName);
+    }
+    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
+        ObjectDelete(0, g_basisModeLabelName);
+    }
+    if(ObjectFind(0, g_factorLabelName) >= 0) {
+        ObjectDelete(0, g_factorLabelName);
+    }
+    if(ObjectFind(0, g_frequencyLabelName) >= 0) {
+        ObjectDelete(0, g_frequencyLabelName);
+    }
+    if(ObjectFind(0, g_lockStatusLabelName) >= 0) {
+        ObjectDelete(0, g_lockStatusLabelName);
+    }
+    
+    // Delete custom price line (no prefix)
+    if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
+        ObjectDelete(0, g_customPriceHorizontalLineName);
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 3: Handle different deinit reasons
+    // ═══════════════════════════════════════════════════════════════
     // IMPORTANT: Only delete global variable if indicator is being REMOVED
     // NOT when terminal closes, timeframe changes, or parameters change!
     if(reason == REASON_REMOVE)
@@ -568,15 +601,12 @@ void OnDeinitHandler(const int reason) {
     // Clean up custom price selection objects (force delete the line)
     CleanupCustomPriceObjects(false, true);
     
-    // Clean up lock status label
-    if(ObjectFind(0, g_lockStatusLabelName) >= 0) {
-        ObjectDelete(0, g_lockStatusLabelName);
-    }
-    
     // Clear any comment
     Comment("");
     
-    // Free all dynamic arrays to prevent memory leaks
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 4: Free all dynamic arrays to prevent memory leaks
+    // ═══════════════════════════════════════════════════════════════
     #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Freeing arrays...");
     #endif
@@ -585,7 +615,7 @@ void OnDeinitHandler(const int reason) {
     ArrayFree(g_labelPositions);
     
     // ═══════════════════════════════════════════════════════════════
-    // CRITICAL FIX: Cleanup all managers to prevent memory leaks
+    // PHASE 5: Cleanup all managers to prevent memory leaks
     // ═══════════════════════════════════════════════════════════════
     #ifdef ENABLE_DEBUG_LOGS
     Print("🧹 Cleaning up managers...");
@@ -603,7 +633,9 @@ void OnDeinitHandler(const int reason) {
     // Cleanup Learning System
     CleanupLearningSystem();
     
-    // Reset all global state variables
+    // ═══════════════════════════════════════════════════════════════
+    // PHASE 6: Reset all global state variables
+    // ═══════════════════════════════════════════════════════════════
     g_initialized = false;
     g_calculatedOnce = false;
     g_redrawTHLevelsNeeded = true;
@@ -613,12 +645,11 @@ void OnDeinitHandler(const int reason) {
     g_lastCalculation = 0;
     g_lastHistoricalUpdate = 0;
     g_dailyClosePriceForTH = EMPTY_VALUE;
-    // Legacy variables removed
     g_objectCountLast = 0;
     g_lastObjectCleanup = 0;
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ Cleanup completed successfully");
+    Print("✅ Cleanup completed successfully - All resources freed");
     #endif
 }
 
