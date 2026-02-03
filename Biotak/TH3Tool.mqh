@@ -227,6 +227,21 @@ struct WaveAnalysis {
     double AB_XA_SpeedRatio; // سرعت AB / سرعت XA
     double BC_AB_SpeedRatio; // سرعت BC / سرعت AB
     
+    // Acceleration (تغییر سرعت در طول زمان)
+    double XA_to_AB_Acceleration;  // شتاب از XA به AB (pips/min²)
+    double AB_to_BC_Acceleration;  // شتاب از AB به BC (pips/min²)
+    
+    // Strength levels (قدرت هر leg)
+    double XA_RawStrength;       // قدرت خام XA (pips/min)
+    double AB_RawStrength;       // قدرت خام AB
+    double BC_RawStrength;       // قدرت خام BC
+    double XA_WeightedStrength;  // قدرت وزن‌دار XA (با زاویه)
+    double AB_WeightedStrength;  // قدرت وزن‌دار AB
+    double BC_WeightedStrength;  // قدرت وزن‌دار BC
+    double XA_RelativeStrength;  // قدرت نسبی XA (نسبت به ATR)
+    double AB_RelativeStrength;  // قدرت نسبی AB
+    double BC_RelativeStrength;  // قدرت نسبی BC
+    
     // Pattern characteristics
     bool isImpulsive;        // آیا الگو impulsive است (موج‌های قوی)
     bool isCorrectional;     // آیا الگو correctional است (اصلاح)
@@ -326,27 +341,160 @@ WaveAnalysis AnalyzeThreeWaves(datetime tX, double pX, datetime tA, double pA,
     analysis.AB_XA_SpeedRatio = (analysis.XA_Speed > 0) ? (analysis.AB_Speed / analysis.XA_Speed) : 1.0;
     analysis.BC_AB_SpeedRatio = (analysis.AB_Speed > 0) ? (analysis.BC_Speed / analysis.AB_Speed) : 1.0;
     
-    // تشخیص نوع الگو
+    // ========================================
+    // 🚀 ACCELERATION ANALYSIS (شتاب - تغییر سرعت)
+    // ========================================
+    // فرمول: Acceleration = ΔVelocity ÷ ΔTime
+    // منبع: فیزیک استاندارد (a = Δv / Δt)
+    
+    // شتاب از XA به AB
+    double velocityChange_XA_AB = analysis.AB_Speed - analysis.XA_Speed;
+    analysis.XA_to_AB_Acceleration = velocityChange_XA_AB / MathMax(analysis.AB_Minutes, 1);
+    
+    // شتاب از AB به BC
+    double velocityChange_AB_BC = analysis.BC_Speed - analysis.AB_Speed;
+    analysis.AB_to_BC_Acceleration = velocityChange_AB_BC / MathMax(analysis.BC_Minutes, 1);
+    
+    // SECURITY: بررسی NaN
+    if(analysis.XA_to_AB_Acceleration != analysis.XA_to_AB_Acceleration) analysis.XA_to_AB_Acceleration = 0;
+    if(analysis.AB_to_BC_Acceleration != analysis.AB_to_BC_Acceleration) analysis.AB_to_BC_Acceleration = 0;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("========================================");
+    Print("🚀 ACCELERATION ANALYSIS:");
+    Print("   XA→AB: ", DoubleToString(analysis.XA_to_AB_Acceleration, 4), " pips/min²");
+    if(analysis.XA_to_AB_Acceleration > 0.001) {
+        Print("      ⬆️ ACCELERATING: Speed increasing (getting stronger)");
+    } else if(analysis.XA_to_AB_Acceleration < -0.001) {
+        Print("      ⬇️ DECELERATING: Speed decreasing (getting weaker)");
+    } else {
+        Print("      ➡️ CONSTANT: Speed stable");
+    }
+    
+    Print("   AB→BC: ", DoubleToString(analysis.AB_to_BC_Acceleration, 4), " pips/min²");
+    if(analysis.AB_to_BC_Acceleration > 0.001) {
+        Print("      ⬆️ ACCELERATING: Correction speeding up");
+    } else if(analysis.AB_to_BC_Acceleration < -0.001) {
+        Print("      ⬇️ DECELERATING: Correction slowing down");
+    } else {
+        Print("      ➡️ CONSTANT: Correction speed stable");
+    }
+    Print("========================================");
+    #endif
+    
+    // ========================================
+    // 💪 LEG STRENGTH ANALYSIS (تحلیل قدرت هر leg)
+    // ========================================
+    // فرمول: Velocity = Distance ÷ Time (pips/min)
+    // منبع: فیزیک نیوتن، TradingView Time-Price Velocity
+    
+    // محاسبه قدرت خام (Raw Strength) = Velocity
+    analysis.XA_RawStrength = (analysis.XA_Distance / pipSize) / MathMax(analysis.XA_Minutes, 1);
+    analysis.AB_RawStrength = (analysis.AB_Distance / pipSize) / MathMax(analysis.AB_Minutes, 1);
+    analysis.BC_RawStrength = (analysis.BC_Distance / pipSize) / MathMax(analysis.BC_Minutes, 1);
+    
+    // SECURITY: بررسی NaN
+    if(analysis.XA_RawStrength != analysis.XA_RawStrength) analysis.XA_RawStrength = 0;
+    if(analysis.AB_RawStrength != analysis.AB_RawStrength) analysis.AB_RawStrength = 0;
+    if(analysis.BC_RawStrength != analysis.BC_RawStrength) analysis.BC_RawStrength = 0;
+    
+    // محاسبه قدرت وزن‌دار (Weighted Strength)
+    // وزن بر اساس زاویه: زاویه بالاتر = قدرت بیشتر
+    // فرمول: Weighted = Raw × sin(angle)
+    double angleWeight_XA = MathSin(analysis.XA_Angle * M_PI / 180.0);  // 0-1
+    double angleWeight_AB = MathSin(analysis.AB_Angle * M_PI / 180.0);
+    double angleWeight_BC = MathSin(analysis.BC_Angle * M_PI / 180.0);
+    
+    analysis.XA_WeightedStrength = analysis.XA_RawStrength * angleWeight_XA;
+    analysis.AB_WeightedStrength = analysis.AB_RawStrength * angleWeight_AB;
+    analysis.BC_WeightedStrength = analysis.BC_RawStrength * angleWeight_BC;
+    
+    // SECURITY: بررسی NaN
+    if(analysis.XA_WeightedStrength != analysis.XA_WeightedStrength) analysis.XA_WeightedStrength = 0;
+    if(analysis.AB_WeightedStrength != analysis.AB_WeightedStrength) analysis.AB_WeightedStrength = 0;
+    if(analysis.BC_WeightedStrength != analysis.BC_WeightedStrength) analysis.BC_WeightedStrength = 0;
+    
+    // ========================================
+    // OPTIMIZATION: محاسبه یکبار ATR برای استفاده مجدد
+    // ========================================
+    double dailyATR = GetCachedDailyATR();
+    double dailyATRInPips = dailyATR / pipSize;
+    double referenceSpeed = dailyATRInPips / 1440.0;  // ATR per minute
+    
+    if(referenceSpeed <= 0) referenceSpeed = 0.1;
+    
+    // محاسبه قدرت نسبی (Relative Strength)
+    // مقایسه با ATR روزانه برای نرمال‌سازی
+    // فرمول: Relative = Weighted ÷ (ATR per minute)
+    // منبع: TradingView ATR Normalization
+    analysis.XA_RelativeStrength = analysis.XA_WeightedStrength / referenceSpeed;
+    analysis.AB_RelativeStrength = analysis.AB_WeightedStrength / referenceSpeed;
+    analysis.BC_RelativeStrength = analysis.BC_WeightedStrength / referenceSpeed;
+    
+    // SECURITY: بررسی NaN
+    if(analysis.XA_RelativeStrength != analysis.XA_RelativeStrength) analysis.XA_RelativeStrength = 0;
+    if(analysis.AB_RelativeStrength != analysis.AB_RelativeStrength) analysis.AB_RelativeStrength = 0;
+    if(analysis.BC_RelativeStrength != analysis.BC_RelativeStrength) analysis.BC_RelativeStrength = 0;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("========================================");
+    Print("💪 LEG STRENGTH ANALYSIS:");
+    Print("   XA: Raw=", DoubleToString(analysis.XA_RawStrength, 2), 
+          " | Weighted=", DoubleToString(analysis.XA_WeightedStrength, 2),
+          " | Relative=", DoubleToString(analysis.XA_RelativeStrength, 2), "x ATR");
+    Print("   AB: Raw=", DoubleToString(analysis.AB_RawStrength, 2), 
+          " | Weighted=", DoubleToString(analysis.AB_WeightedStrength, 2),
+          " | Relative=", DoubleToString(analysis.AB_RelativeStrength, 2), "x ATR");
+    Print("   BC: Raw=", DoubleToString(analysis.BC_RawStrength, 2), 
+          " | Weighted=", DoubleToString(analysis.BC_WeightedStrength, 2),
+          " | Relative=", DoubleToString(analysis.BC_RelativeStrength, 2), "x ATR");
+    
+    // تشخیص قوی‌ترین leg
+    string strongestLeg = "XA";
+    double maxStrength = analysis.XA_RelativeStrength;
+    if(analysis.AB_RelativeStrength > maxStrength) {
+        strongestLeg = "AB";
+        maxStrength = analysis.AB_RelativeStrength;
+    }
+    if(analysis.BC_RelativeStrength > maxStrength) {
+        strongestLeg = "BC";
+        maxStrength = analysis.BC_RelativeStrength;
+    }
+    
+    Print("   🏆 Strongest Leg: ", strongestLeg, " (", DoubleToString(maxStrength, 2), "x ATR)");
+    
+    // تشخیص نوع قدرت
+    if(maxStrength > 3.0) {
+        Print("   ⚡ VERY STRONG: Explosive movement detected");
+    } else if(maxStrength > 2.0) {
+        Print("   💪 STRONG: Powerful movement");
+    } else if(maxStrength > 1.0) {
+        Print("   ✓ MODERATE: Normal strength");
+    } else {
+        Print("   ⚠️ WEAK: Low momentum");
+    }
+    Print("========================================");
+    #endif
+    
+    // ========================================
+    // تشخیص نوع الگو (استفاده مجدد از referenceSpeed)
+    // ========================================
     // Impulsive: موج‌ها قوی و سریع (سرعت بالا)
     // Correctional: موج‌ها ضعیف و کند (سرعت پایین)
     analysis.avgSpeed = (analysis.XA_Speed + analysis.AB_Speed + analysis.BC_Speed) / 3.0;
     
     // محاسبه ثبات سرعت (انحراف معیار نرمال شده)
+    // فرمول: StdDev = √(Σ(x - mean)² / n)
     double speedVariance = MathPow(analysis.XA_Speed - analysis.avgSpeed, 2) +
                           MathPow(analysis.AB_Speed - analysis.avgSpeed, 2) +
                           MathPow(analysis.BC_Speed - analysis.avgSpeed, 2);
     double speedStdDev = MathSqrt(speedVariance / 3.0);
     analysis.speedConsistency = (analysis.avgSpeed > 0) ? (1.0 - MathMin(speedStdDev / analysis.avgSpeed, 1.0)) : 0.5;
     
-    // تشخیص impulsive vs correctional
-    // اگر سرعت میانگین بالا باشد → impulsive
-    // اگر سرعت میانگین پایین باشد → correctional
-    double dailyATR = GetCachedDailyATR();  // استفاده از cache
-    double dailyATRInPips = dailyATR / pipSize;
-    double referenceSpeed = dailyATRInPips / 1440.0;
+    // SECURITY: بررسی NaN
+    if(analysis.speedConsistency != analysis.speedConsistency) analysis.speedConsistency = 0.5;
     
-    if(referenceSpeed <= 0) referenceSpeed = 0.1;
-    
+    // تشخیص impulsive vs correctional (استفاده مجدد از referenceSpeed)
     double avgSpeedRatio = analysis.avgSpeed / referenceSpeed;
     analysis.isImpulsive = (avgSpeedRatio > 1.2);      // سرعت بیش از 120% میانگین
     analysis.isCorrectional = (avgSpeedRatio < 0.8);   // سرعت کمتر از 80% میانگین
@@ -412,6 +560,9 @@ double CalculateWaveAngle(datetime tStart, double pStart, datetime tEnd, double 
     // speedRatio = 3 → 71.57° (Gann 3×1)
     // speedRatio → ∞ → 90°
     double angle = MathArctan(speedRatio) * 180.0 / M_PI;
+    
+    // SECURITY: بررسی NaN
+    if(angle != angle) angle = 0;  // NaN check
     
     // محدود کردن به بازه 0-90
     if(angle < 0) angle = 0;
@@ -806,44 +957,6 @@ double CalculateMovementSpeed(datetime tA, double pA, datetime tB, double pB)
 }
 
 //+------------------------------------------------------------------+
-//| Calculate Speed Weight Factor - DEPRECATED                      |
-//| محاسبه ضریب وزنی بر اساس سرعت حرکت - منسوخ شده                 |
-//| DEPRECATED: Logic integrated into CalculateFrequencyFromWaves() |
-//| Kept for reference only                                         |
-//+------------------------------------------------------------------+
-double CalculateSpeedWeight(double speedRatio)
-{
-    // این تابع deprecated است - منطق در CalculateFrequencyFromWaves ادغام شده
-    // نگه داشته شده فقط برای مرجع
-    
-    double weight = 1.0;
-    
-    if(speedRatio >= 3.0) {
-        weight = 1.5;
-    }
-    else if(speedRatio >= 2.0) {
-        weight = 1.3;
-    }
-    else if(speedRatio >= 1.5) {
-        weight = 1.15;
-    }
-    else if(speedRatio >= 0.8 && speedRatio <= 1.2) {
-        weight = 1.0;
-    }
-    else if(speedRatio >= 0.5) {
-        weight = 0.85;
-    }
-    else if(speedRatio >= 0.33) {
-        weight = 0.7;
-    }
-    else {
-        weight = 0.6;
-    }
-    
-    return weight;
-}
-
-//+------------------------------------------------------------------+
 //| Calculate Time Symmetry Factor                                  |
 //| محاسبه ضریب تقارن زمانی بین AB و BC                             |
 //| Perfect symmetry (AB time = BC time) = 1.0                      |
@@ -888,22 +1001,105 @@ struct FrequencySearchResult {
 };
 
 //+------------------------------------------------------------------+
-//| Calculate Pattern Quality (Wave Consistency Analysis)           |
-//| محاسبه کیفیت پترن (تحلیل ثبات موج‌ها)                           |
-//| Returns: 0-1 score (1 = perfect consistency)                    |
+//| Analyze Harmonic Properties (Scientific Analysis)               |
+//| تحلیل ویژگی‌های هارمونیک (تحلیل علمی)                           |
+//| Returns: Detailed analysis of harmonic ratios                   |
 //+------------------------------------------------------------------+
-//| Calculate Pattern Quality (Wave Consistency Analysis)           |
-//| محاسبه کیفیت پترن (تحلیل ثبات موج‌ها)                           |
-//| Returns: 0-1 score (1 = perfect consistency)                    |
-//| DEPRECATED: Use AnalyzeThreeWaves() instead for complete analysis|
-//+------------------------------------------------------------------+
-double CalculatePatternQuality(datetime tX, double pX, datetime tA, double pA,
-                                datetime tB, double pB, datetime tC, double pC)
+void AnalyzeHarmonicProperties(WaveAnalysis &waves)
 {
-    // این تابع deprecated است - از AnalyzeThreeWaves استفاده کنید
-    // نگه داشته شده برای backward compatibility
-    WaveAnalysis waves = AnalyzeThreeWaves(tX, pX, tA, pA, tB, pB, tC, pC);
-    return waves.speedConsistency;
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("========================================");
+    Print("🎵 HARMONIC ANALYSIS (SCIENTIFIC)");
+    Print("========================================");
+    
+    // ========================================
+    // 1. HARMONIC MEAN ANALYSIS
+    // ========================================
+    if(waves.XA_Speed > 0 && waves.AB_Speed > 0 && waves.BC_Speed > 0) {
+        double recipSum = (1.0/waves.XA_Speed) + (1.0/waves.AB_Speed) + (1.0/waves.BC_Speed);
+        double harmonicMean = 3.0 / recipSum;
+        double arithmeticMean = (waves.XA_Speed + waves.AB_Speed + waves.BC_Speed) / 3.0;
+        double geometricMean = MathPow(waves.XA_Speed * waves.AB_Speed * waves.BC_Speed, 1.0/3.0);
+        
+        Print("📊 PYTHAGOREAN MEANS:");
+        Print("   Harmonic Mean:   ", DoubleToString(harmonicMean, 2), " pips/min");
+        Print("   Geometric Mean:  ", DoubleToString(geometricMean, 2), " pips/min");
+        Print("   Arithmetic Mean: ", DoubleToString(arithmeticMean, 2), " pips/min");
+        Print("   Relationship: HM ≤ GM ≤ AM ", 
+              (harmonicMean <= geometricMean && geometricMean <= arithmeticMean) ? "✅" : "❌");
+        
+        double meanRatio = harmonicMean / arithmeticMean;
+        Print("   HM/AM Ratio: ", DoubleToString(meanRatio, 3));
+        if(meanRatio > 0.9) {
+            Print("   → ✅ EXCELLENT: Very consistent speeds");
+        } else if(meanRatio > 0.8) {
+            Print("   → ✓ GOOD: Moderately consistent speeds");
+        } else if(meanRatio > 0.7) {
+            Print("   → ⚠️ FAIR: Some speed variation");
+        } else {
+            Print("   → ❌ POOR: High speed variation");
+        }
+    }
+    
+    // ========================================
+    // 2. GOLDEN RATIO ANALYSIS (PHI)
+    // ========================================
+    double phi = 1.618033988749;
+    double phiInverse = 0.618033988749;
+    
+    Print("📐 GOLDEN RATIO (φ = 1.618):");
+    
+    // AB/XA ratio
+    double phiDev_AB_XA = MathAbs(waves.AB_XA_Ratio - phiInverse);
+    Print("   AB/XA = ", DoubleToString(waves.AB_XA_Ratio, 3));
+    if(phiDev_AB_XA < 0.05) {
+        Print("   → ✨ GOLDEN RATIO (0.618) detected! Deviation: ", 
+              DoubleToString(phiDev_AB_XA * 100, 1), "%");
+    } else {
+        double phiDev_ext = MathAbs(waves.AB_XA_Ratio - phi);
+        if(phiDev_ext < 0.08) {
+            Print("   → ✨ PHI EXTENSION (1.618) detected! Deviation: ", 
+                  DoubleToString(phiDev_ext * 100, 1), "%");
+        } else {
+            Print("   → No Golden Ratio (deviation: ", DoubleToString(phiDev_AB_XA * 100, 1), "%)");
+        }
+    }
+    
+    // BC/AB ratio
+    double phiDev_BC_AB = MathAbs(waves.BC_AB_Ratio - phiInverse);
+    Print("   BC/AB = ", DoubleToString(waves.BC_AB_Ratio, 3));
+    if(phiDev_BC_AB < 0.05) {
+        Print("   → ✨ GOLDEN RATIO (0.618) detected! Deviation: ", 
+              DoubleToString(phiDev_BC_AB * 100, 1), "%");
+    } else {
+        Print("   → No Golden Ratio (deviation: ", DoubleToString(phiDev_BC_AB * 100, 1), "%)");
+    }
+    
+    // ========================================
+    // 3. SUMMARY
+    // ========================================
+    int harmonicScore = 0;
+    if(waves.XA_Speed > 0 && waves.AB_Speed > 0 && waves.BC_Speed > 0) {
+        double recipSum = (1.0/waves.XA_Speed) + (1.0/waves.AB_Speed) + (1.0/waves.BC_Speed);
+        double harmonicMean = 3.0 / recipSum;
+        double arithmeticMean = (waves.XA_Speed + waves.AB_Speed + waves.BC_Speed) / 3.0;
+        double meanRatio = harmonicMean / arithmeticMean;
+        if(meanRatio > 0.9) harmonicScore++;
+    }
+    
+    if(phiDev_AB_XA < 0.05 || phiDev_BC_AB < 0.05) harmonicScore++;
+    
+    Print("========================================");
+    Print("🎯 HARMONIC QUALITY: ", harmonicScore, "/2");
+    if(harmonicScore == 2) {
+        Print("   ⭐⭐ EXCELLENT: Strong harmonic properties");
+    } else if(harmonicScore == 1) {
+        Print("   ⭐ GOOD: Some harmonic properties");
+    } else {
+        Print("   ➡️ NORMAL: No special harmonic properties");
+    }
+    Print("========================================");
+    #endif
 }
 
 //+------------------------------------------------------------------+
@@ -1015,6 +1211,9 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     // ========================================
     WaveAnalysis waves = AnalyzeThreeWaves(tX, pX, tA, pA, tB, pB, tC, pC);
     
+    // تحلیل ویژگی‌های هارمونیک (علمی)
+    AnalyzeHarmonicProperties(waves);
+    
     // محاسبه فرکانس پیشنهادی بر اساس تحلیل موج
     double suggestedFreq = CalculateFrequencyFromWaves(waves);
     
@@ -1066,7 +1265,7 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     #endif
     
     // ========================================
-    // مرحله 2: شناسایی الگوی Impulsive با زاویه بالا
+    // مرحله 2: تحلیل پیشرفته هارمونیک (Advanced Harmonic Analysis)
     // ========================================
     // استفاده از زاویه Gann که قبلاً محاسبه شده (از struct)
     double gannAngle = waves.AB_Angle;
@@ -1077,6 +1276,90 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
         bcToAbRatio = waves.BC_Distance / waves.AB_Distance;
     }
     
+    // ========================================
+    // 🎯 HARMONIC PATTERN RECOGNITION (Gartley, Bat, Butterfly, Crab)
+    // ========================================
+    // بر اساس نسبت‌های Fibonacci استاندارد
+    string harmonicPattern = "NONE";
+    double harmonicConfidence = 0.0;
+    double prz_Frequency = 0.0;  // Potential Reversal Zone frequency
+    
+    // Gartley Pattern: AB/XA = 0.618, BC/AB = 0.382-0.886, CD = 1.272 extension of BC
+    if(waves.AB_XA_Ratio >= 0.580 && waves.AB_XA_Ratio <= 0.660) {
+        if(bcToAbRatio >= 0.382 && bcToAbRatio <= 0.886) {
+            harmonicPattern = "GARTLEY";
+            harmonicConfidence = 0.786;  // 78.6% retracement point
+            prz_Frequency = 28.0 + (bcToAbRatio * 30.0);  // 28-58% range
+        }
+    }
+    // Bat Pattern: AB/XA = 0.382-0.500, BC/AB = 0.382-0.886, CD = 1.618-2.618 extension
+    else if(waves.AB_XA_Ratio >= 0.382 && waves.AB_XA_Ratio <= 0.500) {
+        if(bcToAbRatio >= 0.382 && bcToAbRatio <= 0.886) {
+            harmonicPattern = "BAT";
+            harmonicConfidence = 0.886;  // 88.6% retracement point
+            prz_Frequency = 35.0 + (bcToAbRatio * 25.0);  // 35-60% range
+        }
+    }
+    // Butterfly Pattern: AB/XA = 0.786, BC/AB = 0.382-0.886, CD = 1.618-2.24 extension
+    else if(waves.AB_XA_Ratio >= 0.750 && waves.AB_XA_Ratio <= 0.820) {
+        if(bcToAbRatio >= 0.382 && bcToAbRatio <= 0.886) {
+            harmonicPattern = "BUTTERFLY";
+            harmonicConfidence = 1.272;  // 127.2% extension
+            prz_Frequency = 45.0 + (bcToAbRatio * 35.0);  // 45-80% range
+        }
+    }
+    // Crab Pattern: AB/XA = 0.382-0.618, BC/AB = 0.382-0.886, CD = 2.24-3.618 extension
+    else if(waves.AB_XA_Ratio >= 0.382 && waves.AB_XA_Ratio <= 0.618) {
+        if(bcToAbRatio >= 0.382 && bcToAbRatio <= 0.886) {
+            harmonicPattern = "CRAB";
+            harmonicConfidence = 1.618;  // 161.8% extension
+            prz_Frequency = 50.0 + (bcToAbRatio * 40.0);  // 50-90% range
+        }
+    }
+    
+    // ========================================
+    // 📐 ANDREWS PITCHFORK MEDIAN LINE ANALYSIS
+    // ========================================
+    // قانون 80%: قیمت 80% مواقع به خط میانی (Median Line) برمیگرده
+    // محاسبه فاصله از Median Line برای تعیین احتمال بازگشت
+    double medianPrice = (pX + pA + pB) / 3.0;  // Median of X, A, B
+    double currentDistanceFromMedian = MathAbs(pC - medianPrice);
+    double maxDistanceFromMedian = MathMax(MathAbs(pA - medianPrice), MathAbs(pB - medianPrice));
+    
+    double medianLineDeviation = 0.0;
+    if(maxDistanceFromMedian > 0) {
+        medianLineDeviation = currentDistanceFromMedian / maxDistanceFromMedian;
+    }
+    
+    // اگر قیمت خیلی دور از Median باشه (>80%)، احتمال بازگشت قوی بالاست
+    bool strongMedianLinePull = (medianLineDeviation > 0.8);
+    bool moderateMedianLinePull = (medianLineDeviation > 0.5 && medianLineDeviation <= 0.8);
+    
+    // تنظیم فرکانس بر اساس فاصله از Median Line
+    double medianLineFrequency = 0.0;
+    if(strongMedianLinePull) {
+        // قیمت خیلی دور از Median → انتظار بازگشت قوی → فرکانس بالاتر
+        medianLineFrequency = 55.0 + (medianLineDeviation * 30.0);  // 55-85% range
+    } else if(moderateMedianLinePull) {
+        // قیمت متوسط دور از Median → بازگشت متوسط → فرکانس متوسط
+        medianLineFrequency = 35.0 + (medianLineDeviation * 30.0);  // 35-65% range
+    }
+    
+    // ========================================
+    // 🔄 AB=CD PATTERN VALIDATION
+    // ========================================
+    // قانون AB=CD: BC باید 61.8% retracement از AB باشه
+    //              CD باید 127.2% extension از BC باشه
+    bool isValidABCD = false;
+    double abcdScore = 0.0;
+    
+    // بررسی BC retracement (باید نزدیک 0.618 باشه)
+    double bcRetracementError = MathAbs(bcToAbRatio - 0.618);
+    if(bcRetracementError < 0.15) {  // تلرانس ±15%
+        isValidABCD = true;
+        abcdScore = 1.0 - (bcRetracementError / 0.15);  // 0-1 score
+    }
+    
     // شناسایی الگوی Impulsive قوی و متوسط
     bool isStrongImpulsive = (gannAngle > 75.0 && consolidationFactor < 0.1);
     bool isMediumImpulsive = (gannAngle >= 50.0 && gannAngle <= 75.0 && consolidationFactor < 0.1);
@@ -1084,6 +1367,49 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
     bool hasGoodTimeSymmetry = (timeSymmetry > 0.8);
     
     #ifdef ENABLE_DEBUG_LOGS
+    Print("========================================");
+    Print("🎯 ADVANCED HARMONIC & PITCHFORK ANALYSIS:");
+    Print("========================================");
+    
+    // Harmonic Pattern Detection
+    if(harmonicPattern != "NONE") {
+        Print("📊 HARMONIC PATTERN: ", harmonicPattern);
+        Print("   AB/XA Ratio: ", DoubleToString(waves.AB_XA_Ratio, 3));
+        Print("   BC/AB Ratio: ", DoubleToString(bcToAbRatio, 3));
+        Print("   Confidence Level: ", DoubleToString(harmonicConfidence, 3));
+        Print("   PRZ Frequency: ", DoubleToString(prz_Frequency, 1), "%");
+        Print("   → Using harmonic-based frequency selection");
+    }
+    
+    // Median Line Analysis
+    Print("📐 ANDREWS PITCHFORK (Median Line):");
+    Print("   Median Price: ", DoubleToString(medianPrice, Digits));
+    Print("   Distance from Median: ", DoubleToString(medianLineDeviation * 100, 1), "%");
+    if(strongMedianLinePull) {
+        Print("   🎯 STRONG PULL: Price far from median (>80%)");
+        Print("   → Expect strong reversal to median");
+        Print("   → Median Frequency: ", DoubleToString(medianLineFrequency, 1), "%");
+    } else if(moderateMedianLinePull) {
+        Print("   ⚡ MODERATE PULL: Price moderately far (50-80%)");
+        Print("   → Median Frequency: ", DoubleToString(medianLineFrequency, 1), "%");
+    } else {
+        Print("   ✓ Near Median: Price close to equilibrium");
+    }
+    
+    // AB=CD Validation
+    Print("🔄 AB=CD PATTERN VALIDATION:");
+    Print("   BC Retracement: ", DoubleToString(bcToAbRatio, 3), " (Target: 0.618)");
+    Print("   Error: ", DoubleToString(bcRetracementError, 3));
+    if(isValidABCD) {
+        Print("   ✅ VALID AB=CD: Score ", DoubleToString(abcdScore * 100, 1), "%");
+        Print("   → Using AB=CD frequency rules");
+    } else {
+        Print("   ⚠️ Not a classic AB=CD pattern");
+    }
+    
+    Print("========================================");
+    
+    // Original Impulsive Pattern Detection
     if(isStrongImpulsive) {
         Print("🚀 STRONG IMPULSIVE PATTERN DETECTED:");
         Print("   Gann Angle: ", DoubleToString(gannAngle, 2), "° (>75°)");
@@ -1107,6 +1433,7 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
         Print("   → Adjusting scoring: Prefer frequencies (35-50% range)");
         Print("   → Reducing penalties for low consistency");
     }
+    Print("========================================");
     #endif
     
     // ========================================
@@ -1327,9 +1654,211 @@ int FindOptimalFrequencyForABCD(datetime tX, double pX, datetime tA, double pA,
                 }
             }
             
+            // ========================================
+            // 10. 🎯 HARMONIC PATTERN BONUS (NEW)
+            // ========================================
+            double harmonicBonus = 0.0;
+            if(harmonicPattern != "NONE" && prz_Frequency > 0) {
+                // اگر فرکانس نزدیک PRZ باشه، بونوس بده
+                double przDeviation = MathAbs(testFreq - prz_Frequency) / prz_Frequency;
+                if(przDeviation < 0.15) {  // ±15% tolerance
+                    harmonicBonus = -40.0 * (1.0 - przDeviation / 0.15);  // Max -40 bonus
+                    
+                    // بونوس اضافی برای الگوهای قوی‌تر
+                    if(harmonicPattern == "CRAB") harmonicBonus *= 1.3;  // Crab = قوی‌ترین
+                    else if(harmonicPattern == "BUTTERFLY") harmonicBonus *= 1.2;
+                    else if(harmonicPattern == "BAT") harmonicBonus *= 1.1;
+                }
+            }
+            
+            // ========================================
+            // 11. 📐 MEDIAN LINE BONUS (NEW)
+            // ========================================
+            double medianLineBonus = 0.0;
+            if(medianLineFrequency > 0) {
+                // اگر فرکانس نزدیک Median Line Frequency باشه، بونوس بده
+                double medianDeviation = MathAbs(testFreq - medianLineFrequency) / medianLineFrequency;
+                if(medianDeviation < 0.20) {  // ±20% tolerance
+                    if(strongMedianLinePull) {
+                        // قیمت خیلی دور از Median → بونوس قوی
+                        medianLineBonus = -35.0 * (1.0 - medianDeviation / 0.20);  // Max -35 bonus
+                    } else if(moderateMedianLinePull) {
+                        // قیمت متوسط دور از Median → بونوس متوسط
+                        medianLineBonus = -20.0 * (1.0 - medianDeviation / 0.20);  // Max -20 bonus
+                    }
+                }
+            }
+            
+            // ========================================
+            // 12. 🔄 AB=CD VALIDATION BONUS (NEW)
+            // ========================================
+            double abcdBonus = 0.0;
+            if(isValidABCD) {
+                // الگوی AB=CD معتبر → بونوس بر اساس score
+                // فرکانس باید در محدوده 25-45% باشه (کلاسیک AB=CD)
+                if(testFreq >= 25.0 && testFreq <= 45.0) {
+                    abcdBonus = -30.0 * abcdScore;  // Max -30 bonus
+                    
+                    // بونوس اضافی اگر نزدیک 38.2% باشه (Fibonacci 0.382)
+                    if(testFreq >= 36.0 && testFreq <= 40.0) {
+                        abcdBonus -= 15.0;  // Extra -15 bonus
+                    }
+                }
+            }
+            
+            // ========================================
+            // 13. 🚀 ACCELERATION FACTOR (NEW - HIGH PRIORITY)
+            // ========================================
+            double accelerationScore = 0.0;
+            
+            // شتاب مثبت = اصلاح در حال تند شدن → انتظار breakout قوی‌تر
+            if(waves.AB_to_BC_Acceleration > 0.001) {
+                // هر چه شتاب بیشتر، فرکانس بالاتر
+                double accelRatio = MathMin(waves.AB_to_BC_Acceleration / 0.01, 1.0);
+                accelerationScore = -20.0 * accelRatio;  // Max -20 bonus
+            }
+            // شتاب منفی = اصلاح در حال کند شدن → انتظار breakout ضعیف‌تر
+            else if(waves.AB_to_BC_Acceleration < -0.001) {
+                double accelRatio = MathMin(MathAbs(waves.AB_to_BC_Acceleration) / 0.01, 1.0);
+                accelerationScore = 20.0 * accelRatio;  // Max +20 penalty
+            }
+            
+            // ========================================
+            // 14. 💪 RELATIVE STRENGTH FACTOR (NEW - HIGH PRIORITY)
+            // ========================================
+            double strengthScore = 0.0;
+            
+            // قدرت مطلق BC
+            if(waves.BC_RelativeStrength > 2.0) {
+                // BC خیلی قوی → انتظار D قوی‌تر
+                strengthScore = -25.0;
+            } else if(waves.BC_RelativeStrength < 1.0) {
+                // BC ضعیف → انتظار D ضعیف‌تر
+                strengthScore = 25.0;
+            }
+            
+            // نسبت قدرت BC به AB (momentum change)
+            double strengthRatio = waves.BC_RelativeStrength / MathMax(waves.AB_RelativeStrength, 0.1);
+            if(strengthRatio > 1.2) {
+                // BC قوی‌تر از AB → momentum در حال افزایش
+                strengthScore -= 15.0;
+            } else if(strengthRatio < 0.8) {
+                // BC ضعیف‌تر از AB → momentum در حال کاهش
+                strengthScore += 15.0;
+            }
+            
+            // ========================================
+            // 15. 🎯 CONFIDENCE SCORE SYSTEM (NEW - CRITICAL)
+            // ========================================
+            double confidence = 100.0;
+            
+            // کاهش confidence بر اساس عوامل ضعف
+            if(waves.speedConsistency < 0.5) confidence -= 30.0;  // ثبات پایین
+            if(timeSymmetry < 0.6) confidence -= 20.0;  // تقارن پایین
+            if(fibDeviation > 0.15) confidence -= 15.0;  // دور از Fibonacci
+            if(errorPercent > 3.0) confidence -= 25.0;  // خطای بالا
+            
+            // افزایش confidence بر اساس تاییدها
+            if(harmonicPattern != "NONE") confidence += 15.0;  // الگوی هارمونیک
+            if(isValidABCD) confidence += 10.0;  // AB=CD معتبر
+            if(waves.BC_RelativeStrength > 2.0) confidence += 10.0;  // قدرت بالا
+            if(MathAbs(waves.AB_to_BC_Acceleration) < 0.001) confidence += 5.0;  // شتاب ثابت
+            
+            // محدود کردن به 0-100
+            if(confidence < 0) confidence = 0;
+            if(confidence > 100) confidence = 100;
+            
+            // penalty برای confidence پایین
+            double confidencePenalty = 0.0;
+            if(confidence < 50.0) {
+                confidencePenalty = 50.0 * (1.0 - confidence / 50.0);  // Max +50 penalty
+            }
+            
+            // ========================================
+            // 16. 🎵 HARMONIC MEAN CONSISTENCY (SCIENTIFIC - PYTHAGOREAN)
+            // ========================================
+            // اصل علمی: Harmonic Mean برای سرعت‌ها درست است
+            // منبع: ریاضیات فیثاغورث، فیزیک نیوتن
+            double harmonicMeanScore = 0.0;
+            
+            if(waves.XA_Speed > 0 && waves.AB_Speed > 0 && waves.BC_Speed > 0) {
+                // محاسبه Harmonic Mean
+                double recipSum = (1.0/waves.XA_Speed) + (1.0/waves.AB_Speed) + (1.0/waves.BC_Speed);
+                double harmonicMean = 3.0 / recipSum;
+                
+                // محاسبه Arithmetic Mean
+                double arithmeticMean = (waves.XA_Speed + waves.AB_Speed + waves.BC_Speed) / 3.0;
+                
+                // نسبت Harmonic به Arithmetic
+                // اگر نزدیک 1.0 باشد → سرعت‌ها ثابت → الگوی قابل اعتماد
+                double meanRatio = harmonicMean / arithmeticMean;
+                
+                // بونوس برای ثبات بالا (meanRatio > 0.9)
+                if(meanRatio > 0.9) {
+                    harmonicMeanScore = -15.0 * ((meanRatio - 0.9) / 0.1);  // Max -15 bonus
+                }
+                // penalty برای ثبات پایین (meanRatio < 0.7)
+                else if(meanRatio < 0.7) {
+                    harmonicMeanScore = 15.0 * ((0.7 - meanRatio) / 0.3);  // Max +15 penalty
+                }
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("   Harmonic Mean: ", DoubleToString(harmonicMean, 2), " pips/min");
+                Print("   Arithmetic Mean: ", DoubleToString(arithmeticMean, 2), " pips/min");
+                Print("   Ratio: ", DoubleToString(meanRatio, 3), 
+                      " (", meanRatio > 0.9 ? "✅ Consistent" : (meanRatio < 0.7 ? "⚠️ Inconsistent" : "➡️ Moderate"), ")");
+                #endif
+            }
+            
+            // ========================================
+            // 17. 📐 PHI RATIO BONUS (SCIENTIFIC - GOLDEN RATIO)
+            // ========================================
+            // اصل علمی: نسبت طلایی (φ = 0.618) در بازار کار می‌کند
+            // دلیل: Self-Fulfilling Prophecy (میلیون‌ها تریدر از آن استفاده می‌کنند)
+            // منبع: اقلیدس (300 قبل از میلاد)، تحلیل آماری بازارهای واقعی
+            double phiRatioScore = 0.0;
+            
+            double phi = 1.618033988749;
+            double phiInverse = 0.618033988749;
+            
+            // بررسی AB/XA نزدیک به 0.618
+            double phiDeviation_AB_XA = MathAbs(waves.AB_XA_Ratio - phiInverse);
+            if(phiDeviation_AB_XA < 0.05) {  // ±5% tolerance
+                // هر چه نزدیک‌تر، بونوس بیشتر
+                phiRatioScore -= 20.0 * (1.0 - phiDeviation_AB_XA / 0.05);  // Max -20 bonus
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("   ✨ Golden Ratio detected in AB/XA: ", DoubleToString(waves.AB_XA_Ratio, 3));
+                #endif
+            }
+            
+            // بررسی BC/AB نزدیک به 0.618
+            double phiDeviation_BC_AB = MathAbs(waves.BC_AB_Ratio - phiInverse);
+            if(phiDeviation_BC_AB < 0.05) {  // ±5% tolerance
+                phiRatioScore -= 15.0 * (1.0 - phiDeviation_BC_AB / 0.05);  // Max -15 bonus
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("   ✨ Golden Ratio detected in BC/AB: ", DoubleToString(waves.BC_AB_Ratio, 3));
+                #endif
+            }
+            
+            // بررسی AB/XA نزدیک به 1.618 (φ)
+            double phiDeviation_AB_XA_ext = MathAbs(waves.AB_XA_Ratio - phi);
+            if(phiDeviation_AB_XA_ext < 0.08) {  // ±8% tolerance (کمی بیشتر برای extension)
+                phiRatioScore -= 12.0 * (1.0 - phiDeviation_AB_XA_ext / 0.08);  // Max -12 bonus
+                
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("   ✨ Phi Extension detected in AB/XA: ", DoubleToString(waves.AB_XA_Ratio, 3));
+                #endif
+            }
+            
             // امتیاز کل (کمتر = بهتر)
-            // فرمول جدید: (مجموع امتیازها) × (اولویت Step) × (وزن اولویت Step) + بونوس
-            double totalScore = (errorScore + speedScore + timeScore + fibScore + freqScore + consolidationPenalty) * stepPriority * (1.0 + stepPriorityScore) + impulsiveBonus;
+            // فرمول نهایی با 2 فاکتور علمی جدید
+            double totalScore = (errorScore + speedScore + timeScore + fibScore + freqScore + consolidationPenalty) 
+                              * stepPriority * (1.0 + stepPriorityScore) 
+                              + impulsiveBonus + harmonicBonus + medianLineBonus + abcdBonus
+                              + accelerationScore + strengthScore + confidencePenalty
+                              + harmonicMeanScore + phiRatioScore;  // ← 2 فاکتور علمی جدید
             
             // ذخیره نتیجه
             int size = ArraySize(results);
