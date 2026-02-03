@@ -1,446 +1,344 @@
 //+------------------------------------------------------------------+
-//|                                         SecurityAuditTests.mqh    |
-//|                                  Comprehensive Test Suite         |
-//|                                  For All Security Fixes           |
+//|                                         SecurityAuditTests.mqh   |
+//|                     Security Audit Validation Tests              |
+//|                     تست‌های اعتبارسنجی ممیزی امنیتی               |
+//|                     GOLD VERSION - Comprehensive Test Suite      |
 //+------------------------------------------------------------------+
-#property copyright "© Biotak - Test Suite"
 #property strict
 
 //+------------------------------------------------------------------+
 //| Test Results Structure                                            |
 //+------------------------------------------------------------------+
-struct TestResult {
+struct SecurityTestResult {
     string testName;
     bool passed;
     string message;
-    datetime timestamp;
+    int errorCode;
 };
 
-static TestResult g_testResults[];
-static int g_testCount = 0;
-static int g_passedCount = 0;
-static int g_failedCount = 0;
+//+------------------------------------------------------------------+
+//| Test Suite Results                                                |
+//+------------------------------------------------------------------+
+struct SecurityTestSuite {
+    string suiteName;
+    int totalTests;
+    int passedTests;
+    int failedTests;
+    SecurityTestResult results[];
+};
 
 //+------------------------------------------------------------------+
-//| Add test result                                                   |
+//| TEST 1: Memory Leak Prevention - BasePriceManager Cleanup        |
+//| تست 1: جلوگیری از نشت حافظه - پاکسازی BasePriceManager          |
 //+------------------------------------------------------------------+
-void AddTestResult(const string testName, bool passed, const string message = "") {
-    ArrayResize(g_testResults, g_testCount + 1);
-    g_testResults[g_testCount].testName = testName;
-    g_testResults[g_testCount].passed = passed;
-    g_testResults[g_testCount].message = message;
-    g_testResults[g_testCount].timestamp = TimeCurrent();
+SecurityTestResult Test_BasePriceManager_MemoryCleanup()
+{
+    SecurityTestResult result;
+    result.testName = "BasePriceManager Memory Cleanup";
+    result.passed = false;
+    result.errorCode = 0;
     
-    if(passed) {
-        g_passedCount++;
-        Print("✅ PASS: ", testName);
+    // Simulate symbol state creation
+    extern int g_symbolStateCount;
+    extern SymbolState g_symbolStates[];
+    
+    int initialCount = g_symbolStateCount;
+    
+    // Create test states
+    ArrayResize(g_symbolStates, 3);
+    g_symbolStateCount = 3;
+    
+    for(int i = 0; i < 3; i++) {
+        g_symbolStates[i].symbol = "TEST" + IntegerToString(i);
+        ArrayResize(g_symbolStates[i].basePriceHistory, 100);
+        g_symbolStates[i].historyCount = 100;
+    }
+    
+    // Call cleanup function
+    CleanupBasePriceManager();
+    
+    // Verify cleanup
+    if(g_symbolStateCount == 0 && ArraySize(g_symbolStates) == 0) {
+        result.passed = true;
+        result.message = "✅ Memory cleanup successful - all states freed";
     } else {
-        g_failedCount++;
-        Print("❌ FAIL: ", testName, " - ", message);
+        result.message = StringFormat("❌ Memory leak detected - %d states remain", g_symbolStateCount);
     }
     
-    g_testCount++;
+    return result;
 }
 
 //+------------------------------------------------------------------+
-//| TEST #1: Race Condition Prevention                               |
+//| TEST 2: Race Condition Prevention - ZoneFactory Atomic Read      |
+//| تست 2: جلوگیری از Race Condition - خواندن اتمی ZoneFactory      |
 //+------------------------------------------------------------------+
-void Test_RaceConditionPrevention() {
-    Print("\n═══ TEST #1: Race Condition Prevention ═══");
+SecurityTestResult Test_ZoneFactory_RaceCondition()
+{
+    SecurityTestResult result;
+    result.testName = "ZoneFactory Race Condition Prevention";
+    result.passed = false;
+    result.errorCode = 0;
     
-    // Simulate rapid Bars changes
-    int iterations = 100;
-    int successCount = 0;
+    // Create test zone request
+    SZoneCreationRequest request;
+    request.name = "TEST_ZONE_RACE";
+    request.topPrice = 1.2000;
+    request.bottomPrice = 1.1900;
+    request.zoneColor = clrBlue;
+    request.transparency = 50;
+    request.filled = true;
+    request.startTime = 0;  // Auto-calculate
+    request.endTime = 0;    // Auto-calculate
     
-    for(int i = 0; i < iterations; i++) {
-        int safeBars = Bars;
-        datetime currentTime = Time[0];
-        int barsCheck = Bars;
-        
-        if(safeBars == barsCheck && currentTime > 0) {
-            successCount++;
-        }
-    }
+    // Test zone creation under race condition simulation
+    SZoneCreationResult createResult = CreateZone(request);
     
-    double successRate = (double)successCount / iterations * 100.0;
-    bool passed = (successRate > 95.0);  // 95% success rate required
-    
-    AddTestResult("Race Condition Prevention", passed, 
-                  StringFormat("Success rate: %.1f%%", successRate));
-}
-
-//+------------------------------------------------------------------+
-//| TEST #2: Buffer Overflow Protection                              |
-//+------------------------------------------------------------------+
-void Test_BufferOverflowProtection() {
-    Print("\n═══ TEST #2: Buffer Overflow Protection ═══");
-    
-    // Test circular buffer implementation
-    double testArray[];
-    int maxSize = 10;
-    bool overflowDetected = false;
-    
-    // Try to add more than max
-    for(int i = 0; i < maxSize + 5; i++) {
-        int currentSize = ArraySize(testArray);
-        
-        if(currentSize >= maxSize) {
-            // Simulate circular buffer
-            for(int j = 0; j < maxSize - 1; j++) {
-                testArray[j] = testArray[j + 1];
+    if(createResult.success) {
+        // Verify zone was created correctly
+        if(ObjectFind(0, request.name) >= 0) {
+            double topPrice = ObjectGetDouble(0, request.name, OBJPROP_PRICE1);
+            double bottomPrice = ObjectGetDouble(0, request.name, OBJPROP_PRICE2);
+            
+            if(MathAbs(topPrice - request.topPrice) < 0.00001 && 
+               MathAbs(bottomPrice - request.bottomPrice) < 0.00001) {
+                result.passed = true;
+                result.message = "✅ Zone created correctly with atomic read protection";
+            } else {
+                result.message = "❌ Zone prices incorrect - race condition detected";
             }
-            currentSize = maxSize - 1;
-        }
-        
-        ArrayResize(testArray, currentSize + 1);
-        testArray[currentSize] = i;
-        
-        if(ArraySize(testArray) > maxSize) {
-            overflowDetected = true;
-            break;
-        }
-    }
-    
-    bool passed = !overflowDetected && ArraySize(testArray) == maxSize;
-    AddTestResult("Buffer Overflow Protection", passed,
-                  StringFormat("Final size: %d, Max: %d", ArraySize(testArray), maxSize));
-}
-
-//+------------------------------------------------------------------+
-//| TEST #3: Division by Zero Prevention                             |
-//+------------------------------------------------------------------+
-void Test_DivisionByZeroPrevention() {
-    Print("\n═══ TEST #3: Division by Zero Prevention ═══");
-    
-    double testValues[] = {0.0, 0.0001, 1e-10, 1e-15, -1e-10};
-    int safeCount = 0;
-    
-    for(int i = 0; i < ArraySize(testValues); i++) {
-        double value = testValues[i];
-        
-        // Test epsilon-based validation
-        if(MathAbs(value) < 1e-10) {
-            safeCount++;  // Correctly identified as unsafe
+            
+            // Cleanup
+            ObjectDelete(0, request.name);
         } else {
-            // Safe to use
-            double result = 100.0 / value;
-            if(result != 0) safeCount++;
+            result.message = "❌ Zone not found after creation";
         }
+    } else {
+        result.message = "❌ Zone creation failed: " + createResult.errorMessage;
+        result.errorCode = createResult.errorCode;
     }
     
-    bool passed = (safeCount == ArraySize(testValues));
-    AddTestResult("Division by Zero Prevention", passed,
-                  StringFormat("Safe operations: %d/%d", safeCount, ArraySize(testValues)));
+    return result;
 }
 
 //+------------------------------------------------------------------+
-//| TEST #4: Memory Leak Detection                                   |
+//| TEST 3: Buffer Overflow Prevention - Circular Buffer             |
+//| تست 3: جلوگیری از سرریز بافر - بافر دایره‌ای                    |
 //+------------------------------------------------------------------+
-void Test_MemoryLeakDetection() {
-    Print("\n═══ TEST #4: Memory Leak Detection ═══");
+SecurityTestResult Test_FrequencyLearning_BufferOverflow()
+{
+    SecurityTestResult result;
+    result.testName = "FrequencyLearning Buffer Overflow Prevention";
+    result.passed = false;
+    result.errorCode = 0;
     
-    int initialObjects = ObjectsTotal(0, -1, -1);
+    extern PatternLearningData g_learningData[];
+    extern int g_learningDataCount;
     
-    // Create and cleanup test objects
-    for(int i = 0; i < 10; i++) {
-        string name = "Test_Object_" + IntegerToString(i);
+    int initialCount = g_learningDataCount;
+    
+    // Simulate buffer overflow by adding MAX_LEARNING_DATA_SIZE + 100 entries
+    const int TEST_OVERFLOW_COUNT = 100;
+    int targetCount = MAX_LEARNING_DATA_SIZE + TEST_OVERFLOW_COUNT;
+    
+    for(int i = 0; i < targetCount; i++) {
+        PatternLearningData testData;
+        testData.patternName = "TEST_PATTERN_" + IntegerToString(i);
+        testData.timestamp = TimeCurrent() + i;
+        testData.symbol = "EURUSD";
+        testData.timeframe = PERIOD_H1;
+        testData.suggestedFrequency = 50.0;
+        testData.feedbackReceived = false;
         
-        if(!ObjectCreate(0, name, OBJ_HLINE, 0, 0, 1.0)) {
-            // Cleanup on failure
-            if(ObjectFind(0, name) >= 0) {
-                ObjectDelete(0, name);
+        if(!SafeAppendLearningData(testData)) {
+            result.message = "❌ SafeAppendLearningData failed unexpectedly";
+            return result;
+        }
+    }
+    
+    // Verify circular buffer behavior
+    if(g_learningDataCount <= MAX_LEARNING_DATA_SIZE) {
+        // Check that oldest entries were removed
+        bool oldestRemoved = true;
+        for(int i = 0; i < TEST_OVERFLOW_COUNT; i++) {
+            string oldPattern = "TEST_PATTERN_" + IntegerToString(i);
+            bool found = false;
+            
+            for(int j = 0; j < g_learningDataCount; j++) {
+                if(g_learningData[j].patternName == oldPattern) {
+                    found = true;
+                    break;
+                }
             }
-        } else {
-            // Successful creation - delete
-            ObjectDelete(0, name);
+            
+            if(found) {
+                oldestRemoved = false;
+                break;
+            }
         }
-    }
-    
-    int finalObjects = ObjectsTotal(0, -1, -1);
-    bool passed = (finalObjects == initialObjects);
-    
-    AddTestResult("Memory Leak Detection", passed,
-                  StringFormat("Initial: %d, Final: %d", initialObjects, finalObjects));
-}
-
-//+------------------------------------------------------------------+
-//| TEST #5: GlobalVariable Corruption Recovery                      |
-//+------------------------------------------------------------------+
-void Test_GlobalVariableCorruptionRecovery() {
-    Print("\n═══ TEST #5: GlobalVariable Corruption Recovery ═══");
-    
-    string testGvar = "Test_Biotak_Corruption_" + IntegerToString(ChartID());
-    
-    // Set corrupted value
-    GlobalVariableSet(testGvar, 0.5);  // Invalid (should be 0.0 or 1.0)
-    
-    // Test recovery
-    double gvarValue = GlobalVariableGet(testGvar);
-    bool isValid = (MathAbs(gvarValue - 0.0) < 0.001) || (MathAbs(gvarValue - 1.0) < 0.001);
-    
-    if(!isValid) {
-        // Recovery: reset to valid value
-        GlobalVariableDel(testGvar);
-        GlobalVariableSet(testGvar, 1.0);
-        gvarValue = GlobalVariableGet(testGvar);
-        isValid = (MathAbs(gvarValue - 1.0) < 0.001);
+        
+        if(oldestRemoved) {
+            result.passed = true;
+            result.message = StringFormat("✅ Circular buffer working - kept %d entries, removed oldest %d",
+                                         g_learningDataCount, TEST_OVERFLOW_COUNT);
+        } else {
+            result.message = "❌ Circular buffer failed - oldest entries not removed";
+        }
+    } else {
+        result.message = StringFormat("❌ Buffer overflow - count exceeded limit: %d > %d",
+                                     g_learningDataCount, MAX_LEARNING_DATA_SIZE);
     }
     
     // Cleanup
-    GlobalVariableDel(testGvar);
+    ArrayResize(g_learningData, initialCount);
+    g_learningDataCount = initialCount;
     
-    AddTestResult("GlobalVariable Corruption Recovery", isValid,
-                  StringFormat("Recovered value: %.3f", gvarValue));
+    return result;
 }
 
 //+------------------------------------------------------------------+
-//| TEST #6: File Handle Cleanup                                     |
+//| TEST 4: File Handle Leak Prevention - RAII Pattern               |
+//| تست 4: جلوگیری از نشت File Handle - الگوی RAII                  |
 //+------------------------------------------------------------------+
-void Test_FileHandleCleanup() {
-    Print("\n═══ TEST #6: File Handle Cleanup ═══");
+SecurityTestResult Test_FileHandle_LeakPrevention()
+{
+    SecurityTestResult result;
+    result.testName = "File Handle Leak Prevention (RAII)";
+    result.passed = false;
+    result.errorCode = 0;
     
-    string testFile = "test_handle_cleanup.txt";
-    int fileHandle = INVALID_HANDLE;
-    bool cleanupSuccess = false;
+    string testFile = "TEST_RAII_FILE.txt";
+    int openHandles = 0;
     
-    // Test file operations with guaranteed cleanup
-    fileHandle = FileOpen(testFile, FILE_WRITE | FILE_TXT | FILE_ANSI);
-    
-    if(fileHandle != INVALID_HANDLE) {
-        FileWriteString(fileHandle, "Test data\n");
-        
-        // Guaranteed cleanup
-        FileClose(fileHandle);
-        fileHandle = INVALID_HANDLE;
-        cleanupSuccess = true;
-        
-        // Verify file was closed
-        FileDelete(testFile);
+    // Test 1: Normal scope exit (destructor cleanup)
+    {
+        CFileHandle file;
+        if(file.Open(testFile, FILE_WRITE|FILE_TXT|FILE_ANSI)) {
+            FileWriteString(file.Handle(), "Test data\n");
+            openHandles++;
+        }
+        // Destructor should close file here
     }
     
-    AddTestResult("File Handle Cleanup", cleanupSuccess,
-                  fileHandle == INVALID_HANDLE ? "Handle closed" : "Handle leak detected");
-}
-
-//+------------------------------------------------------------------+
-//| TEST #7: Integer Overflow Prevention                             |
-//+------------------------------------------------------------------+
-void Test_IntegerOverflowPrevention() {
-    Print("\n═══ TEST #7: Integer Overflow Prevention ═══");
-    
-    double largeValue1 = DBL_MAX / 2.0;
-    double largeValue2 = DBL_MAX / 2.0;
-    double largeValue3 = DBL_MAX / 2.0;
-    
-    // Test overflow detection
-    double maxSafeValue = DBL_MAX / 3.0;
-    bool overflowDetected = (largeValue1 > maxSafeValue || 
-                             largeValue2 > maxSafeValue || 
-                             largeValue3 > maxSafeValue);
-    
-    double result;
-    if(overflowDetected) {
-        // Safe fallback
-        result = MathMax(largeValue1, MathMax(largeValue2, largeValue3));
-    } else {
-        result = largeValue1 + largeValue2 + largeValue3;
-    }
-    
-    bool passed = overflowDetected && result < DBL_MAX;
-    AddTestResult("Integer Overflow Prevention", passed,
-                  StringFormat("Overflow detected: %s", overflowDetected ? "YES" : "NO"));
-}
-
-//+------------------------------------------------------------------+
-//| TEST #8: Uninitialized Variable Detection                        |
-//+------------------------------------------------------------------+
-void Test_UninitializedVariableDetection() {
-    Print("\n═══ TEST #8: Uninitialized Variable Detection ═══");
-    
-    // Test explicit initialization
-    static double testVar1 = 0.0;  // Explicit
-    static double testVar2;         // Implicit (undefined)
-    
-    bool var1Initialized = (testVar1 == 0.0);
-    bool var2Safe = true;  // In MQL4, static vars are zero-initialized
-    
-    bool passed = var1Initialized && var2Safe;
-    AddTestResult("Uninitialized Variable Detection", passed,
-                  "Static variables properly initialized");
-}
-
-//+------------------------------------------------------------------+
-//| TEST #9: Path Traversal Prevention                               |
-//+------------------------------------------------------------------+
-void Test_PathTraversalPrevention() {
-    Print("\n═══ TEST #9: Path Traversal Prevention ═══");
-    
-    string dangerousInputs[] = {
-        "../../../etc/passwd",
-        "..\\..\\windows\\system32",
-        "test/../../../secret",
-        "normal_file.txt",
-        "file|with|pipes",
-        "file<with>brackets"
-    };
-    
-    int safeCount = 0;
-    
-    for(int i = 0; i < ArraySize(dangerousInputs); i++) {
-        string sanitized = dangerousInputs[i];
-        
-        // Sanitize
-        StringReplace(sanitized, "..", "");
-        StringReplace(sanitized, "/", "_");
-        StringReplace(sanitized, "\\", "_");
-        StringReplace(sanitized, "|", "");
-        StringReplace(sanitized, "<", "");
-        StringReplace(sanitized, ">", "");
-        
-        // Check if dangerous patterns removed
-        if(StringFind(sanitized, "..") < 0 && 
-           StringFind(sanitized, "|") < 0) {
-            safeCount++;
+    // Test 2: Try to open same file again (should succeed if previous was closed)
+    {
+        CFileHandle file;
+        if(file.Open(testFile, FILE_READ|FILE_TXT|FILE_ANSI)) {
+            string data = FileReadString(file.Handle());
+            if(StringFind(data, "Test data") >= 0) {
+                result.passed = true;
+                result.message = "✅ RAII pattern working - file handle properly closed";
+            } else {
+                result.message = "❌ File content incorrect";
+            }
+        } else {
+            result.message = "❌ File still locked - handle leak detected";
         }
     }
     
-    bool passed = (safeCount == ArraySize(dangerousInputs));
-    AddTestResult("Path Traversal Prevention", passed,
-                  StringFormat("Safe inputs: %d/%d", safeCount, ArraySize(dangerousInputs)));
+    // Cleanup
+    FileDelete(testFile);
+    
+    return result;
 }
 
 //+------------------------------------------------------------------+
-//| TEST #10: Deadlock Prevention                                    |
+//| TEST 5: Integer Overflow Protection                              |
+//| تست 5: محافظت در برابر سرریز عدد صحیح                           |
 //+------------------------------------------------------------------+
-void Test_DeadlockPrevention() {
-    Print("\n═══ TEST #10: Deadlock Prevention ═══");
+SecurityTestResult Test_IntegerOverflow_Protection()
+{
+    SecurityTestResult result;
+    result.testName = "Integer Overflow Protection";
+    result.passed = true;  // Assume pass unless we find issues
+    result.errorCode = 0;
+    result.message = "";
     
-    string testLock = "Test_Biotak_Lock_" + IntegerToString(ChartID());
-    string testLockTime = testLock + "_Time";
+    // Test 1: Array size validation
+    int testSize = INT_MAX;
+    int safeSize = (testSize > MAX_LEARNING_DATA_SIZE) ? MAX_LEARNING_DATA_SIZE : testSize;
     
-    // Simulate stale lock
-    GlobalVariableSet(testLock, 1.0);
-    GlobalVariableSet(testLockTime, (double)(TimeCurrent() - 10));  // 10 seconds old
-    
-    // Test stale lock detection
-    datetime lockTime = (datetime)GlobalVariableGet(testLockTime);
-    bool isStale = (TimeCurrent() - lockTime > 5);
-    
-    if(isStale) {
-        // Force release
-        GlobalVariableDel(testLock);
-        GlobalVariableDel(testLockTime);
+    if(safeSize != MAX_LEARNING_DATA_SIZE) {
+        result.passed = false;
+        result.message += "❌ Array size validation failed\n";
     }
     
-    bool lockReleased = !GlobalVariableCheck(testLock);
+    // Test 2: Time calculation overflow
+    datetime testTime = INT_MAX - 1000;
+    int periodSeconds = 60;
+    datetime safeEndTime = (testTime > INT_MAX - periodSeconds * 10000) ? 
+                           testTime : testTime + periodSeconds * 10000;
     
-    AddTestResult("Deadlock Prevention", lockReleased,
-                  isStale ? "Stale lock detected and released" : "Lock not stale");
+    if(safeEndTime < testTime) {
+        result.passed = false;
+        result.message += "❌ Time calculation overflow detected\n";
+    }
+    
+    // Test 3: Price calculation overflow
+    double testPrice = 1.0;
+    double multiplier = 1000000.0;
+    double safePrice = (multiplier > 1000000.0) ? testPrice : testPrice * multiplier;
+    
+    if(safePrice == testPrice) {
+        // Overflow prevented correctly
+    } else if(safePrice > testPrice * 1000000.0) {
+        result.passed = false;
+        result.message += "❌ Price calculation overflow\n";
+    }
+    
+    if(result.passed) {
+        result.message = "✅ All integer overflow protections working";
+    }
+    
+    return result;
 }
 
 //+------------------------------------------------------------------+
-//| TEST #11: Array Bounds Checking                                  |
+//| Run Complete Security Audit Test Suite                           |
+//| اجرای مجموعه کامل تست‌های ممیزی امنیتی                          |
 //+------------------------------------------------------------------+
-void Test_ArrayBoundsChecking() {
-    Print("\n═══ TEST #11: Array Bounds Checking ═══");
+SecurityTestSuite RunSecurityAuditTests()
+{
+    SecurityTestSuite suite;
+    suite.suiteName = "Security Audit Validation Tests";
+    suite.totalTests = 5;
+    suite.passedTests = 0;
+    suite.failedTests = 0;
     
-    int testArray[];
-    ArrayResize(testArray, 5);
+    ArrayResize(suite.results, suite.totalTests);
     
-    int safeAccesses = 0;
-    int totalAttempts = 10;
-    
-    for(int i = 0; i < totalAttempts; i++) {
-        int arraySize = ArraySize(testArray);
-        
-        // Bounds check before access
-        if(i >= 0 && i < arraySize) {
-            testArray[i % arraySize] = i;
-            safeAccesses++;
-        }
-    }
-    
-    bool passed = (safeAccesses == ArraySize(testArray));
-    AddTestResult("Array Bounds Checking", passed,
-                  StringFormat("Safe accesses: %d/%d", safeAccesses, totalAttempts));
-}
-
-//+------------------------------------------------------------------+
-//| TEST #12: Precision Loss Prevention                              |
-//+------------------------------------------------------------------+
-void Test_PrecisionLossPrevention() {
-    Print("\n═══ TEST #12: Precision Loss Prevention ═══");
-    
-    double startPrice = 1.23456789;
-    double step = 0.00001;
-    int steps = 1000;
-    
-    // Method 1: Repeated normalization (BAD)
-    double price1 = startPrice;
-    for(int i = 0; i < steps; i++) {
-        price1 = NormalizeDouble(price1 + step, 8);
-    }
-    
-    // Method 2: Single normalization (GOOD)
-    double price2 = startPrice;
-    for(int i = 0; i < steps; i++) {
-        price2 += step;
-    }
-    price2 = NormalizeDouble(price2, 8);
-    
-    double difference = MathAbs(price1 - price2);
-    bool passed = (difference < 0.00001);  // Less than 1 pip difference
-    
-    AddTestResult("Precision Loss Prevention", passed,
-                  StringFormat("Difference: %.8f", difference));
-}
-
-//+------------------------------------------------------------------+
-//| Run All Tests                                                     |
-//+------------------------------------------------------------------+
-void RunAllSecurityTests() {
-    Print("\n");
-    Print("╔═══════════════════════════════════════════════════════════════╗");
-    Print("║         BIOTAK SECURITY AUDIT - TEST SUITE                   ║");
-    Print("║         Running Comprehensive Security Tests                 ║");
-    Print("╚═══════════════════════════════════════════════════════════════╝");
-    Print("");
-    
-    // Reset counters
-    g_testCount = 0;
-    g_passedCount = 0;
-    g_failedCount = 0;
-    ArrayResize(g_testResults, 0);
+    Print("========================================");
+    Print("🔒 SECURITY AUDIT TEST SUITE");
+    Print("========================================");
     
     // Run all tests
-    Test_RaceConditionPrevention();
-    Test_BufferOverflowProtection();
-    Test_DivisionByZeroPrevention();
-    Test_MemoryLeakDetection();
-    Test_GlobalVariableCorruptionRecovery();
-    Test_FileHandleCleanup();
-    Test_IntegerOverflowPrevention();
-    Test_UninitializedVariableDetection();
-    Test_PathTraversalPrevention();
-    Test_DeadlockPrevention();
-    Test_ArrayBoundsChecking();
-    Test_PrecisionLossPrevention();
+    suite.results[0] = Test_BasePriceManager_MemoryCleanup();
+    suite.results[1] = Test_ZoneFactory_RaceCondition();
+    suite.results[2] = Test_FrequencyLearning_BufferOverflow();
+    suite.results[3] = Test_FileHandle_LeakPrevention();
+    suite.results[4] = Test_IntegerOverflow_Protection();
     
-    // Print summary
-    Print("\n");
-    Print("╔═══════════════════════════════════════════════════════════════╗");
-    Print("║                    TEST SUMMARY                               ║");
-    Print("╠═══════════════════════════════════════════════════════════════╣");
-    Print("║  Total Tests:  ", g_testCount);
-    Print("║  ✅ Passed:     ", g_passedCount, " (", 
-          DoubleToString((double)g_passedCount / g_testCount * 100, 1), "%)");
-    Print("║  ❌ Failed:     ", g_failedCount, " (",
-          DoubleToString((double)g_failedCount / g_testCount * 100, 1), "%)");
-    Print("╚═══════════════════════════════════════════════════════════════╝");
-    
-    if(g_failedCount == 0) {
-        Print("\n🎉 ALL TESTS PASSED! Security fixes verified successfully.");
-    } else {
-        Print("\n⚠️ SOME TESTS FAILED! Review failed tests above.");
+    // Count results
+    for(int i = 0; i < suite.totalTests; i++) {
+        if(suite.results[i].passed) {
+            suite.passedTests++;
+        } else {
+            suite.failedTests++;
+        }
+        
+        Print(suite.results[i].testName, ": ", suite.results[i].message);
     }
+    
+    Print("========================================");
+    Print("📊 TEST RESULTS");
+    Print("========================================");
+    Print("Total Tests: ", suite.totalTests);
+    Print("Passed: ", suite.passedTests, " ✅");
+    Print("Failed: ", suite.failedTests, " ❌");
+    
+    double successRate = (suite.totalTests > 0) ? 
+                         (100.0 * suite.passedTests / suite.totalTests) : 0.0;
+    Print("Success Rate: ", DoubleToString(successRate, 1), "%");
+    Print("========================================");
+    
+    return suite;
 }

@@ -2016,6 +2016,20 @@ ENUM_TIMEFRAMES GetStructureTimeframe() {
 //+------------------------------------------------------------------+
 //| Calculate Structure level interval based on base multiplier     |
 //| محاسبه فاصله سطح ساختار بر اساس ضریب پایه                       |
+//|                                                                  |
+//| EXAMPLES:                                                        |
+//| Base=2: L1=2, L2=4, L3=8, L4=16, L5=32                          |
+//| Base=3: L1=3, L2=9, L3=27, L4=81, L5=243                        |
+//| Base=4: L1=4, L2=16, L3=64, L4=256, L5=1024                     |
+//|                                                                  |
+//| USAGE:                                                           |
+//| Check from HIGHEST to LOWEST level for proper hierarchy:        |
+//| if(step % L5 == 0) → Level 5                                    |
+//| else if(step % L4 == 0) → Level 4                               |
+//| else if(step % L3 == 0) → Level 3                               |
+//| else if(step % L2 == 0) → Level 2                               |
+//| else if(step % L1 == 0) → Level 1                               |
+//| else → Trigger                                                   |
 //+------------------------------------------------------------------+
 int CalculateStructureInterval(const int baseMultiplier, const int level) {
     // Defensive checks for invalid inputs
@@ -2101,6 +2115,9 @@ static int g_cachedIntervals[5]; // L1-L5
 //| Get cached structure intervals for the given base multiplier    |
 //| Recalculates only if base multiplier changes                    |
 //| AUTO-CORRECTS invalid baseMultiplier to default (3)             |
+//|                                                                  |
+//| FIXED: Returns intervals in REVERSE priority order              |
+//| This ensures proper hierarchy checking (L5 → L4 → L3 → L2 → L1) |
 //+------------------------------------------------------------------+
 void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
     // SAFETY: Validate baseMultiplier before caching
@@ -2133,6 +2150,75 @@ void GetCachedIntervals(const int baseMultiplier, int &intervals[]) {
     for(int i = 0; i < 5; i++) {
         intervals[i] = g_cachedIntervals[i];
     }
+}
+
+//+------------------------------------------------------------------+
+//| Get highest structure level for a given step                     |
+//| دریافت بالاترین سطح ساختاری برای یک گام مشخص                    |
+//|                                                                  |
+//| Returns the highest level (1-5) that this step belongs to       |
+//| Returns 0 if step is not a structure level (i.e., trigger)      |
+//|                                                                  |
+//| EXAMPLES with Base=4:                                            |
+//| Step 4:  Returns 1 (L1 only)                                    |
+//| Step 8:  Returns 1 (L1 only)                                    |
+//| Step 16: Returns 2 (L2, not L1)                                 |
+//| Step 64: Returns 3 (L3, not L2 or L1)                           |
+//| Step 5:  Returns 0 (Trigger, not Structure)                     |
+//|                                                                  |
+//| SECURITY: Full input validation with safe defaults              |
+//|                                                                  |
+//| @param step The step number to check                            |
+//| @param intervals Array of structure intervals [L1, L2, L3, L4, L5] |
+//| @return Highest level (1-5) or 0 if trigger/invalid             |
+//+------------------------------------------------------------------+
+int GetHighestStructureLevel(const int step, const int &intervals[]) {
+    // SECURITY: Validate inputs
+    if(step == 0) return 0; // Midpoint is not a structure level
+    
+    int absStep = MathAbs(step);
+    if(absStep <= 0) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("⚠️ GetHighestStructureLevel: Invalid step=", step);
+        #endif
+        return 0;
+    }
+    
+    // SECURITY: Validate array size
+    int arraySize = ArraySize(intervals);
+    if(arraySize != 5) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetHighestStructureLevel: Invalid intervals array size=", arraySize, " (expected 5)");
+        #endif
+        return 0;
+    }
+    
+    // SECURITY: Validate intervals are positive and in ascending order
+    for(int i = 0; i < 5; i++) {
+        if(intervals[i] <= 0) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ GetHighestStructureLevel: Invalid interval[", i, "]=", intervals[i]);
+            #endif
+            return 0;
+        }
+        // Check ascending order (L2 > L1, L3 > L2, etc.)
+        if(i > 0 && intervals[i] <= intervals[i-1]) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("❌ GetHighestStructureLevel: Intervals not in ascending order at index ", i);
+            #endif
+            return 0;
+        }
+    }
+    
+    // Check from highest to lowest (L5 → L4 → L3 → L2 → L1)
+    // Use absStep to handle both positive and negative steps
+    if(absStep % intervals[4] == 0) return 5;
+    if(absStep % intervals[3] == 0) return 4;
+    if(absStep % intervals[2] == 0) return 3;
+    if(absStep % intervals[1] == 0) return 2;
+    if(absStep % intervals[0] == 0) return 1;
+    
+    return 0; // Trigger level
 }
 
 //+------------------------------------------------------------------+

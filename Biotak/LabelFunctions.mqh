@@ -290,14 +290,12 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             // 
             // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
             // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
+            // GOLD VERSION: Uses GetHighestStructureLevel for clean logic
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
-                // Determine if this is a structure level or trigger level
-                bool isStructureLevel = (intervals[0] > 0 && stepCountAbove % intervals[0] == 0 && inpShowStructure) ||
-                                       (intervals[1] > 0 && stepCountAbove % intervals[1] == 0 && inpShowStructure) ||
-                                       (intervals[2] > 0 && stepCountAbove % intervals[2] == 0 && inpShowStructure) ||
-                                       (intervals[3] > 0 && stepCountAbove % intervals[3] == 0 && inpShowStructure) ||
-                                       (intervals[4] > 0 && stepCountAbove % intervals[4] == 0 && inpShowStructure);
+                // GOLD FIX: Use centralized function instead of repeated else-if
+                int highestLevel = GetHighestStructureLevel(stepCountAbove, intervals);
+                bool isStructureLevel = (highestLevel > 0 && inpShowStructure);
                 
                 string zoneName = prefix + "Zone_Above_" + IntegerToString(stepCountAbove);
                 
@@ -417,14 +415,12 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
             // 
             // UNIFIED APPROACH: Use CreateZoneWithSmartFallback
             // رویکرد یکپارچه: از CreateZoneWithSmartFallback استفاده کن
+            // GOLD VERSION: Uses GetHighestStructureLevel for clean logic
             // ═══════════════════════════════════════════════════════════
             if(inpShowMidZones) {
-                // Determine if this is a structure level or trigger level
-                bool isStructureLevel = (intervals[0] > 0 && stepCountBelow % intervals[0] == 0 && inpShowStructure) ||
-                                       (intervals[1] > 0 && stepCountBelow % intervals[1] == 0 && inpShowStructure) ||
-                                       (intervals[2] > 0 && stepCountBelow % intervals[2] == 0 && inpShowStructure) ||
-                                       (intervals[3] > 0 && stepCountBelow % intervals[3] == 0 && inpShowStructure) ||
-                                       (intervals[4] > 0 && stepCountBelow % intervals[4] == 0 && inpShowStructure);
+                // GOLD FIX: Use centralized function instead of repeated else-if
+                int highestLevel = GetHighestStructureLevel(stepCountBelow, intervals);
+                bool isStructureLevel = (highestLevel > 0 && inpShowStructure);
                 
                 string zoneName = prefix + "Zone_Below_" + IntegerToString(stepCountBelow);
                 

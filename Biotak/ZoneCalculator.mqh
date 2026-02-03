@@ -11,12 +11,34 @@
 #include "ZoneValidator.mqh"
 
 //+------------------------------------------------------------------+
-//| Helper: Check if Structure Level                                 |
-//| کمک: بررسی سطح ساختاری                                           |
+//| Helper: Check if Structure Level (FIXED: Proper hierarchy)      |
+//| کمک: بررسی سطح ساختاری (اصلاح شده: سلسله‌مراتب صحیح)            |
+//|                                                                  |
+//| OLD LOGIC (WRONG):                                               |
+//| Step 16 with Base=4 → 16%4=0 → L1 ✅ AND 16%16=0 → L2 ✅        |
+//| This causes overlaps!                                            |
+//|                                                                  |
+//| NEW LOGIC (CORRECT):                                             |
+//| Step 16 with Base=4 → Highest level only = L2                   |
+//| A step is Structure if it's divisible by base BUT NOT by base²  |
+//| unless it's also divisible by base², then it's higher level     |
+//|                                                                  |
+//| EXAMPLES with Base=4:                                            |
+//| Step 4:  4%4=0, 4%16≠0 → Structure L1 ✅                         |
+//| Step 8:  8%4=0, 8%16≠0 → Structure L1 ✅                         |
+//| Step 12: 12%4=0, 12%16≠0 → Structure L1 ✅                       |
+//| Step 16: 16%4=0, 16%16=0 → Structure L2 (not L1) ✅             |
+//|                                                                  |
+//| @param step The step number to check                            |
+//| @param baseMult The power base multiplier (2-9)                 |
+//| @return true if this step is ANY structure level                |
 //+------------------------------------------------------------------+
 bool IsStructureLevel(int step, int baseMult)
 {
     if(baseMult <= 1) return true;
+    
+    // A step is Structure if it's divisible by the base
+    // (The specific level L1-L5 is determined elsewhere)
     return (step % baseMult == 0);
 }
 

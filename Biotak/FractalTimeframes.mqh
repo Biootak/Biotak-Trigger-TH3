@@ -149,40 +149,55 @@ string GetTimeframeForStructureLevel(int level) {
 }
 
 // Helper function to build overlap info string for a step
-// Returns string like "L1+L2" or "L1+L2+L3" when multiple levels overlap
+// Returns string like "L2" for highest level only (FIXED: No more overlaps)
+// CRITICAL FIX: Now uses GetHighestStructureLevel for proper hierarchy
 string GetOverlapLevelsInfo(int step, const int &intervals[]) {
-    string result = "";
+    // SECURITY: Validate inputs
+    if(step == 0) return "Mid"; // Midpoint
     
-    // Check each level from L1 to L5
-    for(int lvl = 0; lvl < 5; lvl++) {
-        if(intervals[lvl] > 0 && step % intervals[lvl] == 0) {
-            if(StringLen(result) > 0) result += "+";
-            result += "L" + IntegerToString(lvl + 1);
-        }
+    int arraySize = ArraySize(intervals);
+    if(arraySize != 5) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetOverlapLevelsInfo: Invalid intervals array size=", arraySize);
+        #endif
+        return "";
     }
     
-    return result;
+    // Get highest structure level (1-5) or 0 if trigger
+    int highestLevel = GetHighestStructureLevel(step, intervals);
+    
+    if(highestLevel == 0) {
+        return ""; // Trigger level - no structure info
+    }
+    
+    // Return only the highest level (e.g., "L2" not "L1+L2")
+    return "L" + IntegerToString(highestLevel);
 }
 
 // Helper function to build timeframe info for overlapping levels
+// CRITICAL FIX: Now returns only the highest level's timeframe
 string GetOverlapTimeframesInfo(int step, const int &intervals[]) {
-    string result = "";
+    // SECURITY: Validate inputs
+    if(step == 0) return GetShortTimeframeName(GetFractalTimeframeForCurrent()); // Midpoint
     
-    // Check each level from L1 to L5
-    for(int lvl = 0; lvl < 5; lvl++) {
-        if(intervals[lvl] > 0 && step % intervals[lvl] == 0) {
-            string tf = GetShortTimeframeName(GetTimeframeForStructureLevel(lvl + 1));
-            if(StringLen(result) > 0) {
-                // Only add if different from previous
-                if(StringFind(result, tf) < 0) {
-                    result += "/" + tf;
-                }
-            } else {
-                result = tf;
-            }
-        }
+    int arraySize = ArraySize(intervals);
+    if(arraySize != 5) {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("❌ GetOverlapTimeframesInfo: Invalid intervals array size=", arraySize);
+        #endif
+        return "";
     }
     
-    return result;
+    // Get highest structure level (1-5) or 0 if trigger
+    int highestLevel = GetHighestStructureLevel(step, intervals);
+    
+    if(highestLevel == 0) {
+        // Trigger level - return current timeframe
+        return GetShortTimeframeName(GetFractalTimeframeForCurrent());
+    }
+    
+    // Return timeframe for the highest level only
+    string tf = GetShortTimeframeName(GetTimeframeForStructureLevel(highestLevel));
+    return tf;
 }
 
