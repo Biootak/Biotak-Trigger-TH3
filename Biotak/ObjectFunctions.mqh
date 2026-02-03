@@ -49,10 +49,14 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
         }
     } else {
         // Object exists - just update price
-        if(!ObjectSetDouble(0, name, OBJPROP_PRICE, normalizedPrice)) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ CreateTHLineObject: Failed to update price for '", name, "'");
-            #endif
+        // OPTIMIZATION: Only update if price actually changed (reduces terminal calls)
+        double currentObjPrice = ObjectGetDouble(0, name, OBJPROP_PRICE);
+        if(MathAbs(currentObjPrice - normalizedPrice) > Point * 0.1) {
+            if(!ObjectSetDouble(0, name, OBJPROP_PRICE, normalizedPrice)) {
+                #ifdef ENABLE_DEBUG_LOGS
+                Print("⚠️ CreateTHLineObject: Failed to update price for '", name, "'");
+                #endif
+            }
         }
     }
     

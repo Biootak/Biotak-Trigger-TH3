@@ -872,8 +872,28 @@ bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &
         return false;
     }
     
-    // Get current calculation basis
+    // OPTIMIZATION: Cache calculation results
+    static StepCalculationData s_cachedData;
+    static double s_lastDailyClose = 0;
+    static ENUM_CALCULATION_BASIS s_lastBasis = -1;
+    static string s_lastTF = "";
+    static int s_lastStartPointType = -1;
+    static double s_lastCustomPrice = 0;
+    
+    string currentTF = GetFractalTimeframeForCurrent();
     ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
+    
+    if(dailyClosePrice == s_lastDailyClose && 
+       currentBasis == s_lastBasis && 
+       currentTF == s_lastTF &&
+       g_thStartPointType == s_lastStartPointType &&
+       (g_thStartPointType != TH_START_POINT_CUSTOM_PRICE || g_customTHStartPrice == s_lastCustomPrice) &&
+       s_lastDailyClose != 0) {
+        data = s_cachedData;
+        return true;
+    }
+
+    // Get current calculation basis
     data.isATRBasis = (currentBasis == CALC_BASIS_ATR);
     
     // OPTIMIZATION: Use global Digits instead of MarketInfo call
@@ -959,6 +979,14 @@ bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &
     
     // Get adaptive level counts based on start point type
     GetAdaptiveLevelCounts(data.maxLevelsAbove, data.maxLevelsBelow);
+    
+    // Update cache
+    s_cachedData = data;
+    s_lastDailyClose = dailyClosePrice;
+    s_lastBasis = currentBasis;
+    s_lastTF = currentTF;
+    s_lastStartPointType = g_thStartPointType;
+    s_lastCustomPrice = g_customTHStartPrice;
     
     return true;
 }
@@ -1644,8 +1672,18 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     static int s_cpuWarningCount = 0;
     uint startTime = GetTickCount();
     
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
-    if((bool)GlobalVariableGet(gvar_name))
+    // OPTIMIZATION: Cache hidden state check (check every 1 second)
+    static bool s_isHidden = false;
+    static datetime s_lastHiddenCheck = 0;
+    datetime currentTime = TimeCurrent();
+    
+    if(currentTime - s_lastHiddenCheck >= 1) {
+        string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+        s_isHidden = (GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name));
+        s_lastHiddenCheck = currentTime;
+    }
+    
+    if(s_isHidden)
     {
         return(rates_total);
     }
