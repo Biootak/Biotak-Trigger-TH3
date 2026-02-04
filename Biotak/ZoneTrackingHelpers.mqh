@@ -59,11 +59,10 @@ bool InitializeZoneTracking(const double centerPrice,
     
     // ═══════════════════════════════════════════════════════════════
     // PHASE 2: NORMALIZE FOR PRECISION
-    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
+    // OPTIMIZATION: Use centralized cached Digits from PerformanceOptimizations.mqh
     // ═══════════════════════════════════════════════════════════════
     
-    static int s_cachedDigits = -1;
-    if(s_cachedDigits < 0) s_cachedDigits = Digits;
+    int s_cachedDigits = GetCachedDigits();
     
     double normalizedCenter = NormalizeDouble(centerPrice, s_cachedDigits);
     
@@ -123,9 +122,8 @@ bool ValidateZoneTrackingState(const double lastStructurePrice,
 {
     bool isValid = true;
     
-    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
-    static int s_cachedDigitsValidate = -1;
-    if(s_cachedDigitsValidate < 0) s_cachedDigitsValidate = Digits;
+    // OPTIMIZATION: Use centralized cached Digits from PerformanceOptimizations.mqh
+    int s_cachedDigitsValidate = GetCachedDigits();
     
     // Structure and Fallback should be > 0 (or both 0 if not initialized)
     if(lastStructurePrice < 0) {

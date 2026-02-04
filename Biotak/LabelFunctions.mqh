@@ -59,18 +59,10 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
         return;
     }
     
-    // Static cache for frequently used values
-    static double s_cachedPointValue = 0;
-    static int s_cachedDigits = 0;
-    static string s_cachedSymbol = "";
-    
-    // Initialize cache once per symbol
-    string currentSymbol = Symbol();
-    if(s_cachedPointValue == 0 || s_cachedSymbol != currentSymbol) {
-        s_cachedPointValue = GetSymbolPoint();
-        s_cachedDigits = (int)MarketInfo(currentSymbol, MODE_DIGITS);
-        s_cachedSymbol = currentSymbol;
-    }
+    // OPTIMIZATION: Use centralized cached values from PerformanceOptimizations.mqh
+    double s_cachedPointValue = GetCachedPoint();
+    int s_cachedDigits = GetCachedDigits();
+    string s_cachedSymbol = GetCachedSymbol();
     
     string prefix=objectPrefix+"TH_Level_";
     // Note: ClearAllLevels is called in DrawLevelsBasedOnMode before this function

@@ -54,9 +54,8 @@ void ClassifyLevels(
     int count = ArraySize(levels);
     ArrayResize(outClassifications, count);
     
-    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
-    static int s_cachedDigits = -1;
-    if(s_cachedDigits < 0) s_cachedDigits = Digits;
+    // OPTIMIZATION: Use centralized cached Digits from PerformanceOptimizations.mqh
+    int s_cachedDigits = GetCachedDigits();
     
     // DIAGNOSTIC LOG: Configuration State
     Print("═══════════════════════════════════════════════════════════");
@@ -157,9 +156,8 @@ void CalculateZoneGeometries(
     int count = ArraySize(levels);
     int classCount = ArraySize(classifications);
     
-    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
-    static int s_cachedDigits = -1;
-    if(s_cachedDigits < 0) s_cachedDigits = Digits;
+    // OPTIMIZATION: Use centralized cached Digits from PerformanceOptimizations.mqh
+    int s_cachedDigits = GetCachedDigits();
     
     // ═══════════════════════════════════════════════════════════════
     // CRITICAL FIX: Array size validation

@@ -1325,14 +1325,10 @@ void RedrawAllObjects(bool force_redraw=false)
     // CRITICAL: Use GMT/UTC time for consistent base price updates across platforms
     datetime currentTime = TimeGMT();  // GMT/UTC time (not server time)
 
-    // OPTIMIZATION: Cache frequently used values
-    static string s_cachedSymbol = "";
-    static int s_cachedDigits = -1;
-    static double s_cachedPoint = 0.0;
-    
-    if(s_cachedSymbol == "") s_cachedSymbol = Symbol();
-    if(s_cachedDigits < 0) s_cachedDigits = Digits;
-    if(s_cachedPoint == 0.0) s_cachedPoint = Point;
+    // OPTIMIZATION: Use centralized cached values from PerformanceOptimizations.mqh
+    string s_cachedSymbol = GetCachedSymbol();
+    int s_cachedDigits = GetCachedDigits();
+    double s_cachedPoint = GetCachedPoint();
 
     // Live price for distance/alerts (TH calculations use separate base price)
     g_currentPrice = Bid;

@@ -39,8 +39,8 @@ void ResolveLineStyles(
     // CRITICAL: بررسی خالی نبودن objectPrefix
     string safePrefix = (StringLen(objectPrefix) > 0) ? objectPrefix : "Zone_";
     
-    // PERF FIX: Cache Digits to avoid repeated API calls
-    int cachedDigits = Digits;
+    // PERF FIX: Use centralized cached Digits from PerformanceOptimizations.mqh
+    int cachedDigits = GetCachedDigits();
     
     for(int i = 0; i < count; i++) {
         outLines[i].isVisible = false;

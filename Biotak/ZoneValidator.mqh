@@ -139,11 +139,9 @@ SZoneValidationResult ValidateZoneGeometry(
     result.errorCode = ZONE_ERROR_NONE;
     result.errorMessage = "";
     
-    // OPTIMIZATION: Cache Digits and Point values to avoid repeated API calls
-    static int s_cachedDigits = -1;
-    static double s_cachedPoint = 0.0;
-    if(s_cachedDigits < 0) s_cachedDigits = Digits;
-    if(s_cachedPoint == 0.0) s_cachedPoint = Point;
+    // OPTIMIZATION: Use centralized cached values from PerformanceOptimizations.mqh
+    int s_cachedDigits = GetCachedDigits();
+    double s_cachedPoint = GetCachedPoint();
     
     // Check for invalid prices
     if(prevPrice <= 0 || currentPrice <= 0) {
@@ -249,9 +247,8 @@ bool ValidateCompleteConfig(
     }
     
     #ifdef ENABLE_DEBUG_LOGS
-    // OPTIMIZATION: Use cached Digits value
-    static int s_cachedDigitsConfig = -1;
-    if(s_cachedDigitsConfig < 0) s_cachedDigitsConfig = Digits;
+    // OPTIMIZATION: Use centralized cached Digits value
+    int s_cachedDigitsConfig = GetCachedDigits();
     
     Print("✅ ValidateCompleteConfig: All validations passed");
     Print("   Count=", outCount, ", StepSize=", DoubleToString(stepSize, s_cachedDigitsConfig),
