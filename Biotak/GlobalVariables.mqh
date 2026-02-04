@@ -132,9 +132,10 @@ LabelPosition g_labelPositions[];
 //| Check if Indicator is Hidden (Helper Function)                   |
 //| بررسی مخفی بودن اندیکاتور (تابع کمکی)                            |
 //| REFACTORING: Extracted from repeated code blocks                |
+//| PERFORMANCE: Uses cached ChartID string                          |
 //+------------------------------------------------------------------+
 bool IsIndicatorHidden() {
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     return GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
 }
 
@@ -177,8 +178,9 @@ string SanitizeSymbolName(const string symbol) {
 
 // Helper function to cleanup all GlobalVariables for this indicator
 void CleanupAllGlobalVariables() {
-    string chartIdStr = IntegerToString(ChartID());
-    string symbolName = SanitizeSymbolName(Symbol()); // CRITICAL FIX: Sanitize symbol name
+    // PERFORMANCE: Use cached ChartID string
+    string chartIdStr = GetCachedChartIdStr();
+    string symbolName = SanitizeSymbolName(GetCachedSymbol()); // CRITICAL FIX: Sanitize symbol name
     
     // Clean up each GlobalVariable individually (MQL4 doesn't support dynamic arrays)
     string gvar1 = "Biotak_isHidden_" + chartIdStr;

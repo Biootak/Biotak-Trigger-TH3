@@ -119,7 +119,8 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     // ═══════════════════════════════════════════════════════════════
     
     // GOLD FIX v3: Use GlobalVariable mutex for true atomic operation
-    string mutexName = "Biotak_ZoneCreate_Mutex_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string mutexName = "Biotak_ZoneCreate_Mutex_" + GetCachedChartIdStr();
     string mutexTimeName = mutexName + "_Time";
     
     // Check for stale mutex (older than 2 seconds)

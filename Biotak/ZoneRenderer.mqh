@@ -173,7 +173,8 @@ void RenderZones(const SZoneRenderInfo &zones[])
     
     // CRITICAL FIX: Check if indicator is hidden
     // اگر اندیکاتور مخفی است، زون‌ها را رسم نکن
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     // Performance tracking
@@ -251,7 +252,8 @@ void RenderLines(const SLineRenderInfo &lines[])
     
     // CRITICAL FIX: Check if indicator is hidden
     // اگر اندیکاتور مخفی است، خطوط را رسم نکن
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     // PERF FIX: Batch property updates to reduce API calls

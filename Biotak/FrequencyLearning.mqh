@@ -205,9 +205,10 @@ static string WEIGHTS_FILE = "Biotak_Learned_Weights.txt";
 //| STATE LOCK MANAGEMENT (Atomic using GlobalVariable)              |
 //| مدیریت قفل State (Atomic با استفاده از GlobalVariable)           |
 //| CRITICAL FIX: Thread-safe locking mechanism                      |
+//| PERFORMANCE: Uses cached ChartID string                          |
 //+------------------------------------------------------------------+
 bool AcquireStateLock() {
-    string lockName = STATE_LOCK_NAME + "_" + IntegerToString(ChartID());
+    string lockName = STATE_LOCK_NAME + "_" + GetCachedChartIdStr();
     
     // Check if lock exists and is held
     if(GlobalVariableCheck(lockName)) {
@@ -226,7 +227,7 @@ bool AcquireStateLock() {
 }
 
 void ReleaseStateLock() {
-    string lockName = STATE_LOCK_NAME + "_" + IntegerToString(ChartID());
+    string lockName = STATE_LOCK_NAME + "_" + GetCachedChartIdStr();
     
     // Release lock
     if(GlobalVariableCheck(lockName)) {

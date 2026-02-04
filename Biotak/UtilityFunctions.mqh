@@ -300,7 +300,8 @@ void UpdateStepModeLabel() {
     ClearAllModeLabels();
     
     // CRITICAL FIX: Don't show label if indicator is hidden
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     if(isHidden) return; // Don't show mode labels when hidden
     
@@ -461,7 +462,8 @@ void UpdateTH3FrequencyLabel(double frequency) {
     ClearAllModeLabels();
     
     // CRITICAL FIX: Don't show label if indicator is hidden
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     if(isHidden) return; // Don't show mode labels when hidden
     

@@ -69,7 +69,8 @@ bool CreateTHLineObject(const string name, const double price, const color lineC
     ObjectSetInteger(0, name, OBJPROP_BACK, false);
     
     // CRITICAL FIX: Respect BOTH Hide state (F key) AND Lines visibility (L key)
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     if(isHidden || !g_linesVisible) {
@@ -142,7 +143,8 @@ bool CreatePipDistanceLabel(const string name, const double price, const double 
     ObjectSetInteger(0, name, OBJPROP_BACK, false);
     
     // CRITICAL FIX: Respect Hide state (F key)
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     if(isHidden) {

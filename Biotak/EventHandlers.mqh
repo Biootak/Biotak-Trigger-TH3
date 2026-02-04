@@ -5,13 +5,21 @@
 
 int OnInitHandler() {
     // ═══════════════════════════════════════════════════════════════════
+    // PHASE 0: INITIALIZE GLOBAL CACHE (PERFORMANCE OPTIMIZATION)
+    // ═══════════════════════════════════════════════════════════════════
+    // CRITICAL: Initialize cache before any other operations
+    // This caches Symbol(), Period(), ChartID(), Digits, Point
+    InitializeGlobalCache();
+    
+    // ═══════════════════════════════════════════════════════════════════
     // PHASE 1: CHECK HIDDEN STATE (but don't return early)
     // ═══════════════════════════════════════════════════════════════════
     // CRITICAL FIX: Always initialize indicator fully, even if hidden
     // This ensures objects exist and can be shown later with F key
     // We'll hide objects at the END of initialization, not at the beginning
     
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string instead of IntegerToString(ChartID())
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool shouldBeHidden = false;  // Default: visible
     
     // GOLD FIX v2: Enhanced GlobalVariable validation with epsilon
@@ -47,8 +55,11 @@ int OnInitHandler() {
     // PHASE 2: FULL INITIALIZATION (always execute)
     // ═══════════════════════════════════════════════════════════════════
     
+    // PERFORMANCE: Cache chartIdStr for all GlobalVariable operations in this function
+    string chartIdStr = GetCachedChartIdStr();
+    
     // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
-    string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
+    string triggerGvarName = "Biotak_TriggerLevels_" + chartIdStr;
     if(GlobalVariableCheck(triggerGvarName)) {
         // GOLD FIX: Validate value using epsilon
         double gvarValue = GlobalVariableGet(triggerGvarName);
@@ -71,7 +82,7 @@ int OnInitHandler() {
     }
     
     // Initialize Lines visibility state - restore from GlobalVariable or use input parameter
-    string linesGvarName = "Biotak_LinesVisible_" + IntegerToString(ChartID());
+    string linesGvarName = "Biotak_LinesVisible_" + chartIdStr;
     if(GlobalVariableCheck(linesGvarName)) {
         // GOLD FIX: Validate value using epsilon
         double gvarValue = GlobalVariableGet(linesGvarName);
@@ -214,19 +225,20 @@ int OnInitHandler() {
     InitializeBasePriceSystem();
 
     // Restore timeframe lock state (persist across timeframe changes)
-    string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached chartIdStr for all GlobalVariable operations
+    string lockFlagName = "Biotak_LockTF_" + chartIdStr;
     if(GlobalVariableCheck(lockFlagName)) {
         g_timeframeLocked = (bool)GlobalVariableGet(lockFlagName);
         GlobalVariableTemp(lockFlagName); // Ignore failure - not critical
     }
-    string lockPeriodName = "Biotak_LockTFPeriod_" + IntegerToString(ChartID());
+    string lockPeriodName = "Biotak_LockTFPeriod_" + chartIdStr;
     if(GlobalVariableCheck(lockPeriodName)) {
         g_lockedPeriod = (int)GlobalVariableGet(lockPeriodName);
         GlobalVariableTemp(lockPeriodName); // Ignore failure - not critical
     }
     
     // Restore step mode override state (persist across timeframe changes)
-    string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
+    string stepModeGvarName = "Biotak_StepMode_" + chartIdStr;
     if(GlobalVariableCheck(stepModeGvarName)) {
         g_stepModeOverride = (int)GlobalVariableGet(stepModeGvarName);
         GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
@@ -234,7 +246,7 @@ int OnInitHandler() {
     
     // Restore Factor value override state (persist across timeframe changes)
     // بازیابی مقدار فاکتور (پایدار در تغییر تایم‌فریم)
-    string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+    string factorGvarName = "Biotak_Factor_" + chartIdStr;
     if(GlobalVariableCheck(factorGvarName)) {
         g_factorValueOverride = GlobalVariableGet(factorGvarName);
         GlobalVariableTemp(factorGvarName); // Ignore failure - not critical
@@ -245,7 +257,7 @@ int OnInitHandler() {
     
     // Restore calculation basis override state (persist across timeframe changes)
     // بازیابی وضعیت مبنای محاسبات (پایدار در تغییر تایم‌فریم)
-    string basisGvarName = "Biotak_CalcBasis_" + IntegerToString(ChartID());
+    string basisGvarName = "Biotak_CalcBasis_" + chartIdStr;
     if(GlobalVariableCheck(basisGvarName)) {
         g_calculationBasisOverride = (int)GlobalVariableGet(basisGvarName);
         GlobalVariableTemp(basisGvarName); // Ignore failure - not critical
@@ -253,7 +265,7 @@ int OnInitHandler() {
     
     // Restore TH3 frequency override state (persist across timeframe changes)
     // بازیابی وضعیت فرکانس TH3 (پایدار در تغییر تایم‌فریم)
-    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
+    string freqGvarName = "Biotak_TH3Freq_" + chartIdStr;
     if(GlobalVariableCheck(freqGvarName)) {
         double restoredFreq = GlobalVariableGet(freqGvarName);
         // Validate restored frequency (must be positive and reasonable)
@@ -267,7 +279,7 @@ int OnInitHandler() {
         GlobalVariableTemp(freqGvarName);
     }
     
-    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+    string indexGvarName = "Biotak_TH3FreqIdx_" + chartIdStr;
     if(GlobalVariableCheck(indexGvarName)) {
         int restoredIndex = (int)GlobalVariableGet(indexGvarName);
         // Validate restored index (must be within array bounds)
@@ -292,7 +304,7 @@ int OnInitHandler() {
     PrintBuildInfo();
     
     // Check if TH3 objects need update (after settings change)
-    string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + IntegerToString(ChartID());
+    string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + chartIdStr;
     if(GlobalVariableCheck(th3UpdateFlag) && GlobalVariableGet(th3UpdateFlag) > 0)
     {
         // Update all existing TH3 objects with new settings
@@ -545,6 +557,9 @@ void OnDeinitHandler(const int reason) {
         // This means user wants to use settings values (even if same as before)
         string symbolName = Symbol();
         
+        // PERFORMANCE: Use cached ChartID string for all GlobalVariable operations
+        string chartIdStrLocal = GetCachedChartIdStr();
+        
         // Reset Custom Price override
         string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
         if(GlobalVariableCheck(overrideFlagName)) {
@@ -552,21 +567,21 @@ void OnDeinitHandler(const int reason) {
         }
         
         // Reset Factor override (keyboard +/- keys)
-        string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+        string factorGvarName = "Biotak_Factor_" + chartIdStrLocal;
         if(GlobalVariableCheck(factorGvarName)) {
             GlobalVariableDel(factorGvarName);
         }
         g_factorValueOverride = 0.0;  // Clear in-memory override
         
         // Reset Lines visibility override (keyboard L key)
-        string linesGvarName = "Biotak_LinesVisible_" + IntegerToString(ChartID());
+        string linesGvarName = "Biotak_LinesVisible_" + chartIdStrLocal;
         if(GlobalVariableCheck(linesGvarName)) {
             GlobalVariableDel(linesGvarName);
         }
         // Note: g_linesVisible will be reset to inpShowLines in OnInit
         
         // Set flag to update TH3 objects in OnInit
-        string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + IntegerToString(ChartID());
+        string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + chartIdStrLocal;
         GlobalVariableSet(th3UpdateFlag, 1.0);
         GlobalVariableTemp(th3UpdateFlag);
         
@@ -751,7 +766,9 @@ void ClearAllLevels(const string objectPrefix)
     zonePrefixes[3] = objectPrefix + "Combo_Zone_";
     zonePrefixes[4] = objectPrefix + "Factor_Zone_";
     
-    for(int i = 0; i < ArraySize(zonePrefixes); i++) {
+    // PERFORMANCE: Cache ArraySize before loop
+    int zonePrefixCount = ArraySize(zonePrefixes);
+    for(int i = 0; i < zonePrefixCount; i++) {
         int result = ObjectsDeleteAll(0, zonePrefixes[i], -1, -1);
         if(result >= 0) {
             totalDeleted += result;
@@ -1468,7 +1485,8 @@ void RedrawAllObjects(bool force_redraw=false)
     // ═══════════════════════════════════════════════════════════════════
     // GOLD FIX: Check AFTER all object creation (DrawMainLevels + DisplayFractalTHs + DisplayStandardTHs)
     // This ensures ALL objects are hidden, not just some
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     if(GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name)) {
         // GOLD FIX: Use helper function to avoid code duplication
         HideAllTHObjects();
@@ -1682,7 +1700,8 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     datetime currentTime = TimeCurrent();
     
     if(currentTime - s_lastHiddenCheck >= 1) {
-        string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+        // PERFORMANCE: Use cached ChartID string
+        string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
         s_isHidden = (GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name));
         s_lastHiddenCheck = currentTime;
     }
@@ -1822,7 +1841,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // ═══════════════════════════════════════════════════════════════
             // F KEY HANDLER: HIDE/SHOW TOGGLE
             // ═══════════════════════════════════════════════════════════════
-            string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+            // PERFORMANCE: Use cached ChartID string
+            string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
             
             // GOLD FIX: Safe state toggle with validation
             double currentState = 0.0;
@@ -1941,7 +1961,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             g_linesVisible = !g_linesVisible;
             
             // Save state to GlobalVariable for persistence
-            string gvar_name = "Biotak_LinesVisible_" + IntegerToString(ChartID());
+            // PERFORMANCE: Use cached ChartID string
+            string gvar_name = "Biotak_LinesVisible_" + GetCachedChartIdStr();
             GlobalVariableSet(gvar_name, g_linesVisible ? 1.0 : 0.0);
             GlobalVariableTemp(gvar_name);
             
@@ -2083,7 +2104,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             g_triggerLevelsEnabled = !g_triggerLevelsEnabled;
             
             // Persist state per chart
-            string triggerGvarName = "Biotak_TriggerLevels_" + IntegerToString(ChartID());
+            // PERFORMANCE: Use cached ChartID string
+            string triggerGvarName = "Biotak_TriggerLevels_" + GetCachedChartIdStr();
             GlobalVariableSet(triggerGvarName, g_triggerLevelsEnabled);
             GlobalVariableTemp(triggerGvarName); // Ignore failure - not critical
             
@@ -2142,7 +2164,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // No need to reset start point type
             
             // Persist state per chart
-            string stepModeGvarName = "Biotak_StepMode_" + IntegerToString(ChartID());
+            // PERFORMANCE: Use cached ChartID string
+            string stepModeGvarName = "Biotak_StepMode_" + GetCachedChartIdStr();
             GlobalVariableSet(stepModeGvarName, g_stepModeOverride);
             GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
             
@@ -2193,7 +2216,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 g_factorValueOverride = newFactor;
                 
                 // Persist state per chart (with error handling)
-                string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+                // PERFORMANCE: Use cached ChartID string
+                string factorGvarName = "Biotak_Factor_" + GetCachedChartIdStr();
                 if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
                     #ifdef ENABLE_DEBUG_LOGS
                     Print("WARNING: Failed to persist Factor value to GlobalVariable");
@@ -2249,7 +2273,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 g_factorValueOverride = newFactor;
                 
                 // Persist state per chart (with error handling)
-                string factorGvarName = "Biotak_Factor_" + IntegerToString(ChartID());
+                // PERFORMANCE: Use cached ChartID string
+                string factorGvarName = "Biotak_Factor_" + GetCachedChartIdStr();
                 if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
                     #ifdef ENABLE_DEBUG_LOGS
                     Print("WARNING: Failed to persist Factor value to GlobalVariable");
@@ -2281,7 +2306,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             g_calculationBasisOverride = (int)newBasis;
             
             // Persist state per chart
-            string basisGvarName = "Biotak_CalcBasis_" + IntegerToString(ChartID());
+            // PERFORMANCE: Use cached ChartID string
+            string basisGvarName = "Biotak_CalcBasis_" + GetCachedChartIdStr();
             GlobalVariableSet(basisGvarName, g_calculationBasisOverride);
             GlobalVariableTemp(basisGvarName); // Ignore failure - not critical
             
@@ -2441,8 +2467,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             g_customTHStartPrice = inpCustomTHStartPrice;
             
             // Clear keyboard override GlobalVariables but keep input parameter values
-            string chartIdStr = IntegerToString(ChartID());
-            string symbolName = Symbol();
+            // PERFORMANCE: Use cached ChartID string
+            string chartIdStr = GetCachedChartIdStr();
+            string symbolName = GetCachedSymbol();
             if(GlobalVariableCheck("Biotak_StepMode_" + chartIdStr)) GlobalVariableDel("Biotak_StepMode_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_Factor_" + chartIdStr)) GlobalVariableDel("Biotak_Factor_" + chartIdStr);
             if(GlobalVariableCheck("Biotak_CalcBasis_" + chartIdStr)) GlobalVariableDel("Biotak_CalcBasis_" + chartIdStr);
@@ -2512,10 +2539,12 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             UpdateLockStatusLabel();
             
             // Persist lock state per chart
-            string lockFlagName = "Biotak_LockTF_" + IntegerToString(ChartID());
+            // PERFORMANCE: Use cached ChartID string
+            string lockChartIdStr = GetCachedChartIdStr();
+            string lockFlagName = "Biotak_LockTF_" + lockChartIdStr;
             GlobalVariableSet(lockFlagName, g_timeframeLocked);
             GlobalVariableTemp(lockFlagName); // Ignore failure - not critical
-            string lockPeriodName = "Biotak_LockTFPeriod_" + IntegerToString(ChartID());
+            string lockPeriodName = "Biotak_LockTFPeriod_" + lockChartIdStr;
             GlobalVariableSet(lockPeriodName, g_lockedPeriod);
             GlobalVariableTemp(lockPeriodName); // Ignore failure - not critical
             

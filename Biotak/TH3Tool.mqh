@@ -2094,8 +2094,10 @@ bool AutoSelectBestFrequency(string patternName)
     g_th3FrequencyIndex = bestIndex;
     
     // ذخیره در GlobalVariable
-    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
-    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string chartIdStr = GetCachedChartIdStr();
+    string freqGvarName = "Biotak_TH3Freq_" + chartIdStr;
+    string indexGvarName = "Biotak_TH3FreqIdx_" + chartIdStr;
     GlobalVariableSet(freqGvarName, bestFreq);
     GlobalVariableSet(indexGvarName, bestIndex);
     GlobalVariableTemp(freqGvarName);
@@ -2814,8 +2816,10 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                     g_th3FrequencyIndex = searchResults[0].frequencyIndex;
                     
                     // ذخیره در GlobalVariable
-                    string freqGvarName = "Biotak_TH3Freq_" + IntegerToString(ChartID());
-                    string indexGvarName = "Biotak_TH3FreqIdx_" + IntegerToString(ChartID());
+                    // PERFORMANCE: Use cached ChartID string
+                    string chartIdStr = GetCachedChartIdStr();
+                    string freqGvarName = "Biotak_TH3Freq_" + chartIdStr;
+                    string indexGvarName = "Biotak_TH3FreqIdx_" + chartIdStr;
                     GlobalVariableSet(freqGvarName, g_th3FrequencyOverride);
                     GlobalVariableSet(indexGvarName, g_th3FrequencyIndex);
                     GlobalVariableTemp(freqGvarName);

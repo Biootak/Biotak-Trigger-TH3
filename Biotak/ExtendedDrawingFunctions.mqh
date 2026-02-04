@@ -82,8 +82,9 @@ bool CreateFactorMidZone(const string zoneName,
     
     // CRITICAL FIX: If indicator is hidden, hide the zone immediately
     // اگر اندیکاتور مخفی است، زون را فوراً مخفی کن
+    // PERFORMANCE: Use cached ChartID string
     if(result.success) {
-        string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+        string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
         bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
         
         if(isHidden) {
@@ -120,7 +121,8 @@ bool CreateFactorMidZone_LinesStyle(const string zoneName,
     if(ObjectFind(0, lineBottom) >= 0) ObjectDelete(0, lineBottom);
     
     // CRITICAL FIX: Check if indicator is hidden
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     // Create top line (dotted)

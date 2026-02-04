@@ -7,6 +7,119 @@
 #property strict
 
 //+------------------------------------------------------------------+
+//| PERFORMANCE FIX: Global Cache for Frequently Called Functions    |
+//| کش سراسری برای توابع پرتکرار                                     |
+//|                                                                  |
+//| These values are expensive to compute and rarely change during   |
+//| indicator lifetime. Cache them once in OnInit and use everywhere.|
+//+------------------------------------------------------------------+
+
+// Global cached values - initialized once per chart
+static string g_cachedSymbol = "";           // Cached Symbol() - never changes
+static int g_cachedPeriod = 0;               // Cached Period() - changes on TF switch
+static int g_cachedDigits = -1;              // Cached Digits - never changes per symbol
+static double g_cachedPoint = 0.0;           // Cached Point - never changes per symbol
+static long g_cachedChartId = 0;             // Cached ChartID() - never changes
+static string g_cachedChartIdStr = "";       // Cached IntegerToString(ChartID()) - never changes
+static bool g_globalCacheInitialized = false;
+
+//+------------------------------------------------------------------+
+//| Initialize Global Cache (call from OnInit)                       |
+//| راه‌اندازی کش سراسری (از OnInit فراخوانی شود)                    |
+//+------------------------------------------------------------------+
+void InitializeGlobalCache() {
+    g_cachedSymbol = Symbol();
+    g_cachedPeriod = Period();
+    g_cachedDigits = Digits;
+    g_cachedPoint = Point;
+    g_cachedChartId = ChartID();
+    g_cachedChartIdStr = IntegerToString(g_cachedChartId);
+    g_globalCacheInitialized = true;
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("✅ Global cache initialized: Symbol=", g_cachedSymbol, 
+          ", Period=", g_cachedPeriod, 
+          ", ChartID=", g_cachedChartIdStr);
+    #endif
+}
+
+//+------------------------------------------------------------------+
+//| Update Period Cache (call when timeframe changes)                |
+//| به‌روزرسانی کش دوره (وقتی تایم‌فریم تغییر می‌کند)               |
+//+------------------------------------------------------------------+
+void UpdatePeriodCache() {
+    g_cachedPeriod = Period();
+}
+
+//+------------------------------------------------------------------+
+//| Get Cached Symbol (use instead of Symbol())                      |
+//| دریافت سیمبل کش شده (به جای Symbol() استفاده کنید)             |
+//+------------------------------------------------------------------+
+string GetCachedSymbol() {
+    if(!g_globalCacheInitialized) {
+        return Symbol();  // Fallback if not initialized
+    }
+    return g_cachedSymbol;
+}
+
+//+------------------------------------------------------------------+
+//| Get Cached Period (use instead of Period())                      |
+//| دریافت دوره کش شده (به جای Period() استفاده کنید)              |
+//+------------------------------------------------------------------+
+int GetCachedPeriod() {
+    if(!g_globalCacheInitialized) {
+        return Period();  // Fallback if not initialized
+    }
+    return g_cachedPeriod;
+}
+
+//+------------------------------------------------------------------+
+//| Get Cached Digits (use instead of Digits)                        |
+//| دریافت رقم‌های کش شده (به جای Digits استفاده کنید)              |
+//+------------------------------------------------------------------+
+int GetCachedDigits() {
+    if(!g_globalCacheInitialized) {
+        return Digits;  // Fallback if not initialized
+    }
+    return g_cachedDigits;
+}
+
+//+------------------------------------------------------------------+
+//| Get Cached Point (use instead of Point)                          |
+//| دریافت Point کش شده (به جای Point استفاده کنید)                 |
+//+------------------------------------------------------------------+
+double GetCachedPoint() {
+    if(!g_globalCacheInitialized) {
+        return Point;  // Fallback if not initialized
+    }
+    return g_cachedPoint;
+}
+
+//+------------------------------------------------------------------+
+//| Get Cached ChartID (use instead of ChartID())                    |
+//| دریافت شناسه چارت کش شده (به جای ChartID() استفاده کنید)       |
+//+------------------------------------------------------------------+
+long GetCachedChartId() {
+    if(!g_globalCacheInitialized) {
+        return ChartID();  // Fallback if not initialized
+    }
+    return g_cachedChartId;
+}
+
+//+------------------------------------------------------------------+
+//| Get Cached ChartID as String (use instead of IntegerToString)    |
+//| دریافت شناسه چارت به صورت رشته کش شده                          |
+//| CRITICAL: This replaces 20+ occurrences of:                      |
+//|   IntegerToString(ChartID())                                     |
+//+------------------------------------------------------------------+
+string GetCachedChartIdStr() {
+    if(!g_globalCacheInitialized) {
+        return IntegerToString(ChartID());  // Fallback if not initialized
+    }
+    return g_cachedChartIdStr;
+}
+
+//+------------------------------------------------------------------+
 //| GOLD FIX #13: Function Call Caching System                       |
 //| Cache frequently called functions to reduce CPU overhead         |
 //+------------------------------------------------------------------+
@@ -322,4 +435,7 @@ void CleanupPerformanceOptimizations() {
         g_memoryPools[i].inUse = false;
     }
     g_poolsInitialized = false;
+    
+    // Reset global cache
+    g_globalCacheInitialized = false;
 }

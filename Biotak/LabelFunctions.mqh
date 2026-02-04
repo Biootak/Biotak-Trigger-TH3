@@ -85,13 +85,15 @@ void DrawTHLevels(const string objectPrefix, const double dailyClosePrice) {
     }
     double structureMultipliers[] = {1.0, 2.0, 4.0, 8.0, 16.0};
     double structurePercentages[];
-    if(ArrayResize(structurePercentages, ArraySize(structureMultipliers)) != ArraySize(structureMultipliers)) {
+    // PERFORMANCE: Cache ArraySize before loop
+    int structureMultipliersCount = ArraySize(structureMultipliers);
+    if(ArrayResize(structurePercentages, structureMultipliersCount) != structureMultipliersCount) {
         #ifdef ENABLE_DEBUG_LOGS
         Print("DrawTHLevels: Failed to resize structurePercentages array");
         #endif
         return;
     }
-    for(int i=0; i<ArraySize(structureMultipliers); i++) {
+    for(int i=0; i<structureMultipliersCount; i++) {
         structurePercentages[i] = structureTFPercentage * structureMultipliers[i];
         if(structurePercentages[i] <= 0) {
             #ifdef ENABLE_DEBUG_LOGS
@@ -547,7 +549,8 @@ bool CreateTHLabel(const string objectPrefix, const string timeframeName, const 
     
     // CRITICAL FIX: Respect Hide state (F key)
     // Labels should be hidden when indicator is hidden
-    string gvar_name = "Biotak_isHidden_" + IntegerToString(ChartID());
+    // PERFORMANCE: Use cached ChartID string
+    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
     bool isHidden = GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name);
     
     if(isHidden) {

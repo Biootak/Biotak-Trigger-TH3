@@ -481,14 +481,15 @@ double CalculateWeightedATR() {
     
     // Update cache (including timeframe for lock detection)
     g_atrCache.weightedATR = result;
-    g_atrCache.lastUpdate = TimeCurrent();
+    // PERFORMANCE: Use cached currentTime instead of calling TimeCurrent() again
+    g_atrCache.lastUpdate = currentTime;
     g_atrCache.barCount = effectiveBars;
     g_atrCache.cachedTimeframe = effectiveTF;
     g_atrCache.valid = true;
     
     #ifdef ENABLE_DEBUG_LOGS
     static datetime s_lastATRLog = 0;
-    if(TimeCurrent() - s_lastATRLog > 300) {  // Log every 5 minutes
+    if(currentTime - s_lastATRLog > 300) {  // Log every 5 minutes
         Print("========== WEIGHTED ATR CALCULATION ==========");
         Print("ATR₅: ", DoubleToString(atrValues[0], Digits));
         Print("ATR₁₀: ", DoubleToString(atrValues[1], Digits));
