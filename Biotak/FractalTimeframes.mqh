@@ -12,16 +12,20 @@ string GetFractalTimeframeForCurrent() {
 }
 
 string GetStructureTimeframeForCurrent() {
-    string currentTimeframe=GetCurrentTimeframe();
-    int currentIndex=-1;
-    for(int i=0; i<ArraySize(FRACTAL_TIMEFRAMES); i++) {
-        if(FRACTAL_TIMEFRAMES[i] == GetFractalTimeframeForCurrent()) {
-            currentIndex=i;
+    // OPTIMIZATION: Cache GetFractalTimeframeForCurrent() result before loop
+    string currentFractalTF = GetFractalTimeframeForCurrent();
+    int currentIndex = -1;
+    int arraySize = ArraySize(FRACTAL_TIMEFRAMES);
+    
+    for(int i = 0; i < arraySize; i++) {
+        if(FRACTAL_TIMEFRAMES[i] == currentFractalTF) {
+            currentIndex = i;
             break;
         }
     }
-    if(currentIndex!=-1 && currentIndex+2<ArraySize(FRACTAL_TIMEFRAMES)) {
-        return FRACTAL_TIMEFRAMES[currentIndex+2];
+    
+    if(currentIndex != -1 && currentIndex + 2 < arraySize) {
+        return FRACTAL_TIMEFRAMES[currentIndex + 2];
     }
     return "UNKNOWN";
 }
@@ -130,6 +134,9 @@ string GetTimeframeForStructureLevel(int level) {
     string currentTF = GetFractalTimeframeForCurrent();
     int arraySize = ArraySize(FRACTAL_TIMEFRAMES);
     
+    // CRITICAL FIX: Validate array is not empty
+    if(arraySize <= 0) return currentTF;
+    
     // Find current TF index
     int currentIndex = -1;
     for(int i = 0; i < arraySize; i++) {
@@ -143,6 +150,9 @@ string GetTimeframeForStructureLevel(int level) {
     
     // L1 = current TF, L2 = current + 1, etc.
     int targetIndex = currentIndex + (level - 1);
+    
+    // CRITICAL FIX: Clamp to valid range [0, arraySize-1]
+    if(targetIndex < 0) targetIndex = 0;
     if(targetIndex >= arraySize) targetIndex = arraySize - 1;
     
     return FRACTAL_TIMEFRAMES[targetIndex];

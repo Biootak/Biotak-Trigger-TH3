@@ -139,16 +139,22 @@ SZoneValidationResult ValidateZoneGeometry(
     result.errorCode = ZONE_ERROR_NONE;
     result.errorMessage = "";
     
+    // OPTIMIZATION: Cache Digits and Point values to avoid repeated API calls
+    static int s_cachedDigits = -1;
+    static double s_cachedPoint = 0.0;
+    if(s_cachedDigits < 0) s_cachedDigits = Digits;
+    if(s_cachedPoint == 0.0) s_cachedPoint = Point;
+    
     // Check for invalid prices
     if(prevPrice <= 0 || currentPrice <= 0) {
         result.errorCode = ZONE_ERROR_INVALID_PRICES;
-        result.errorMessage = "Invalid prices: prev=" + DoubleToString(prevPrice, Digits) +
-                            ", current=" + DoubleToString(currentPrice, Digits);
+        result.errorMessage = "Invalid prices: prev=" + DoubleToString(prevPrice, s_cachedDigits) +
+                            ", current=" + DoubleToString(currentPrice, s_cachedDigits);
         return result;
     }
     
-    // Check for equal prices
-    if(MathAbs(prevPrice - currentPrice) < Point) {
+    // Check for equal prices (use cached Point)
+    if(MathAbs(prevPrice - currentPrice) < s_cachedPoint) {
         result.errorCode = ZONE_ERROR_EQUAL_PRICES;
         result.errorMessage = "Prices are equal (no zone needed)";
         return result;
@@ -157,7 +163,7 @@ SZoneValidationResult ValidateZoneGeometry(
     // Check zone height
     if(zoneHeight <= 0) {
         result.errorCode = ZONE_ERROR_INVALID_HEIGHT;
-        result.errorMessage = "Invalid zone height: " + DoubleToString(zoneHeight, Digits);
+        result.errorMessage = "Invalid zone height: " + DoubleToString(zoneHeight, s_cachedDigits);
         return result;
     }
     
@@ -169,8 +175,8 @@ SZoneValidationResult ValidateZoneGeometry(
     // Check for inverted bounds
     if(topPrice <= bottomPrice) {
         result.errorCode = ZONE_ERROR_INVERTED_BOUNDS;
-        result.errorMessage = "Inverted bounds: top=" + DoubleToString(topPrice, Digits) +
-                            ", bottom=" + DoubleToString(bottomPrice, Digits);
+        result.errorMessage = "Inverted bounds: top=" + DoubleToString(topPrice, s_cachedDigits) +
+                            ", bottom=" + DoubleToString(bottomPrice, s_cachedDigits);
         return result;
     }
     
@@ -243,9 +249,13 @@ bool ValidateCompleteConfig(
     }
     
     #ifdef ENABLE_DEBUG_LOGS
+    // OPTIMIZATION: Use cached Digits value
+    static int s_cachedDigitsConfig = -1;
+    if(s_cachedDigitsConfig < 0) s_cachedDigitsConfig = Digits;
+    
     Print("✅ ValidateCompleteConfig: All validations passed");
-    Print("   Count=", outCount, ", StepSize=", DoubleToString(stepSize, Digits),
-          ", ZoneHeight=", DoubleToString(outZoneHeight, Digits));
+    Print("   Count=", outCount, ", StepSize=", DoubleToString(stepSize, s_cachedDigitsConfig),
+          ", ZoneHeight=", DoubleToString(outZoneHeight, s_cachedDigitsConfig));
     #endif
     
     return true;

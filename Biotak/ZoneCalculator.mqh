@@ -54,6 +54,10 @@ void ClassifyLevels(
     int count = ArraySize(levels);
     ArrayResize(outClassifications, count);
     
+    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
+    static int s_cachedDigits = -1;
+    if(s_cachedDigits < 0) s_cachedDigits = Digits;
+    
     // DIAGNOSTIC LOG: Configuration State
     Print("═══════════════════════════════════════════════════════════");
     Print("🔍 ZONE CLASSIFICATION DIAGNOSTIC");
@@ -111,7 +115,7 @@ void ClassifyLevels(
         // DIAGNOSTIC LOG: Per-Level Classification
         if(isActive) {
             Print("📍 Level ", i, " [Step ", levels[i].logicalStep, "]:");
-            Print("   Price: ", DoubleToString(levels[i].price, Digits));
+            Print("   Price: ", DoubleToString(levels[i].price, s_cachedDigits));
             Print("   Type: ", isStructure ? "STRUCTURE" : "TRIGGER");
             Print("   Color: ", ColorToString(levelColor));
             Print("   Active: ", isActive ? "YES" : "NO");
@@ -153,6 +157,10 @@ void CalculateZoneGeometries(
     int count = ArraySize(levels);
     int classCount = ArraySize(classifications);
     
+    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
+    static int s_cachedDigits = -1;
+    if(s_cachedDigits < 0) s_cachedDigits = Digits;
+    
     // ═══════════════════════════════════════════════════════════════
     // CRITICAL FIX: Array size validation
     // ═══════════════════════════════════════════════════════════════
@@ -182,7 +190,7 @@ void CalculateZoneGeometries(
     Print("═══════════════════════════════════════════════════════════");
     Print("📋 Input Parameters:");
     Print("   Total Levels: ", count);
-    Print("   Zone Height: ", DoubleToString(zoneHeight, Digits));
+    Print("   Zone Height: ", DoubleToString(zoneHeight, s_cachedDigits));
     Print("───────────────────────────────────────────────────────────");
     
     // GOLD FIX: Initialize ALL trackers (structure + trigger) with midpoint
@@ -206,7 +214,7 @@ void CalculateZoneGeometries(
             lastTriggerPriceAbove = levels[i].price;
             lastTriggerPriceBelow = levels[i].price;
             midpointFound = true;
-            Print("📍 Midpoint Found at Index ", i, ": ", DoubleToString(levels[i].price, Digits));
+            Print("📍 Midpoint Found at Index ", i, ": ", DoubleToString(levels[i].price, s_cachedDigits));
             break;
         }
     }
@@ -300,18 +308,18 @@ void CalculateZoneGeometries(
                 double bottomPrice = midPoint - zoneHeight;
                 
                 outGeometries[i].isValid = true;
-                outGeometries[i].topPrice = NormalizeDouble(topPrice, Digits);
-                outGeometries[i].bottomPrice = NormalizeDouble(bottomPrice, Digits);
-                outGeometries[i].midPoint = NormalizeDouble(midPoint, Digits);
+                outGeometries[i].topPrice = NormalizeDouble(topPrice, s_cachedDigits);
+                outGeometries[i].bottomPrice = NormalizeDouble(bottomPrice, s_cachedDigits);
+                outGeometries[i].midPoint = NormalizeDouble(midPoint, s_cachedDigits);
                 validZoneCount++;
                 
                 // DIAGNOSTIC LOG: Zone Created
                 Print("✅ Zone ", validZoneCount, " [Level ", i, ", Step ", levels[i].logicalStep, "]:");
                 Print("   Type: ", isStructure ? "STRUCTURE" : "TRIGGER");
-                Print("   Between: ", DoubleToString(prevPrice, Digits), " → ", DoubleToString(levels[i].price, Digits));
-                Print("   Zone Top: ", DoubleToString(topPrice, Digits));
-                Print("   Zone Mid: ", DoubleToString(midPoint, Digits));
-                Print("   Zone Bottom: ", DoubleToString(bottomPrice, Digits));
+                Print("   Between: ", DoubleToString(prevPrice, s_cachedDigits), " → ", DoubleToString(levels[i].price, s_cachedDigits));
+                Print("   Zone Top: ", DoubleToString(topPrice, s_cachedDigits));
+                Print("   Zone Mid: ", DoubleToString(midPoint, s_cachedDigits));
+                Print("   Zone Bottom: ", DoubleToString(bottomPrice, s_cachedDigits));
                 Print("   Color: ", ColorToString(classifications[i].levelColor));
             }
             else {

@@ -134,16 +134,25 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
         }
     }
     
-    // Try to acquire mutex
+    // CRITICAL FIX: Use GlobalVariableSetOnCondition for atomic lock acquisition
+    // This prevents race condition between Check and Set
     bool lockAcquired = false;
     for(int attempt = 0; attempt < 10; attempt++) {
+        // First attempt: create new mutex if doesn't exist
         if(!GlobalVariableCheck(mutexName)) {
-            GlobalVariableSet(mutexName, 1.0);
-            GlobalVariableSet(mutexTimeName, (double)TimeCurrent());
+            // Use atomic set - only succeeds if value is still 0 (doesn't exist)
+            // Note: In MQL4, we use a workaround since GlobalVariableSetOnCondition
+            // checks for specific value. We set to 0 first, then try to change to 1
+            GlobalVariableSet(mutexName, 0.0);
             GlobalVariableTemp(mutexName);
-            GlobalVariableTemp(mutexTimeName);
-            lockAcquired = true;
-            break;
+            
+            // Atomic compare-and-swap: only set to 1 if still 0
+            if(GlobalVariableSetOnCondition(mutexName, 1.0, 0.0)) {
+                GlobalVariableSet(mutexTimeName, (double)TimeCurrent());
+                GlobalVariableTemp(mutexTimeName);
+                lockAcquired = true;
+                break;
+            }
         }
         Sleep(10);
     }

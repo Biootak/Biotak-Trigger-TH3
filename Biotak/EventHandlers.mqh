@@ -385,13 +385,17 @@ void HideAllTHObjects()
     
     // ═══════════════════════════════════════════════════════════════
     // PHASE 1: Hide TH level objects (with prefix)
+    // OPTIMIZATION: Cache prefix and length to avoid repeated StringFind
     // ═══════════════════════════════════════════════════════════════
+    string cachedPrefix = inpObjectPrefix;
+    int prefixLen = StringLen(cachedPrefix);
+    
     for(int i = total - 1; i >= 0; i--)
     {
         string objName = ObjectName(0, i, -1, -1);
         
-        // Hide only TH level objects (with prefix)
-        if(StringFind(objName, inpObjectPrefix) == 0)
+        // OPTIMIZED: Use StringSubstr instead of StringFind for faster prefix check
+        if(StringLen(objName) >= prefixLen && StringSubstr(objName, 0, prefixLen) == cachedPrefix)
         {
             if(ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
                 hiddenCount++;
@@ -1767,12 +1771,16 @@ void ApplyLinesVisibility()
     int total = ObjectsTotal(0, -1, -1);
     int linesUpdated = 0;
     
+    // OPTIMIZATION: Cache prefix and length to avoid repeated StringFind
+    string cachedPrefix = inpObjectPrefix;
+    int prefixLen = StringLen(cachedPrefix);
+    
     for(int i = 0; i < total; i++)
     {
         string objName = ObjectName(0, i, -1, -1);
         
-        // Only affect TH level lines (with prefix)
-        if(StringFind(objName, inpObjectPrefix) == 0)
+        // OPTIMIZED: Use StringSubstr for faster prefix check
+        if(StringLen(objName) >= prefixLen && StringSubstr(objName, 0, prefixLen) == cachedPrefix)
         {
             // Check if it's a line object (HLINE or TREND)
             int objType = (int)ObjectGetInteger(0, objName, OBJPROP_TYPE);
@@ -1885,12 +1893,16 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 int hiddenCount = 0;
                 int failedCount = 0;
                 
+                // OPTIMIZATION: Cache prefix and length
+                string cachedPrefixF = inpObjectPrefix;
+                int prefixLenF = StringLen(cachedPrefixF);
+                
                 for(int i = total - 1; i >= 0; i--)
                 {
                     string objName = ObjectName(0, i, -1, -1);
                     
-                    // Check TH level objects
-                    if(StringFind(objName, inpObjectPrefix) == 0)
+                    // OPTIMIZED: Use StringSubstr for faster prefix check
+                    if(StringLen(objName) >= prefixLenF && StringSubstr(objName, 0, prefixLenF) == cachedPrefixF)
                     {
                         // GOLD FIX: Identify Trigger objects by NAME pattern (not color)
                         bool isTriggerObject = (StringFind(objName, "TriggerTH_Up_") >= 0 || 
@@ -1935,13 +1947,17 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             
             // CRITICAL: Update existing line objects immediately (fast path)
             // بروزرسانی فوری اشیاء موجود (مسیر سریع)
+            // OPTIMIZATION: Cache prefix and length
             int total = ObjectsTotal(0, -1, -1);
+            string cachedPrefixL = inpObjectPrefix;
+            int prefixLenL = StringLen(cachedPrefixL);
+            
             for(int i = 0; i < total; i++)
             {
                 string objName = ObjectName(0, i, -1, -1);
                 
-                // Only affect TH level lines (with prefix)
-                if(StringFind(objName, inpObjectPrefix) == 0)
+                // OPTIMIZED: Use StringSubstr for faster prefix check
+                if(StringLen(objName) >= prefixLenL && StringSubstr(objName, 0, prefixLenL) == cachedPrefixL)
                 {
                     // Check if it's a line object (HLINE or TREND)
                     int objType = (int)ObjectGetInteger(0, objName, OBJPROP_TYPE);

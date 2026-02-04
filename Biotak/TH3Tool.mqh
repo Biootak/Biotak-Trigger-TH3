@@ -33,17 +33,28 @@ double GetCachedDailyATR()
     int currentBar = iBars(NULL, PERIOD_D1);  // MQL4: فقط 2 پارامتر
     
     // اگر کندل عوض شده، ATR رو دوباره محاسبه کن
-    if(currentBar != cachedBar || cachedATR <= 0) {
-        cachedATR = iATR(NULL, PERIOD_D1, 14, 0);
+    if(currentBar != cachedBar || IsZero(cachedATR, EPSILON_PRICE)) {
+        double atrValue = iATR(NULL, PERIOD_D1, 14, 0);
         cachedBar = currentBar;
         
-        // Fallback: اگر ATR صفر یا خیلی کوچک بود
-        if(cachedATR <= 0 || cachedATR < Point * 10) {
+        // CRITICAL FIX: Check for EMPTY_VALUE which iATR returns on error
+        // Also check for invalid values using epsilon comparison
+        if(atrValue == EMPTY_VALUE || IsZero(atrValue, EPSILON_PRICE) || atrValue < Point * 10) {
+            // Fallback: Calculate average range manually
             double avgRange = 0;
+            int validBars = 0;
             for(int i = 1; i <= 20; i++) {
-                avgRange += (iHigh(NULL, PERIOD_D1, i) - iLow(NULL, PERIOD_D1, i));
+                double high = iHigh(NULL, PERIOD_D1, i);
+                double low = iLow(NULL, PERIOD_D1, i);
+                // Validate OHLC data
+                if(high != EMPTY_VALUE && low != EMPTY_VALUE && high > low) {
+                    avgRange += (high - low);
+                    validBars++;
+                }
             }
-            cachedATR = avgRange / 20.0;
+            cachedATR = (validBars > 0) ? (avgRange / validBars) : Point * 100;
+        } else {
+            cachedATR = atrValue;
         }
     }
     
@@ -534,7 +545,8 @@ double CalculateWaveAngle(datetime tStart, double pStart, datetime tEnd, double 
     
     // محاسبه زاویه (degrees)
     // نرمال‌سازی: 1 pip per minute = 45 degrees (Gann 1×1)
-    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
+    // OPTIMIZATION: Use cached ATR instead of repeated iATR() calls
+    double dailyATR = GetCachedDailyATR();
     if(dailyATR <= 0 || dailyATR < Point * 10) {
         double avgRange = 0;
         for(int i = 1; i <= 20; i++) {
@@ -841,7 +853,8 @@ double CalculateFrequencyFromWaves(WaveAnalysis &waves)
     // مرحله 2: تنظیم دقیق بر اساس سرعت (Gann-inspired)
     // ========================================
     // محاسبه نسبت سرعت نسبت به ATR
-    double dailyATR = iATR(NULL, PERIOD_D1, 14, 0);
+    // OPTIMIZATION: Use cached ATR instead of repeated iATR() calls
+    double dailyATR = GetCachedDailyATR();
     double pipSize = (Digits == 3 || Digits == 5) ? Point * 10 : Point;
     
     if(dailyATR <= 0 || dailyATR < Point * 10) {

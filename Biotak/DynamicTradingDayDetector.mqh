@@ -86,6 +86,12 @@ string GetSessionStatistics()
     bool marketOpen = IsMarketOpen();
     
     int totalBars = iBars(Symbol(), PERIOD_M1);
+    
+    // CRITICAL FIX: Validate totalBars before using as array index
+    if(totalBars <= 0) {
+        return "No M1 bar data available";
+    }
+    
     datetime firstBarTime = iTime(Symbol(), PERIOD_M1, totalBars - 1);
     datetime lastBarTime = iTime(Symbol(), PERIOD_M1, 0);
     

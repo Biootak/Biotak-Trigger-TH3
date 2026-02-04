@@ -120,7 +120,11 @@ int EmergencyCleanupObjects()
     
     // ═══════════════════════════════════════════════════════════════
     // PHASE 1: Delete old temporary objects (labels, zones)
+    // OPTIMIZATION: Cache prefix and length
     // ═══════════════════════════════════════════════════════════════
+    string cachedPrefix = inpObjectPrefix;
+    int prefixLen = StringLen(cachedPrefix);
+    
     int totalObjects = ObjectsTotal(0, -1, -1);
     for(int i = totalObjects - 1; i >= 0; i--)
     {
@@ -137,7 +141,8 @@ int EmergencyCleanupObjects()
         }
         
         // CRITICAL FIX: Skip current indicator objects (prevent self-deletion)
-        if(StringFind(objName, inpObjectPrefix) >= 0) {
+        // OPTIMIZED: Use StringSubstr for faster prefix check
+        if(StringLen(objName) >= prefixLen && StringSubstr(objName, 0, prefixLen) == cachedPrefix) {
             continue;
         }
         

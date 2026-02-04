@@ -565,7 +565,8 @@ void DisplayFractalTHs(const string objectPrefix, const double dailyPriceForTH, 
     double point = GetSymbolPoint();
     // OPTIMIZATION: Use global Digits instead of MarketInfo call
     int digits = Digits;
-    if(point == 0 || digits == 0) return;
+    // CRITICAL FIX: Use IsZero for float comparison instead of == 0
+    if(IsZero(point, EPSILON_PRICE) || digits == 0) return;
     int startXPos = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 5 : inpInitialX;
     int startYPos = inpInitialY;
     int currentXPos = startXPos;
@@ -613,7 +614,8 @@ void DisplayStandardTHs(const string objectPrefix, const double dailyPriceForTH,
     double point = GetSymbolPoint();
     // OPTIMIZATION: Use global Digits instead of MarketInfo call
     int digits = Digits;
-    if(point == 0 || digits == 0) return;
+    // CRITICAL FIX: Use IsZero for float comparison instead of == 0
+    if(IsZero(point, EPSILON_PRICE) || digits == 0) return;
     int startXPos = (inpLabelArrangement == LABEL_ARRANGEMENT_VERTICAL) ? 5 : inpInitialX;
     int startYPos = inpInitialY;
     int currentXPos = startXPos;

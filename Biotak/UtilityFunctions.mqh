@@ -85,8 +85,10 @@ void CheckArraySizes() {
 double CalculatePipsDistance(const double price1, const double price2) {
     // OPTIMIZATION: Use GetSymbolPoint() which caches the value
     // instead of Point() which may have overhead when called repeatedly
+    // CRITICAL FIX: Use IsZero for float comparison instead of == 0.0
     static double s_cachedPoint = 0.0;
-    if(s_cachedPoint == 0.0) s_cachedPoint = GetSymbolPoint();
+    if(IsZero(s_cachedPoint, EPSILON_PRICE)) s_cachedPoint = GetSymbolPoint();
+    if(IsZero(s_cachedPoint, EPSILON_PRICE)) return 0.0;  // Prevent division by zero
     return NormalizeDouble(MathAbs(price1 - price2) / s_cachedPoint / 10.0, 1);
 }
 

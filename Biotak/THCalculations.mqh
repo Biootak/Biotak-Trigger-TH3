@@ -99,9 +99,10 @@ double CalculateTH(const double price, const int digits, const double percentage
 double CalculateTHPoints(const double price, const int digits, const double percentage) {
     if(price <= 0 || percentage <= 0) return 0;
     
+    // CRITICAL FIX: Use IsZero for float comparison instead of == 0.0
     static double s_pointValue = 0.0;
-    if(s_pointValue == 0.0) s_pointValue = GetSymbolPoint();
-    if(s_pointValue == 0.0) return 0;
+    if(IsZero(s_pointValue, EPSILON_PRICE)) s_pointValue = GetSymbolPoint();
+    if(IsZero(s_pointValue, EPSILON_PRICE)) return 0;
     
     // محاسبه با دقت کامل (بدون NormalizeDouble برای تطابق با MotiveWave)
     double thStepPriceUnits = (price * percentage) / 100.0;

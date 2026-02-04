@@ -174,10 +174,19 @@ double CalculateTrueRange(const int barIndex) {
     // استفاده از iHigh/iLow/iClose/iOpen برای دسترسی آگاه از تایم‌فریم
     if(tf == Period()) {
         // Current chart timeframe - use direct array access (faster)
+        // CRITICAL FIX: Validate array bounds before access
+        if(barIndex >= Bars) {
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("⚠️ CalculateTrueRange: barIndex exceeds Bars (", barIndex, "/", Bars, ")");
+            #endif
+            return 0.0;
+        }
+        
         high = High[barIndex];
         low = Low[barIndex];
         
         // For first bar, use Open as previous close
+        // CRITICAL FIX: Check barIndex + 1 bounds before access
         if(barIndex >= Bars - 1) {
             prevClose = Open[barIndex];
         } else {
@@ -189,7 +198,8 @@ double CalculateTrueRange(const int barIndex) {
         low = iLow(Symbol(), tf, barIndex);
         
         // For first bar, use Open as previous close
-        if(barIndex >= totalBars - 1) {
+        // CRITICAL FIX: Check barIndex + 1 bounds
+        if(barIndex >= totalBars - 1 || totalBars <= 1) {
             prevClose = iOpen(Symbol(), tf, barIndex);
         } else {
             prevClose = iClose(Symbol(), tf, barIndex + 1);  // Previous bar's close

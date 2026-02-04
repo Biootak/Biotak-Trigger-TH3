@@ -59,9 +59,13 @@ bool InitializeZoneTracking(const double centerPrice,
     
     // ═══════════════════════════════════════════════════════════════
     // PHASE 2: NORMALIZE FOR PRECISION
+    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
     // ═══════════════════════════════════════════════════════════════
     
-    double normalizedCenter = NormalizeDouble(centerPrice, Digits);
+    static int s_cachedDigits = -1;
+    if(s_cachedDigits < 0) s_cachedDigits = Digits;
+    
+    double normalizedCenter = NormalizeDouble(centerPrice, s_cachedDigits);
     
     // Validate normalization didn't break the value
     if(normalizedCenter <= 0) {
@@ -90,10 +94,10 @@ bool InitializeZoneTracking(const double centerPrice,
     
     #ifdef ENABLE_DEBUG_LOGS
     Print("✅ InitializeZoneTracking: SUCCESS");
-    Print("   Center=", DoubleToString(normalizedCenter, Digits));
-    Print("   Structure=", DoubleToString(lastStructurePrice, Digits));
-    Print("   Trigger=", DoubleToString(lastTriggerPrice, Digits), " (0=skip first zone)");
-    Print("   Fallback=", DoubleToString(lastFallbackPrice, Digits));
+    Print("   Center=", DoubleToString(normalizedCenter, s_cachedDigits));
+    Print("   Structure=", DoubleToString(lastStructurePrice, s_cachedDigits));
+    Print("   Trigger=", DoubleToString(lastTriggerPrice, s_cachedDigits), " (0=skip first zone)");
+    Print("   Fallback=", DoubleToString(lastFallbackPrice, s_cachedDigits));
     #endif
     
     return true;
@@ -118,6 +122,10 @@ bool ValidateZoneTrackingState(const double lastStructurePrice,
                                const string contextName)
 {
     bool isValid = true;
+    
+    // OPTIMIZATION: Cache Digits value to avoid repeated API calls
+    static int s_cachedDigitsValidate = -1;
+    if(s_cachedDigitsValidate < 0) s_cachedDigitsValidate = Digits;
     
     // Structure and Fallback should be > 0 (or both 0 if not initialized)
     if(lastStructurePrice < 0) {
@@ -148,8 +156,8 @@ bool ValidateZoneTrackingState(const double lastStructurePrice,
         if(ratio < 0.5 || ratio > 2.0) {
             #ifdef ENABLE_DEBUG_LOGS
             Print("⚠️ ", contextName, ": Structure/Fallback mismatch - S=", 
-                  DoubleToString(lastStructurePrice, Digits), 
-                  ", F=", DoubleToString(lastFallbackPrice, Digits));
+                  DoubleToString(lastStructurePrice, s_cachedDigitsValidate), 
+                  ", F=", DoubleToString(lastFallbackPrice, s_cachedDigitsValidate));
             #endif
             // Not necessarily an error, just suspicious
         }
