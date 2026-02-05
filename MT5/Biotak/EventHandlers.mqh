@@ -1691,7 +1691,7 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     // MATCHING JAVA: Redraw on every update for live basePrice tracking
     // Java redraws on every quote update, so MT4 should do the same
     static int s_lastBars = 0;
-    int currentBars = Bars;
+    int currentBars = Bars(_Symbol, PERIOD_CURRENT);
     
     if(rates_total > 0)
     {

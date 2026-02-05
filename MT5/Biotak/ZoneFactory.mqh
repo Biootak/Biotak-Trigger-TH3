@@ -155,8 +155,8 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     
     if(lockAcquired) {
         // Inside mutex - safe to read
-        safeBars = Bars;
-        currentTime = (safeBars > 0) ? Time[0] : 0;
+        safeBars = Bars(_Symbol, PERIOD_CURRENT);
+        currentTime = (safeBars > 0) ? iTime(_Symbol, PERIOD_CURRENT, 0) : 0;
         
         // Validate read
         if(safeBars > 0 && currentTime > 0) {
@@ -177,10 +177,10 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
         // Enhanced fallback with multiple retries
         const int FALLBACK_MAX_RETRIES = 5;
         for(int retry = 0; retry < FALLBACK_MAX_RETRIES && !atomicReadSuccess; retry++) {
-            int bars1 = Bars;
-            datetime time1 = (bars1 > 0) ? Time[0] : 0;
-            int bars2 = Bars;
-            datetime time2 = (bars2 > 0) ? Time[0] : 0;
+            int bars1 = Bars(_Symbol, PERIOD_CURRENT);
+            datetime time1 = (bars1 > 0) ? iTime(_Symbol, PERIOD_CURRENT, 0) : 0;
+            int bars2 = Bars(_Symbol, PERIOD_CURRENT);
+            datetime time2 = (bars2 > 0) ? iTime(_Symbol, PERIOD_CURRENT, 0) : 0;
             
             if(bars1 > 0 && bars1 == bars2 && time1 > 0 && time1 == time2) {
                 safeBars = bars1;
@@ -193,8 +193,8 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
         
         // Final fallback
         if(!atomicReadSuccess) {
-            safeBars = Bars;
-            currentTime = (safeBars > 0) ? Time[0] : TimeCurrent();
+            safeBars = Bars(_Symbol, PERIOD_CURRENT);
+            currentTime = (safeBars > 0) ? iTime(_Symbol, PERIOD_CURRENT, 0) : TimeCurrent();
             if(currentTime <= 0) currentTime = TimeCurrent();
         }
     }
@@ -227,11 +227,11 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
         }
         
         int startIndex = safeBars - 1;
-        startTime = Time[startIndex];
+        startTime = iTime(_Symbol, PERIOD_CURRENT, startIndex);
         
         // Validate retrieved time
         if(startTime <= 0) {
-            result.errorMessage = StringFormat("Invalid Time[%d]", startIndex);
+            result.errorMessage = StringFormat("Invalid iTime at index %d", startIndex);
             result.errorCode = ERR_ZONE_RENDER_FAILED;
             return result;
         }
@@ -247,7 +247,7 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
     
     if(endTime == 0) {
         if(currentTime <= 0) {
-            result.errorMessage = "Invalid Time[0]";
+            result.errorMessage = "Invalid current time (iTime returned 0)";
             result.errorCode = ERR_ZONE_RENDER_FAILED;
             return result;
         }
