@@ -8,6 +8,8 @@
 #property indicator_chart_window
 #property description "Version 3.10 - GOLD: Post-Audit - All Critical Issues Fixed"
 #property description "Race conditions fixed | Memory leaks eliminated | Buffer overflow prevented"
+#property indicator_buffers 0
+#property indicator_plots 0
 
 // ═══════════════════════════════════════════════════════════════════
 // BUILD CONFIG - Must be first include!

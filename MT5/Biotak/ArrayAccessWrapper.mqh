@@ -57,7 +57,8 @@ int g_Bars;             // Total number of bars (equals rates_total)
 #define Low g_Low
 #define Close g_Close
 #define Volume g_Volume
-#define Bars g_Bars
+// NOTE: Bars macro removed - conflicts with MT5 Bars() function
+// Use GetBars() function instead or access g_Bars directly
 
 //+------------------------------------------------------------------+
 //| Initialize Global Arrays                                          |
