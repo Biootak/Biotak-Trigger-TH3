@@ -12,17 +12,21 @@ input string S1 = "---------- DISPLAY ----------";
 input bool inpShowLines = true;
 input bool inpShowTHLevels = true;
 input bool inpShowTHLabels = true;
+input bool inpShowTHTargets = true;              // Show TH Targets
 input bool inpShowPipDistanceLabels = true;
 input bool inpShowMidpointLine = true;
 input bool inpShowTimeframeInLabels = true;
 input bool inpShowFractalTHs = false;
 input bool inpShowStandardTHs = false;
+input bool inpShowATRLabels = true;              // Show ATR Labels
+input bool inpShowATRTargets = true;             // Show ATR Targets
 input int inpMaxTHLevelsAbove = 1000;
 input int inpMaxTHLevelsBelow = 1000;
 input string inpFontName = "Arial Black";
 input int inpFontSize = 8;
 
 input string S2 = "---------- CALCULATION ----------";
+input int inpMaxLevels = 144;                                    // Max Levels
 input ENUM_CALCULATION_BASIS inpCalculationBasis = CALC_BASIS_TH;
 input ENUM_STEP_CALCULATION_MODE inpStepCalculationMode = M_STEP;
 input ENUM_TH_START_POINT_TYPE inpTHStartPointType = TH_START_POINT_CUSTOM_PRICE;
@@ -31,10 +35,15 @@ input ENUM_LINE_STYLE inpTHLineStyle = STYLE_DOT;
 input bool inpBasePriceThresholdEnabled = true;
 input double inpBasePriceThresholdPercent = 0.066;
 input bool inpUseDynamicTradingDay = true;
+input ENUM_ADAPTIVE_MODE inpAdaptiveMode = ADAPTIVE_FIXED;       // Adaptive Mode
+input double inpAdaptiveBlendRatio = 0.5;                        // Adaptive Blend Ratio
+input int inpAdaptiveSmoothingPeriod = 20;                       // Adaptive Smoothing
 input double inpCustomTHStartPrice = 0.0;
 input int inpCustomPriceMaxLevels = 20;
 input color inpCustomPriceLevelColor = clrDodgerBlue;
 input int inpCustomPriceLevelWidth = 1;
+input bool inpEnableMagnet = true;                  // Enable Magnet
+input int inpMagnetSensitivityPips = 10;            // Magnet Sensitivity (pips)
 
 input string S3 = "---------- M STEP ----------";
 input ENUM_MSTEP_BASIS_TYPE inpMStepBasisType = MSTEP_BASIS_C_BASED;
@@ -143,6 +152,7 @@ input string inpLowLineTooltip = "Historical Low";
 
 input string S13 = "---------- TRIGGER ----------";
 input bool inpShowTrigger = false;
+input int inpTriggerTransparency = 30;              // Trigger Transparency
 input color inpTriggerColor = C'192,192,192';
 input ENUM_LINE_STYLE inpTriggerStyle = STYLE_DOT;
 input int inpTriggerWidth = 1;
@@ -205,6 +215,8 @@ input string inpCustomPriceKey = "C";
 input string inpTriggerLevelsKey = "T";
 input string inpStepModeKey = "E";
 input string inpTH3ToolKey = "V";
+input string inpATRLabelsKey = "A";               // Toggle ATR labels on/off
+input string inpTHLabelsKey = "S";                // Toggle TH labels on/off
 input string inpResetKey = "Q";
 
 //==============================================================================
@@ -216,6 +228,65 @@ input ENUM_LABEL_ARRANGEMENT inpLabelArrangement = LABEL_ARRANGEMENT_HORIZONTAL;
 input int inpInitialX = 20;
 input int inpInitialY = 10;
 input int inpLabelSpacing = 18;
+
+input string S19 = "---------- LABEL LAYOUT ----------";
+input int inpLabelsMarginTop = 25;               // Distance from top of chart
+input int inpLabelsMarginLeft = 20;              // Distance from left edge
+input int inpLabelsMarginBottom = 5;             // Distance from bottom of chart
+input int inpTHLabelsMarginBottom = 15;          // TH labels distance from bottom
+input int inpLabelRowGap = 16;                   // Vertical gap between rows
+input int inpLabelColumnGap = 45;                // Horizontal gap between columns
+input int inpSectionGap = 23;                    // Gap between ATR and TH sections
 input int inpMaxLabelWidth = 250;
 input ENUM_TIMEFRAMES inpHistoricalTimeframe = PERIOD_CURRENT;
 input int inpHistoricalPeriods = 0;
+input ENUM_LOG_LEVEL inpLogLevel = LOG_LEVEL_WARN;  // Minimum log level (TRACE=all, OFF=none)
+
+//==============================================================================
+// Effective trigger line color with configurable transparency (0..100)
+color GetTriggerRenderColor()
+{
+    static color s_cachedBase = clrNONE;
+    static int s_cachedTransparency = -1;
+    static color s_cachedBackground = clrNONE;
+    static color s_cachedRenderColor = clrNONE;
+
+    int t = (int)MathMax(0, MathMin(100, inpTriggerTransparency));
+    // Stronger visual fade for line objects:
+    // 60 -> 84, 50 -> 75, 30 -> 51
+    int tVis = 100 - ((100 - t) * (100 - t)) / 100;
+    color bg = (color)ChartGetInteger(0, CHART_COLOR_BACKGROUND);
+
+    if(s_cachedBase == inpTriggerColor && s_cachedTransparency == tVis && s_cachedBackground == bg) {
+        return s_cachedRenderColor;
+    }
+
+    s_cachedBase = inpTriggerColor;
+    s_cachedTransparency = tVis;
+    s_cachedBackground = bg;
+
+    if(tVis <= 0) {
+        s_cachedRenderColor = inpTriggerColor;
+        return s_cachedRenderColor;
+    }
+
+    if(tVis >= 100) {
+        s_cachedRenderColor = bg;
+        return s_cachedRenderColor;
+    }
+
+    int fr = ((int)inpTriggerColor) & 0xFF;
+    int fg = (((int)inpTriggerColor) >> 8) & 0xFF;
+    int fb = (((int)inpTriggerColor) >> 16) & 0xFF;
+
+    int br = ((int)bg) & 0xFF;
+    int bgc = (((int)bg) >> 8) & 0xFF;
+    int bb = (((int)bg) >> 16) & 0xFF;
+
+    int outR = (fr * (100 - tVis) + br * tVis) / 100;
+    int outG = (fg * (100 - tVis) + bgc * tVis) / 100;
+    int outB = (fb * (100 - tVis) + bb * tVis) / 100;
+
+    s_cachedRenderColor = (color)(outR | (outG << 8) | (outB << 16));
+    return s_cachedRenderColor;
+}

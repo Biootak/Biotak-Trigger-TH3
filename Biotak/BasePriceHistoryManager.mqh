@@ -3,6 +3,7 @@
 //| Persistent storage for base price history                         |
 //| Matches Java BasePriceHistoryManager.java implementation         |
 //+------------------------------------------------------------------+
+#property strict
 
 // Constants for history file management
 #define HISTORY_DIR ".biotak\\history\\"

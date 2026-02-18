@@ -15,34 +15,61 @@
 // ═══════════════════════════════════════════════════════════════════
 #include "Biotak\BuildConfig.mqh"
 
+#include "Biotak\MathConstants.mqh"
+#include "Biotak\Logger.mqh"
+#include "Biotak\Profiler.mqh"
+
 #include "Biotak\PropertiesAndInputs.mqh"
 #include "Biotak\ConstantsAndEnums.mqh"
+#include "Biotak\ProjectConstants.mqh"
 #include "Biotak\InputValidator.mqh"
-#include "Biotak\GlobalVariables.mqh"
 
 // ═══════════════════════════════════════════════════════════════════
-// GOLD FIX: Security & Performance Enhancements
+// Security & Performance Foundations (must precede GlobalVariables)
 // ═══════════════════════════════════════════════════════════════════
 #include "Biotak\FloatingPointHelper.mqh"
 #include "Biotak\ObjectCountManager.mqh"
 #include "Biotak\PerformanceOptimizations.mqh"
 #include "Biotak\InputValidationEnhanced.mqh"
 
-#ifdef DEBUG_BUILD
-#include "Biotak\Tests\SecurityAuditTests.mqh"
-#endif
+#include "Biotak\GlobalVariables.mqh"
 
 #include "Biotak\UtilityFunctions.mqh"
+
+// ═══════════════════════════════════════════════════════════════════
+// Cache & Object Management Systems
+// ═══════════════════════════════════════════════════════════════════
+#include "Biotak\CalculationCache.mqh"
+#include "Biotak\ZoneFactory.mqh"
+#include "Biotak\ZoneValidator.mqh"
+#include "Biotak\ZoneConstants.mqh"
+
+#include "Biotak\ObjectCache.mqh"
+#include "Biotak\PropertyChangeDetector.mqh"
+#include "Biotak\VisibilityManager.mqh"
+
+// ═══════════════════════════════════════════════════════════════════
+// Timeframe & Calculation Modules
+// ═══════════════════════════════════════════════════════════════════
 #include "Biotak\TimeframeFunctions.mqh"
 #include "Biotak\FractalTimeframes.mqh"
 #include "Biotak\StandardTimeframes.mqh"
+
 #include "Biotak\THCalculations.mqh"
 #include "Biotak\ATRCalculations.mqh"
+#include "Biotak\AdaptiveScaling.mqh"
 #include "Biotak\BasePriceManager.mqh"
+#include "Biotak\WaveAnalysis.mqh"
+#include "Biotak\FrequencyOptimizer.mqh"
 #include "Biotak\TH3Tool.mqh"
-#include "Biotak\FrequencyLearning.mqh"
+
+// ═══════════════════════════════════════════════════════════════════
+// Drawing & Rendering Pipeline
+// ═══════════════════════════════════════════════════════════════════
 #include "Biotak\ObjectFunctions.mqh"
 #include "Biotak\ExtendedDrawingFunctions.mqh"
+#include "Biotak\LevelPipeline.mqh"
+
 #include "Biotak\LabelFunctions.mqh"
 #include "Biotak\AlertFunctions.mqh"
 #include "Biotak\HistoricalDataFunctions.mqh"
@@ -93,24 +120,12 @@ void OnChartEvent(const int id,
 }
 
 //+------------------------------------------------------------------+
-//| Timer function - clears temporary messages                       |
+//| Timer function - periodic housekeeping                           |
 //+------------------------------------------------------------------+
 void OnTimer()
 {
-    // Clear the step mode label after timer fires
-    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
-        ObjectDelete(0, g_stepModeLabelName);
-    }
-    // Clear the basis mode label after timer fires
-    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
-        ObjectDelete(0, g_basisModeLabelName);
-    }
-    // Clear the factor label after timer fires
-    if(ObjectFind(0, g_factorLabelName) >= 0) {
-        ObjectDelete(0, g_factorLabelName);
-    }
-    // Also clear any comment (for backward compatibility)
-    Comment("");
-    // Kill the timer
-    EventKillTimer();
+    // Periodic housekeeping runs here (kept lightweight by internal throttles)
+    RunIncrementalObjectCleanup();
+    // Keep label expiry logic; no timer kill because cleanup also depends on timer cadence
+    CheckAndClearExpiredLabels();
 }

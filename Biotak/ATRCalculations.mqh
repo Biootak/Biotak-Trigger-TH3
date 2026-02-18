@@ -124,6 +124,15 @@ void CleanupATRCache() {
 }
 
 //+------------------------------------------------------------------+
+//| Release ATR handles (MT4 no-op: no indicator handles in MT4)     |
+//+------------------------------------------------------------------+
+void ReleaseATRHandle() {
+    // In MT4, iATR uses direct function calls without handles
+    // This is a compatibility stub matching the MT5 interface
+    CleanupATRCache();
+}
+
+//+------------------------------------------------------------------+
 //| Get effective timeframe (respects timeframe lock)                |
 //| دریافت تایم‌فریم مؤثر (با احترام به قفل تایم‌فریم)               |
 //+------------------------------------------------------------------+
@@ -915,6 +924,243 @@ string GetATRCacheStats() {
     }
     
     return stats;
+}
+
+//+------------------------------------------------------------------+
+//| SHARED HELPER: Compute True Range array from batch HLC data      |
+//+------------------------------------------------------------------+
+int ComputeTRFromBatchArrays(double &trValues[], const double &highArr[], 
+                              const double &lowArr[], const double &closeArr[],
+                              int copyCount, int maxPeriod)
+{
+    int trCount = 0;
+    for(int i = 1; i <= maxPeriod && i < copyCount - 1; i++) {
+        double high = highArr[i];
+        double low  = lowArr[i];
+        double prevClose = closeArr[i + 1];
+        if(!IsValidPrice(high, EPSILON_PRICE) || !IsValidPrice(low, EPSILON_PRICE) ||
+           !IsValidPrice(prevClose, EPSILON_PRICE) || IsLess(high, low, EPSILON_PRICE)) {
+            trValues[i - 1] = 0.0;
+        } else {
+            double hl = high - low;
+            double hc = MathAbs(high - prevClose);
+            double lc = MathAbs(low - prevClose);
+            double tr = hl;
+            if(hc > tr) tr = hc;
+            if(lc > tr) tr = lc;
+            trValues[i - 1] = tr;
+        }
+        trCount++;
+    }
+    return trCount;
+}
+
+//+------------------------------------------------------------------+
+//| SHARED HELPER: Calculate simple average ATR from pre-computed TR  |
+//+------------------------------------------------------------------+
+void CalculateSimpleATRFromTR(double &results[], const double &trValues[], int maxPeriod)
+{
+    int periods[] = {ATR_PERIOD_1, ATR_PERIOD_2, ATR_PERIOD_3,
+                     ATR_PERIOD_4, ATR_PERIOD_5, ATR_PERIOD_6};
+    for(int p = 0; p < 6; p++) {
+        int period = periods[p];
+        if(period > maxPeriod) {
+            results[p] = 0.0;
+            continue;
+        }
+        double sum = 0.0;
+        int count = 0;
+        for(int i = 0; i < period && i < maxPeriod; i++) {
+            if(!IsZero(trValues[i], EPSILON_PRICE)) {
+                sum += trValues[i];
+                count++;
+            }
+        }
+        if(count >= period / 2) {
+            results[p] = SafeDivide(sum, (double)count, 0.0, EPSILON_GENERAL);
+        } else {
+            results[p] = 0.0;
+        }
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Core Wilder's ATR Batch Calculation for Any Timeframe            |
+//+------------------------------------------------------------------+
+void CalculateATRBatchWilders(double &results[], const ENUM_TIMEFRAMES tf) {
+    ArrayResize(results, 6);
+    ArrayInitialize(results, 0.0);
+    
+    int barsAvailable = iBars(Symbol(), tf);
+    if(barsAvailable <= 0) return;
+    if(barsAvailable < ATR_PERIOD_1 + 2) return;
+    
+    int maxPeriod = ATR_PERIOD_6;
+    int copyCount = MathMin(maxPeriod * 3 + 2, barsAvailable);
+    
+    double highArr[], lowArr[], closeArr[];
+    int copiedHigh  = CopyHigh(Symbol(), tf, 0, copyCount, highArr);
+    int copiedLow   = CopyLow(Symbol(), tf, 0, copyCount, lowArr);
+    int copiedClose = CopyClose(Symbol(), tf, 0, copyCount, closeArr);
+    
+    if(copiedHigh < copyCount || copiedLow < copyCount || copiedClose < copyCount) {
+        int retryCopyCount = MathMin(maxPeriod + 2, barsAvailable);
+        if(retryCopyCount > 10 && retryCopyCount < copyCount) {
+            copiedHigh  = CopyHigh(Symbol(), tf, 0, retryCopyCount, highArr);
+            copiedLow   = CopyLow(Symbol(), tf, 0, retryCopyCount, lowArr);
+            copiedClose = CopyClose(Symbol(), tf, 0, retryCopyCount, closeArr);
+            if(copiedHigh >= retryCopyCount && copiedLow >= retryCopyCount && copiedClose >= retryCopyCount) {
+                copyCount = retryCopyCount;
+            } else {
+                copiedHigh = -1;
+            }
+        } else {
+            copiedHigh = -1;
+        }
+    }
+    
+    if(copiedHigh < 0 || copiedHigh < copyCount || copiedLow < copyCount || copiedClose < copyCount) {
+        // Fallback: per-bar CalculateTrueRange with Wilder's (only for current TF)
+        if(tf == Period() || tf == PERIOD_CURRENT) {
+            int periods_fb[] = {ATR_PERIOD_1, ATR_PERIOD_2, ATR_PERIOD_3,
+                                ATR_PERIOD_4, ATR_PERIOD_5, ATR_PERIOD_6};
+            for(int p = 0; p < 6; p++) {
+                int period = periods_fb[p];
+                int convergeBars = MathMin(period * 3, barsAvailable - 1);
+                if(convergeBars < period) { results[p] = 0.0; continue; }
+                double sumTR = 0.0;
+                for(int b = convergeBars; b > convergeBars - period; b--) {
+                    sumTR += CalculateTrueRange(b);
+                }
+                double atr = sumTR / (double)period;
+                for(int b = convergeBars - period; b >= 1; b--) {
+                    atr = (atr * (double)(period - 1) + CalculateTrueRange(b)) / (double)period;
+                }
+                results[p] = (IsValidPrice(atr, EPSILON_PRICE) && atr > 0) ? atr : 0.0;
+            }
+        }
+        return;
+    }
+    
+    int trCount = copyCount - 2;
+    if(trCount < ATR_PERIOD_1) {
+        ArrayFree(highArr); ArrayFree(lowArr); ArrayFree(closeArr);
+        return;
+    }
+    
+    double trValues[];
+    ArrayResize(trValues, trCount);
+    
+    for(int k = 1; k <= trCount; k++) {
+        double high = highArr[k];
+        double low  = lowArr[k];
+        double prevClose = closeArr[k - 1];
+        if(!IsValidPrice(high, EPSILON_PRICE) || !IsValidPrice(low, EPSILON_PRICE) ||
+           !IsValidPrice(prevClose, EPSILON_PRICE) || IsLess(high, low, EPSILON_PRICE)) {
+            trValues[k - 1] = 0.0;
+            continue;
+        }
+        double hl = high - low;
+        double hc = MathAbs(high - prevClose);
+        double lc = MathAbs(low - prevClose);
+        double tr = hl;
+        if(hc > tr) tr = hc;
+        if(lc > tr) tr = lc;
+        trValues[k - 1] = tr;
+    }
+    
+    ArrayFree(highArr);
+    ArrayFree(lowArr);
+    ArrayFree(closeArr);
+    
+    int periods[] = {ATR_PERIOD_1, ATR_PERIOD_2, ATR_PERIOD_3,
+                     ATR_PERIOD_4, ATR_PERIOD_5, ATR_PERIOD_6};
+    
+    for(int p = 0; p < 6; p++) {
+        int period = periods[p];
+        if(trCount < period) { results[p] = 0.0; continue; }
+        double sumTR = 0.0;
+        for(int i = 0; i < period; i++) {
+            sumTR += trValues[i];
+        }
+        double atr = sumTR / (double)period;
+        for(int i = period; i < trCount; i++) {
+            atr = (atr * (double)(period - 1) + trValues[i]) / (double)period;
+        }
+        results[p] = (IsValidPrice(atr, EPSILON_PRICE) && atr > 0) ? atr : 0.0;
+    }
+    
+    ArrayFree(trValues);
+}
+
+//+------------------------------------------------------------------+
+//| Calculate Weighted ATR for Specific Timeframe                    |
+//+------------------------------------------------------------------+
+double CalculateWeightedATRForTimeframe(const ENUM_TIMEFRAMES targetTF) {
+    if(targetTF == PERIOD_CURRENT || targetTF == Period()) {
+        return CalculateWeightedATR();
+    }
+    int targetBars = iBars(Symbol(), targetTF);
+    if(targetBars <= 0) return 0.0;
+    
+    double atrValues[];
+    CalculateATRBatchWilders(atrValues, targetTF);
+    if(ArraySize(atrValues) < 6) return 0.0;
+    
+    double weightedSum = 0.0;
+    int totalWeight = 0;
+    int weights[] = {ATR_WEIGHT_1, ATR_WEIGHT_2, ATR_WEIGHT_3, 
+                     ATR_WEIGHT_4, ATR_WEIGHT_5, ATR_WEIGHT_6};
+    for(int i = 0; i < 6; i++) {
+        if(!IsZero(atrValues[i], EPSILON_PRICE)) {
+            double temp = atrValues[i] * weights[i];
+            if(temp < 1e10) {
+                weightedSum += temp;
+                totalWeight += weights[i];
+            }
+        }
+    }
+    if(totalWeight == 0) return 0.0;
+    double result = SafeDivide(weightedSum, (double)totalWeight, 0.0, EPSILON_GENERAL);
+    if(!IsValidPrice(result, EPSILON_PRICE)) return 0.0;
+    ArrayFree(atrValues);
+    return result;
+}
+
+//+------------------------------------------------------------------+
+//| Batch ATR Calculation for Specific Timeframe                     |
+//+------------------------------------------------------------------+
+void CalculateATRBatchForTimeframe(double &results[], const ENUM_TIMEFRAMES targetTF) {
+    ArrayResize(results, 6);
+    ArrayInitialize(results, 0.0);
+    int barsAvailable = iBars(Symbol(), targetTF);
+    if(barsAvailable <= 0 || barsAvailable < ATR_PERIOD_1 + 2) return;
+    
+    int maxPeriod = ATR_PERIOD_6;
+    double highArr[], lowArr[], closeArr[];
+    int copyCount = MathMin(maxPeriod + 2, barsAvailable);
+    int copiedHigh  = CopyHigh(Symbol(), targetTF, 0, copyCount, highArr);
+    int copiedLow   = CopyLow(Symbol(), targetTF, 0, copyCount, lowArr);
+    int copiedClose = CopyClose(Symbol(), targetTF, 0, copyCount, closeArr);
+    if(copiedHigh < copyCount || copiedLow < copyCount || copiedClose < copyCount) return;
+    
+    double trValues[];
+    if(ArrayResize(trValues, maxPeriod) != maxPeriod) return;
+    ComputeTRFromBatchArrays(trValues, highArr, lowArr, closeArr, copyCount, maxPeriod);
+    ArrayFree(highArr); ArrayFree(lowArr); ArrayFree(closeArr);
+    CalculateSimpleATRFromTR(results, trValues, maxPeriod);
+    ArrayFree(trValues);
+}
+
+//+------------------------------------------------------------------+
+//| Warmup ATR cache for common label timeframes                     |
+//+------------------------------------------------------------------+
+void WarmupATRMultiTFCache() {
+    if(!inpShowATRLabels) return;
+    int tfMinutes[] = {1, 5, 15, 60, 240, 1440, 10080, 43200};
+    for(int i = 0; i < ArraySize(tfMinutes); i++) {
+        double atrWarmup = GetATRForTimeframe(tfMinutes[i]);
+    }
 }
 
 

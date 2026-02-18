@@ -74,6 +74,7 @@ struct BasePriceState
     int lastHistoryDay;                                  // Track which day's history we have
     int lastHistoryYear;                                 // Track which year's history we have
     bool systemInitialized;                              // Track if system has been initialized
+    datetime lastAccessTime;                             // Last time this state was accessed (for LRU eviction)
 };
 
 // Global array to store state for each symbol
@@ -84,9 +85,15 @@ static int g_symbolStateCount = 0;
 //| CONSTANTS - Buffer Overflow Prevention                           |
 //+------------------------------------------------------------------+
 #define MAX_SYMBOL_STATES 100              // Maximum symbols to track
+#define SYMBOL_STATE_LRU_THRESHOLD 50      // Trigger LRU eviction above this count
+#define SYMBOL_STATE_INACTIVE_HOURS 24     // Only evict states inactive for 24+ hours
 #define LOCK_TIMEOUT_SECONDS 2             // Stale lock timeout
 #define LOCK_MAX_ATTEMPTS 5                // Maximum lock acquisition attempts
 #define LOCK_RETRY_DELAY_MS 20             // Delay between lock attempts
+
+// Cached symbol state index (performance: 50+ calls/tick → 1 call/tick)
+static int _g_cachedStateIdx = -1;
+static string _g_cachedStateSymbol = "";
 
 //+------------------------------------------------------------------+
 //| Get index of state for current symbol (or create new)            |
@@ -1838,6 +1845,83 @@ void SaveBasePriceHistoryToFile()
     return;
 }
 #endif
+
+//+------------------------------------------------------------------+
+//| LRU Eviction: Remove least recently used symbol states           |
+//+------------------------------------------------------------------+
+void EvictLeastRecentlyUsedSymbolState()
+{
+    if(g_symbolStateCount <= 1) return;
+    
+    datetime currentTime = TimeCurrent();
+    int oldestIndex = -1;
+    datetime oldestTime = currentTime;
+    
+    for(int i = 0; i < g_symbolStateCount; i++)
+    {
+        if(g_symbolStates[i].lastAccessTime < oldestTime)
+        {
+            oldestTime = g_symbolStates[i].lastAccessTime;
+            oldestIndex = i;
+        }
+    }
+    
+    if(oldestIndex < 0) return;
+    
+    if((currentTime - oldestTime) < SYMBOL_STATE_INACTIVE_HOURS * 3600)
+    {
+        #ifdef ENABLE_DEBUG_LOGS
+        Print("[BasePriceManager] EvictLRU: Oldest state only ", (int)(currentTime - oldestTime), "s old, skipping eviction");
+        #endif
+        return;
+    }
+    
+    #ifdef ENABLE_DEBUG_LOGS
+    Print("[BasePriceManager] EvictLRU: Removing symbol '", g_symbolStates[oldestIndex].symbol, "'");
+    #endif
+    
+    ArrayFree(g_symbolStates[oldestIndex].basePriceHistory);
+    
+    for(int i = oldestIndex; i < g_symbolStateCount - 1; i++)
+    {
+        g_symbolStates[i] = g_symbolStates[i + 1];
+    }
+    
+    g_symbolStateCount--;
+    ArrayResize(g_symbolStates, g_symbolStateCount);
+    
+    _g_cachedStateIdx = -1;
+    _g_cachedStateSymbol = "";
+}
+
+//+------------------------------------------------------------------+
+//| PERFORMANCE: Get Cached Symbol State Index                       |
+//| Called 50+ times/tick -> now ONE call per tick via caching.       |
+//+------------------------------------------------------------------+
+int GetCachedSymbolStateIndex()
+{
+    string sym = Symbol();
+    
+    if(_g_cachedStateIdx >= 0 && _g_cachedStateSymbol == sym &&
+       _g_cachedStateIdx < g_symbolStateCount)
+    {
+        return _g_cachedStateIdx;
+    }
+    
+    _g_cachedStateIdx = GetSymbolStateIndex();
+    _g_cachedStateSymbol = sym;
+    return _g_cachedStateIdx;
+}
+
+//+------------------------------------------------------------------+
+//| PERF: Extract timeBlock key from a history entry (text before |) |
+//+------------------------------------------------------------------+
+string ExtractTimeBlock(const string &entry)
+{
+    int pipePos = StringFind(entry, "|");
+    if(pipePos <= 0) return "";
+    return StringSubstr(entry, 0, pipePos);
+}
 
 //+------------------------------------------------------------------+
 //| Cleanup BasePriceManager resources                               |

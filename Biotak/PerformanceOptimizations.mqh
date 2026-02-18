@@ -3,12 +3,12 @@
 //|                                  GOLD FIX: HIGH Priority Issues   |
 //|                                  Performance & Memory Fixes       |
 //+------------------------------------------------------------------+
-#property copyright "© Biotak - Performance Optimized"
+#property copyright "Ãƒâ€šÃ‚Â© Biotak - Performance Optimized"
 #property strict
 
 //+------------------------------------------------------------------+
 //| PERFORMANCE FIX: Global Cache for Frequently Called Functions    |
-//| کش سراسری برای توابع پرتکرار                                     |
+//| ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â³ÃƒËœÃ‚Â±ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ ÃƒËœÃ‚Â¨ÃƒËœÃ‚Â±ÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™ ÃƒËœÃ‚ÂªÃƒâ„¢Ã‹â€ ÃƒËœÃ‚Â§ÃƒËœÃ‚Â¨ÃƒËœÃ‚Â¹ Ãƒâ„¢Ã‚Â¾ÃƒËœÃ‚Â±ÃƒËœÃ‚ÂªÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â±ÃƒËœÃ‚Â§ÃƒËœÃ‚Â±                                     |
 //|                                                                  |
 //| These values are expensive to compute and rarely change during   |
 //| indicator lifetime. Cache them once in OnInit and use everywhere.|
@@ -25,7 +25,7 @@ static bool g_globalCacheInitialized = false;
 
 //+------------------------------------------------------------------+
 //| Initialize Global Cache (call from OnInit)                       |
-//| راه‌اندازی کش سراسری (از OnInit فراخوانی شود)                    |
+//| ÃƒËœÃ‚Â±ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â¡ÃƒÂ¢Ã¢â€šÂ¬Ã…â€™ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â ÃƒËœÃ‚Â¯ÃƒËœÃ‚Â§ÃƒËœÃ‚Â²Ãƒâ€ºÃ…â€™ ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â³ÃƒËœÃ‚Â±ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ (ÃƒËœÃ‚Â§ÃƒËœÃ‚Â² OnInit Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Â±ÃƒËœÃ‚Â§ÃƒËœÃ‚Â®Ãƒâ„¢Ã‹â€ ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â Ãƒâ€ºÃ…â€™ ÃƒËœÃ‚Â´Ãƒâ„¢Ã‹â€ ÃƒËœÃ‚Â¯)                    |
 //+------------------------------------------------------------------+
 void InitializeGlobalCache() {
     g_cachedSymbol = Symbol();
@@ -34,10 +34,11 @@ void InitializeGlobalCache() {
     g_cachedPoint = Point;
     g_cachedChartId = ChartID();
     g_cachedChartIdStr = IntegerToString(g_cachedChartId);
+    g_cachedPipSize = (g_cachedDigits == 3 || g_cachedDigits == 5) ? g_cachedPoint * 10.0 : g_cachedPoint;
     g_globalCacheInitialized = true;
     
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ Global cache initialized: Symbol=", g_cachedSymbol, 
+    Print("ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ Global cache initialized: Symbol=", g_cachedSymbol, 
           ", Period=", g_cachedPeriod, 
           ", ChartID=", g_cachedChartIdStr);
     #endif
@@ -45,7 +46,7 @@ void InitializeGlobalCache() {
 
 //+------------------------------------------------------------------+
 //| Update Period Cache (call when timeframe changes)                |
-//| به‌روزرسانی کش دوره (وقتی تایم‌فریم تغییر می‌کند)               |
+//| ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Â¡ÃƒÂ¢Ã¢â€šÂ¬Ã…â€™ÃƒËœÃ‚Â±Ãƒâ„¢Ã‹â€ ÃƒËœÃ‚Â²ÃƒËœÃ‚Â±ÃƒËœÃ‚Â³ÃƒËœÃ‚Â§Ãƒâ„¢Ã¢â‚¬Â Ãƒâ€ºÃ…â€™ ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â¯Ãƒâ„¢Ã‹â€ ÃƒËœÃ‚Â±Ãƒâ„¢Ã¢â‚¬Â¡ (Ãƒâ„¢Ã‹â€ Ãƒâ„¢Ã¢â‚¬Å¡ÃƒËœÃ‚ÂªÃƒâ€ºÃ…â€™ ÃƒËœÃ‚ÂªÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™Ãƒâ„¢Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€™Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™Ãƒâ„¢Ã¢â‚¬Â¦ ÃƒËœÃ‚ÂªÃƒËœÃ‚ÂºÃƒâ€ºÃ…â€™Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â± Ãƒâ„¢Ã¢â‚¬Â¦Ãƒâ€ºÃ…â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…â€™ÃƒÅ¡Ã‚Â©Ãƒâ„¢Ã¢â‚¬Â ÃƒËœÃ‚Â¯)               |
 //+------------------------------------------------------------------+
 void UpdatePeriodCache() {
     g_cachedPeriod = Period();
@@ -53,7 +54,7 @@ void UpdatePeriodCache() {
 
 //+------------------------------------------------------------------+
 //| Get Cached Symbol (use instead of Symbol())                      |
-//| دریافت سیمبل کش شده (به جای Symbol() استفاده کنید)             |
+//| ÃƒËœÃ‚Â¯ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â§Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Âª ÃƒËœÃ‚Â³Ãƒâ€ºÃ…â€™Ãƒâ„¢Ã¢â‚¬Â¦ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Å¾ ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â´ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ (ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¬ÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™ Symbol() ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³ÃƒËœÃ‚ÂªÃƒâ„¢Ã‚ÂÃƒËœÃ‚Â§ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã‚Â©Ãƒâ„¢Ã¢â‚¬Â Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â¯)             |
 //+------------------------------------------------------------------+
 string GetCachedSymbol() {
     if(!g_globalCacheInitialized) {
@@ -64,18 +65,16 @@ string GetCachedSymbol() {
 
 //+------------------------------------------------------------------+
 //| Get Cached Period (use instead of Period())                      |
-//| دریافت دوره کش شده (به جای Period() استفاده کنید)              |
+//| ÃƒËœÃ‚Â¯ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â§Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Âª ÃƒËœÃ‚Â¯Ãƒâ„¢Ã‹â€ ÃƒËœÃ‚Â±Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â´ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ (ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¬ÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™ Period() ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³ÃƒËœÃ‚ÂªÃƒâ„¢Ã‚ÂÃƒËœÃ‚Â§ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã‚Â©Ãƒâ„¢Ã¢â‚¬Â Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â¯)              |
 //+------------------------------------------------------------------+
 int GetCachedPeriod() {
-    if(!g_globalCacheInitialized) {
-        return Period();  // Fallback if not initialized
-    }
+    if(g_cachedPeriod <= 0) g_cachedPeriod = Period();
     return g_cachedPeriod;
 }
 
 //+------------------------------------------------------------------+
 //| Get Cached Digits (use instead of Digits)                        |
-//| دریافت رقم‌های کش شده (به جای Digits استفاده کنید)              |
+//| ÃƒËœÃ‚Â¯ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â§Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Âª ÃƒËœÃ‚Â±Ãƒâ„¢Ã¢â‚¬Å¡Ãƒâ„¢Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€™Ãƒâ„¢Ã¢â‚¬Â¡ÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™ ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â´ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ (ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¬ÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™ Digits ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³ÃƒËœÃ‚ÂªÃƒâ„¢Ã‚ÂÃƒËœÃ‚Â§ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã‚Â©Ãƒâ„¢Ã¢â‚¬Â Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â¯)              |
 //+------------------------------------------------------------------+
 int GetCachedDigits() {
     if(!g_globalCacheInitialized) {
@@ -86,7 +85,7 @@ int GetCachedDigits() {
 
 //+------------------------------------------------------------------+
 //| Get Cached Point (use instead of Point)                          |
-//| دریافت Point کش شده (به جای Point استفاده کنید)                 |
+//| ÃƒËœÃ‚Â¯ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â§Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Âª Point ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â´ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ (ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¬ÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™ Point ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³ÃƒËœÃ‚ÂªÃƒâ„¢Ã‚ÂÃƒËœÃ‚Â§ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã‚Â©Ãƒâ„¢Ã¢â‚¬Â Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â¯)                 |
 //+------------------------------------------------------------------+
 double GetCachedPoint() {
     if(!g_globalCacheInitialized) {
@@ -96,8 +95,32 @@ double GetCachedPoint() {
 }
 
 //+------------------------------------------------------------------+
+//| Tick price caching (matching MT5 MQL5Compat interface)           |
+//| In MT4, Bid/Ask are predefined - this is a compatibility layer   |
+//+------------------------------------------------------------------+
+static double g_cachedBid = 0.0;
+static double g_cachedAsk = 0.0;
+static uint   g_tickPriceCacheTime = 0;
+
+void CacheTickPrices() {
+    g_cachedBid = Bid;
+    g_cachedAsk = Ask;
+    g_tickPriceCacheTime = GetTickCount();
+}
+
+double GetCachedBid() {
+    if(g_tickPriceCacheTime == 0) CacheTickPrices();
+    return g_cachedBid;
+}
+
+double GetCachedAsk() {
+    if(g_tickPriceCacheTime == 0) CacheTickPrices();
+    return g_cachedAsk;
+}
+
+//+------------------------------------------------------------------+
 //| Get Cached ChartID (use instead of ChartID())                    |
-//| دریافت شناسه چارت کش شده (به جای ChartID() استفاده کنید)       |
+//| ÃƒËœÃ‚Â¯ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â§Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Âª ÃƒËœÃ‚Â´Ãƒâ„¢Ã¢â‚¬Â ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã¢â‚¬Â ÃƒËœÃ‚Â§ÃƒËœÃ‚Â±ÃƒËœÃ‚Âª ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â´ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ (ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚Â¬ÃƒËœÃ‚Â§Ãƒâ€ºÃ…â€™ ChartID() ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³ÃƒËœÃ‚ÂªÃƒâ„¢Ã‚ÂÃƒËœÃ‚Â§ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã‚Â©Ãƒâ„¢Ã¢â‚¬Â Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â¯)       |
 //+------------------------------------------------------------------+
 long GetCachedChartId() {
     if(!g_globalCacheInitialized) {
@@ -107,8 +130,21 @@ long GetCachedChartId() {
 }
 
 //+------------------------------------------------------------------+
+//| Get Cached Pip Size                                               |
+//| Ã˜Â¯Ã˜Â±Ã›Å’Ã˜Â§Ã™ÂÃ˜Âª Ã˜Â³Ã˜Â§Ã›Å’Ã˜Â² Ã™Â¾Ã›Å’Ã™Â¾ ÃšÂ©Ã˜Â´ Ã˜Â´Ã˜Â¯Ã™â€¡                                            |
+//+------------------------------------------------------------------+
+static double g_cachedPipSize = 0.0;
+double GetCachedPipSize() {
+    if(g_cachedPipSize > 0.0) return g_cachedPipSize;
+    int d = GetCachedDigits();
+    double p = GetCachedPoint();
+    g_cachedPipSize = (d == 3 || d == 5) ? p * 10.0 : p;
+    return g_cachedPipSize;
+}
+
+//+------------------------------------------------------------------+
 //| Get Cached ChartID as String (use instead of IntegerToString)    |
-//| دریافت شناسه چارت به صورت رشته کش شده                          |
+//| ÃƒËœÃ‚Â¯ÃƒËœÃ‚Â±Ãƒâ€ºÃ…â€™ÃƒËœÃ‚Â§Ãƒâ„¢Ã‚ÂÃƒËœÃ‚Âª ÃƒËœÃ‚Â´Ãƒâ„¢Ã¢â‚¬Â ÃƒËœÃ‚Â§ÃƒËœÃ‚Â³Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã¢â‚¬Â ÃƒËœÃ‚Â§ÃƒËœÃ‚Â±ÃƒËœÃ‚Âª ÃƒËœÃ‚Â¨Ãƒâ„¢Ã¢â‚¬Â¡ ÃƒËœÃ‚ÂµÃƒâ„¢Ã‹â€ ÃƒËœÃ‚Â±ÃƒËœÃ‚Âª ÃƒËœÃ‚Â±ÃƒËœÃ‚Â´ÃƒËœÃ‚ÂªÃƒâ„¢Ã¢â‚¬Â¡ ÃƒÅ¡Ã‚Â©ÃƒËœÃ‚Â´ ÃƒËœÃ‚Â´ÃƒËœÃ‚Â¯Ãƒâ„¢Ã¢â‚¬Â¡                          |
 //| CRITICAL: This replaces 20+ occurrences of:                      |
 //|   IntegerToString(ChartID())                                     |
 //+------------------------------------------------------------------+
@@ -233,42 +269,10 @@ string BuildLabelText(const string timeframe, double value, const string unit = 
 //| NOTE: Uses existing g_objectCache from ZoneConstants.mqh         |
 //+------------------------------------------------------------------+
 
-// Cache structure already defined in ZoneConstants.mqh:
-// static SObjectCacheEntry g_objectCache[];
-// static int g_objectCacheSize = 0;
-
-static const int MAX_OBJECT_CACHE = 500;
-static const int OBJECT_CACHE_TTL = 5;  // 5 seconds
-
+// Uses hash-based ObjectCache system from ObjectCache.mqh
 bool ObjectExistsCached(const string name) {
-    datetime currentTime = TimeCurrent();
-    
-    // Search cache
-    for(int i = 0; i < g_objectCacheSize; i++) {
-        if(g_objectCache[i].name == name) {
-            // Check if still valid
-            if(currentTime - g_objectCache[i].lastCheck < OBJECT_CACHE_TTL) {
-                return g_objectCache[i].exists;
-            }
-            // Expired - recheck
-            g_objectCache[i].exists = (ObjectFind(0, name) >= 0);
-            g_objectCache[i].lastCheck = currentTime;
-            return g_objectCache[i].exists;
-        }
-    }
-    
-    // Not in cache - add
-    bool exists = (ObjectFind(0, name) >= 0);
-    
-    if(g_objectCacheSize < MAX_OBJECT_CACHE) {
-        ArrayResize(g_objectCache, g_objectCacheSize + 1);
-        g_objectCache[g_objectCacheSize].name = name;
-        g_objectCache[g_objectCacheSize].exists = exists;
-        g_objectCache[g_objectCacheSize].lastCheck = currentTime;
-        g_objectCacheSize++;
-    }
-    
-    return exists;
+    // Delegate to ObjectCache hash lookup
+    return CacheObjectExists(name);
 }
 
 //+------------------------------------------------------------------+
@@ -279,14 +283,14 @@ bool ObjectExistsCached(const string name) {
 // Pre-allocate array with estimated size
 bool PreAllocateArray(double &array[], int estimatedSize, double fillValue = 0.0) {
     if(estimatedSize <= 0 || estimatedSize > 100000) {
-        Print("❌ Invalid array size: ", estimatedSize);
+        Print("ÃƒÂ¢Ã‚ÂÃ…â€™ Invalid array size: ", estimatedSize);
         return false;
     }
     
     // Allocate with 20% buffer for growth
     int allocSize = (int)(estimatedSize * 1.2);
     if(ArrayResize(array, allocSize) != allocSize) {
-        Print("❌ Failed to pre-allocate array");
+        Print("ÃƒÂ¢Ã‚ÂÃ…â€™ Failed to pre-allocate array");
         return false;
     }
     
@@ -418,14 +422,28 @@ void ReleaseMemoryPool(int poolIndex) {
 }
 
 //+------------------------------------------------------------------+
+//| Cached chart width (pixel width for label layout)                |
+//+------------------------------------------------------------------+
+#define HIDDEN_CACHE_TTL_MS 100
+static int g_cachedChartWidth = 0;
+static uint g_cachedChartWidthTime = 0;
+int GetCachedChartWidth() {
+    uint now = GetTickCount();
+    if(now - g_cachedChartWidthTime > HIDDEN_CACHE_TTL_MS || g_cachedChartWidth <= 0) {
+        g_cachedChartWidth = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
+        g_cachedChartWidthTime = now;
+    }
+    return g_cachedChartWidth;
+}
+
+//+------------------------------------------------------------------+
 //| Cleanup function (call from OnDeinit)                            |
 //+------------------------------------------------------------------+
 void CleanupPerformanceOptimizations() {
     ArrayResize(g_functionCache, 0);
     g_cacheSize = 0;
     
-    ArrayResize(g_objectCache, 0);
-    g_objectCacheSize = 0;
+    // Object cache cleanup handled by ObjectCache.mqh CacheClear()
     
     ArrayResize(g_batchQueue, 0);
     g_batchQueueSize = 0;

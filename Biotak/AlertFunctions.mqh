@@ -1,3 +1,5 @@
+#property strict
+
 // Helper function to check if alert should be triggered (prevents spam)
 bool ShouldTriggerAlert(const string levelName) {
     if(!inpAlertOnce) return true; // Always trigger if AlertOnce is disabled

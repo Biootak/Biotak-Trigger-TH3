@@ -1,4 +1,4 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                            UtilityFunctions.mqh |
 //|                                  Copyright 2025, Biotak Project  |
 //|                                      General Utility Functions   |
@@ -57,14 +57,7 @@ void CheckArraySizes() {
     // Cache arrays: size based on number of fractal timeframes + buffer
     int optimalCacheSize = ArraySize(FRACTAL_TIMEFRAMES) + ArraySize(STANDARD_TIMEFRAMES) + 5;
     
-    if(ArraySize(g_thCache) <= 0) {
-        ArrayResize(g_thCache, optimalCacheSize);
-        for(int i = 0; i < optimalCacheSize; i++) {
-            g_thCache[i].valid = false;
-            g_thCache[i].value = EMPTY_VALUE;
-            g_thCache[i].lastUpdate = 0;
-        }
-    }
+    // g_thCache removed - matching MT5
 
     // Stored THs: size based on actual timeframe count
     if(ArraySize(g_storedTHs) <= 0) {
@@ -249,14 +242,11 @@ void ClearAllModeLabels() {
     if(ObjectFind(0, g_stepModeLabelName) >= 0) {
         ObjectDelete(0, g_stepModeLabelName);
     }
-    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
-        ObjectDelete(0, g_basisModeLabelName);
-    }
     if(ObjectFind(0, g_factorLabelName) >= 0) {
         ObjectDelete(0, g_factorLabelName);
     }
-    if(ObjectFind(0, g_frequencyLabelName) >= 0) {
-        ObjectDelete(0, g_frequencyLabelName);
+    if(ObjectFind(0, g_th3FreqLabelName) >= 0) {
+        ObjectDelete(0, g_th3FreqLabelName);
     }
     Comment("");
 }
@@ -273,8 +263,8 @@ void UpdateStepModeLabel() {
     
     ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
     string modeName = GetStepModeName(currentMode);
-    ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
-    string basisName = (currentBasis == CALC_BASIS_TH) ? "TH" : "ATR";
+    // ATR basis removed - always TH (matching MT5)
+    string basisName = "TH";
     
     // For Combo mode, add Mode and Preset/Operation info
     // THREAD-SAFE: Read values once to avoid race conditions
@@ -341,48 +331,7 @@ void UpdateStepModeLabel() {
 //| Duration: inpModeLabelDuration (0=permanent, >0=seconds)        |
 //+------------------------------------------------------------------+
 void UpdateBasisModeLabel(ENUM_CALCULATION_BASIS basis) {
-    // Check if mode label display is enabled
-    if(!inpShowModeChangeLabel) return;
-    
-    string basisName = (basis == CALC_BASIS_TH) ? "TH" : "ATR";
-    string modeName = GetStepModeName(GetCurrentStepMode());
-    
-    // Clear ALL temporary labels first (prevents overlap)
-    ClearAllModeLabels();
-    
-    // CRITICAL FIX: Don't show label if indicator is hidden
-    if(IsIndicatorHidden()) return; // Don't show mode labels when hidden
-    
-    // GOLD FIX: Check if object exists before creating
-    if(ObjectFind(0, g_basisModeLabelName) < 0) {
-        ObjectCreate(0, g_basisModeLabelName, OBJ_LABEL, 0, 0, 0);
-    }
-    
-    // Set text with basis name AND step mode: "ATR | SS/LS"
-    ObjectSetString(0, g_basisModeLabelName, OBJPROP_TEXT, "[ " + basisName + " | " + modeName + " ]");
-    
-    // Position: top-left corner with minimal space usage (same as step mode)
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_XDISTANCE, 15);
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_YDISTANCE, 25); // First line (temporary display)
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-    
-    // Font: bold for better visibility (same as step mode)
-    ObjectSetString(0, g_basisModeLabelName, OBJPROP_FONT, "Arial Bold");
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_FONTSIZE, 11);
-    
-    // Color: use dark color for better visibility on light backgrounds (lavender)
-    // رنگ: استفاده از رنگ تیره برای دیده شدن بهتر روی پس‌زمینه روشن (لاوندر)
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_COLOR, clrDarkBlue);
-    
-    // Make sure it's visible
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_SELECTABLE, false);
-    ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_HIDDEN, true);
-    
-    // Set timer based on user setting (0=permanent, >0=auto-hide after N seconds)
-    if(inpModeLabelDuration > 0) {
-        EventSetTimer(inpModeLabelDuration);
-    }
+    /* ATR basis removed - matching MT5 */
 }
 
 //+------------------------------------------------------------------+
@@ -510,32 +459,32 @@ void UpdateTH3FrequencyLabel(double frequency) {
     }
     
     // GOLD FIX: Check if object exists before creating
-    if(ObjectFind(0, g_frequencyLabelName) < 0) {
-        ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
+    if(ObjectFind(0, g_th3FreqLabelName) < 0) {
+        ObjectCreate(0, g_th3FreqLabelName, OBJ_LABEL, 0, 0, 0);
     }
     
     // Set text with frequency value and step info
-    ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, 
+    ObjectSetString(0, g_th3FreqLabelName, OBJPROP_TEXT, 
         "[ TH3 Freq: " + DoubleToString(frequency, 3) + "%" + stepInfo + " ]");
     
     // Position: offset below step mode label to prevent overlap
     // موقعیت: زیر لیبل step mode برای جلوگیری از همپوشانی
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, inpModeLabelCorner);
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, inpModeLabelXDistance);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_CORNER, inpModeLabelCorner);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_XDISTANCE, inpModeLabelXDistance);
     // Add 20 pixels offset to Y position to place below step mode label
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, inpModeLabelYDistance + 20);
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_YDISTANCE, inpModeLabelYDistance + 20);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
     
     // Font: use input parameters for customization
-    ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, inpFontName);
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, inpModeLabelFontSize);
+    ObjectSetString(0, g_th3FreqLabelName, OBJPROP_FONT, inpFontName);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_FONTSIZE, inpModeLabelFontSize);
     
     // Color: use input parameter for customization
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, inpModeLabelColor);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_COLOR, inpModeLabelColor);
     
     // Make visible
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
-    ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_HIDDEN, true);
     
     // Set timer for auto-hide (5 seconds for frequency - longer than other labels)
     EventSetTimer(5);
@@ -653,6 +602,249 @@ bool CreateGenericMidZone(const string zoneName, const double prevPrice, const d
     #endif
     
     return true;
+}
+
+//+------------------------------------------------------------------+
+//| Throttled ChartRedraw() to prevent excessive CPU usage           |
+//| GOLD FIX: Prevents rapid ChartRedraw calls in OnChartEvent      |
+//+------------------------------------------------------------------+
+void ThrottledChartRedraw(bool forceRedraw = false) {
+    uint nowMs = GetTickCount();
+    if(forceRedraw) {
+        ChartRedraw();
+        g_lastChartRedrawTime = nowMs;
+        return;
+    }
+    if(IsIndicatorHidden()) return;
+    if(nowMs - g_lastChartRedrawTime > CHART_REDRAW_THROTTLE_MS) {
+        ChartRedraw();
+        g_lastChartRedrawTime = nowMs;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| PERF: Fast tooltip with pre-computed pips (avoids recalculation)|
+//+------------------------------------------------------------------+
+string FormatTooltipWithDistanceFast(const string baseTooltip, const double precomputedPips) {
+    return baseTooltip + ", Distance: +/- " + DoubleToString(precomputedPips, 1) + " pips";
+}
+
+//+------------------------------------------------------------------+
+//| Clear a single temporary label by name and reset its timestamp  |
+//+------------------------------------------------------------------+
+void ClearSingleModeLabel(const string labelName, uint &createTime) {
+    if(ObjectFind(0, labelName) >= 0)
+        ObjectDelete(0, labelName);
+    createTime = 0;
+}
+
+//+------------------------------------------------------------------+
+//| Get primary step price for a given mode                         |
+//+------------------------------------------------------------------+
+double GetCurrentModePrimaryStepPrice(ENUM_STEP_CALCULATION_MODE mode)
+{
+    int digits = GetCachedDigits();
+    if(digits <= 0) digits = Digits;
+
+    double basePrice = g_dailyClosePriceForTH;
+    if(basePrice <= 0 || basePrice == EMPTY_VALUE) {
+        if(g_currentPrice > 0) basePrice = g_currentPrice;
+        else if(g_highestHigh > 0 && g_lowestLow > 0) basePrice = (g_highestHigh + g_lowestLow) * 0.5;
+    }
+    if(basePrice <= 0) return 0.0;
+
+    double timeframePercentage = GetTimeframeTH();
+    double thValue = CalculateTH(basePrice, digits, timeframePercentage);
+    if(thValue <= 0) return 0.0;
+    thValue = GetAdaptedStepSize(thValue);
+
+    switch(mode)
+    {
+        case TH_STEP:
+            return thValue;
+
+        case FACTOR_STEP:
+        {
+            double factorValue = g_factorValueOverride;
+            if(factorValue <= 0) {
+                if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0)
+                    factorValue = inpFactorValue;
+                else
+                    factorValue = GetDefaultFactorValue(basePrice);
+            }
+            return CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
+        }
+
+        case SS_LS_STEP:
+        case M_STEP:
+        {
+            double structureValue = 0, patternValue = 0, triggerValue = 0;
+            CalculateFractalValues(thValue, structureValue, patternValue, triggerValue);
+            double shortStep = structureValue * 1.5;
+            if(mode == M_STEP && inpMStepBasisType == MSTEP_BASIS_M_EQUAL)
+                return CalculateMDistance(shortStep);
+            return shortStep;
+        }
+
+        case TP_STEP:
+        {
+            double eValue = CalculateEStep(thValue);
+            return CalculateTPStep(eValue);
+        }
+
+        case COMBO_STEP:
+            return CalculateComboStepSize(basePrice);
+
+        default:
+            return thValue;
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Build unified mode label text with step pips                    |
+//+------------------------------------------------------------------+
+string BuildUnifiedModeLabelText()
+{
+    ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
+    string modeName = GetStepModeName(currentMode);
+
+    double pipSize = GetCachedPipSize();
+    if(IsZero(pipSize, EPSILON_PRICE) || pipSize <= 0)
+        return "[ " + modeName + " ]";
+
+    double stepPrice = GetCurrentModePrimaryStepPrice(currentMode);
+    if(stepPrice <= 0)
+        return "[ " + modeName + " ]";
+
+    double stepPips = stepPrice / pipSize;
+    return "[ " + modeName + " | Step: " + DoubleToString(stepPips, 1) + " pips ]";
+}
+
+//+------------------------------------------------------------------+
+//| Check and clear expired labels (called from OnTimer)            |
+//| Returns true if any labels remain (timer should continue)       |
+//+------------------------------------------------------------------+
+bool CheckAndClearExpiredLabels() {
+    uint now = GetTickCount();
+    uint durationMs = (uint)inpModeLabelDuration * 1000;
+    bool anyRemaining = false;
+    bool anyCleared = false;
+
+    if(durationMs > 0) {
+        if(g_stepModeLabelCreateTime > 0) {
+            if((now - g_stepModeLabelCreateTime) >= durationMs) {
+                ClearSingleModeLabel(g_stepModeLabelName, g_stepModeLabelCreateTime);
+                anyCleared = true;
+            } else {
+                anyRemaining = true;
+            }
+        }
+        if(g_factorLabelCreateTime > 0) {
+            if((now - g_factorLabelCreateTime) >= durationMs) {
+                ClearSingleModeLabel(g_factorLabelName, g_factorLabelCreateTime);
+                anyCleared = true;
+            } else {
+                anyRemaining = true;
+            }
+        }
+        if(g_th3FreqLabelCreateTime > 0) {
+            if((now - g_th3FreqLabelCreateTime) >= durationMs) {
+                ClearSingleModeLabel(g_th3FreqLabelName, g_th3FreqLabelCreateTime);
+                anyCleared = true;
+            } else {
+                anyRemaining = true;
+            }
+        }
+    } else {
+        if(g_stepModeLabelCreateTime > 0 || g_factorLabelCreateTime > 0 || g_th3FreqLabelCreateTime > 0)
+            anyRemaining = false;
+    }
+
+    if(g_resetCommentCreateTime > 0) {
+        if((now - g_resetCommentCreateTime) >= 2000) {
+            Comment("");
+            g_resetCommentCreateTime = 0;
+            anyCleared = true;
+        } else {
+            anyRemaining = true;
+        }
+    }
+
+    if(anyCleared)
+        RepositionAllOverlayLabels();
+
+    return anyRemaining;
+}
+
+//+------------------------------------------------------------------+
+//| Get Y row offset for a specific label type (stacked vertically) |
+//+------------------------------------------------------------------+
+int GetModeLabelRowOffset(const string labelName) {
+    int rowHeight = inpModeLabelFontSize + 6;
+    if(labelName == g_stepModeLabelName)  return 0;
+    if(labelName == g_factorLabelName) {
+        int row = 0;
+        if(g_stepModeLabelCreateTime > 0) row++;
+        return row * rowHeight;
+    }
+    if(labelName == g_th3FreqLabelName) {
+        int row = 0;
+        if(g_stepModeLabelCreateTime > 0) row++;
+        if(g_factorLabelCreateTime > 0) row++;
+        return row * rowHeight;
+    }
+    return 0;
+}
+
+//+------------------------------------------------------------------+
+//| Get total height of ALL active mode labels (for stacking below) |
+//+------------------------------------------------------------------+
+int GetModeLabelBlockHeight() {
+    int activeCount = 0;
+    if(g_stepModeLabelCreateTime > 0) activeCount++;
+    if(g_factorLabelCreateTime > 0) activeCount++;
+    if(g_th3FreqLabelCreateTime > 0) activeCount++;
+    int rowHeight = inpModeLabelFontSize + 6;
+    return activeCount * rowHeight;
+}
+
+//+------------------------------------------------------------------+
+//| Apply standard style to an overlay mode label                   |
+//+------------------------------------------------------------------+
+void ApplyModeLabelStyle(const string name, const color textColor, const int yOffsetExtra = 0) {
+    ObjectSetInteger(0, name, OBJPROP_CORNER, inpModeLabelCorner);
+    ObjectSetInteger(0, name, OBJPROP_XDISTANCE, inpModeLabelXDistance);
+    int rowOffset = GetModeLabelRowOffset(name);
+    ObjectSetInteger(0, name, OBJPROP_YDISTANCE, inpModeLabelYDistance + yOffsetExtra + g_modeLabelYOffset + rowOffset);
+    ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+    ObjectSetString(0, name, OBJPROP_FONT, inpFontName);
+    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, inpModeLabelFontSize);
+    ObjectSetInteger(0, name, OBJPROP_COLOR, textColor);
+    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+    ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
+}
+
+//+------------------------------------------------------------------+
+//| Update TH3 Frequency label on chart (stub — unified label)     |
+//+------------------------------------------------------------------+
+void UpdateTH3FreqLabel(double freqValue) {
+    ClearSingleModeLabel(g_th3FreqLabelName, g_th3FreqLabelCreateTime);
+}
+
+//+------------------------------------------------------------------+
+//| Unified repositioning for ALL overlay labels                     |
+//| Call after g_modeLabelYOffset changes to keep layout consistent  |
+//+------------------------------------------------------------------+
+void RepositionAllOverlayLabels() {
+    if(ObjectFind(0, g_stepModeLabelName) >= 0)
+        ApplyModeLabelStyle(g_stepModeLabelName, (color)ObjectGetInteger(0, g_stepModeLabelName, OBJPROP_COLOR));
+    if(ObjectFind(0, g_factorLabelName) >= 0)
+        ApplyModeLabelStyle(g_factorLabelName, (color)ObjectGetInteger(0, g_factorLabelName, OBJPROP_COLOR));
+    if(ObjectFind(0, g_th3FreqLabelName) >= 0)
+        ApplyModeLabelStyle(g_th3FreqLabelName, (color)ObjectGetInteger(0, g_th3FreqLabelName, OBJPROP_COLOR));
+
+    UpdateLockStatusLabel();
+    RepositionABCDInfoLabels();
 }
 
 #endif // UTILITY_FUNCTIONS_MQH

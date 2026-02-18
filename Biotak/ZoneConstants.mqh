@@ -16,19 +16,13 @@
 //| ثوابت جهانی: تنظیمات رسم زون                                     |
 //+------------------------------------------------------------------+
 
-// Performance Constants
-const int ZONE_EXTENSION_PERIODS = 100;        // تعداد دوره‌های گسترش زون به آینده (برای ray_right)
-const int MAX_ZONES_PER_CHART = 500;          // حداکثر تعداد زون در هر چارت (محدودیت MT4)
-const int OBJECT_CACHE_SIZE = 1000;            // اندازه کش اشیاء (بهینه برای 500 zone)
+// Performance Constants (unique to ZoneConstants — duplicates removed, see ProjectConstants.mqh)
 const int VALIDATION_CACHE_TTL = 60;           // مدت اعتبار کش اعتبارسنجی (ثانیه)
 const int CACHE_CLEANUP_INTERVAL = 300;        // فاصله cleanup کش (5 دقیقه)
 const int MAX_ALPHA_VALUE = 255;               // حداکثر مقدار آلفا برای transparency
 const int MIN_ALPHA_VALUE = 0;                 // حداقل مقدار آلفا
 
-// Safety Limits
-const double MAX_ZONE_HEIGHT_PERCENT = 1.0;    // حداکثر درصد ارتفاع زون (100%)
-const double MIN_ZONE_HEIGHT_PERCENT = 0.01;   // حداقل درصد ارتفاع زون (1%)
-const double MAX_PRICE_DEVIATION = 2.0;        // حداکثر انحراف قیمت (200% قیمت فعلی)
+// Safety Limits (unique — duplicates removed, see ProjectConstants.mqh)
 const double MIN_STEP_SIZE_RATIO = 0.000001;   // حداقل نسبت اندازه گام به قیمت
 
 // Error Codes
@@ -69,22 +63,11 @@ struct SZonePerformanceMetrics {
 };
 
 //+------------------------------------------------------------------+
-//| STRUCTURE: Object Cache Entry                                    |
-//| ساختار: ورودی کش اشیاء                                           |
-//+------------------------------------------------------------------+
-struct SObjectCacheEntry {
-    string name;
-    bool exists;
-    datetime lastCheck;
-};
-
-//+------------------------------------------------------------------+
 //| GLOBAL VARIABLES: Performance Tracking                           |
 //| متغیرهای جهانی: ردیابی عملکرد                                    |
 //+------------------------------------------------------------------+
 static SZonePerformanceMetrics g_zoneMetrics;
-static SObjectCacheEntry g_objectCache[];
-static int g_objectCacheSize = 0;
+// NOTE: SObjectCacheEntry and g_objectCache moved to ObjectCache.mqh
 static datetime g_lastCacheCleanup = 0;
 
 // Market Price Cache (برای جلوگیری از محاسبات تکراری)
@@ -105,9 +88,6 @@ void InitializeZoneMetrics() {
     g_zoneMetrics.avgValidationTime = 0;
     g_zoneMetrics.avgRenderTime = 0;
     g_zoneMetrics.lastResetTime = TimeCurrent();
-    
-    ArrayResize(g_objectCache, OBJECT_CACHE_SIZE);
-    g_objectCacheSize = 0;
 }
 
 //+------------------------------------------------------------------+
@@ -161,9 +141,7 @@ void CleanupZoneSystem() {
     g_zoneMetrics.avgValidationTime = 0;
     g_zoneMetrics.avgRenderTime = 0;
     
-    // Clear cache
-    ArrayResize(g_objectCache, 0);
-    g_objectCacheSize = 0;
+    // Clear cache (object cache now in ObjectCache.mqh)
     g_lastCacheCleanup = 0;
     
     // Clear market price cache
@@ -204,35 +182,8 @@ double GetCachedMarketPrice() {
 //| پاک‌سازی کش اشیاء                                                 |
 //+------------------------------------------------------------------+
 void CleanupObjectCache() {
-    datetime currentTime = TimeCurrent();
-    
-    // بررسی نیاز به cleanup
-    if(g_lastCacheCleanup > 0 && 
-       (currentTime - g_lastCacheCleanup) < CACHE_CLEANUP_INTERVAL) {
-        return;
-    }
-    
-    // CRITICAL: Validate array size before access
-    int cacheArraySize = ArraySize(g_objectCache);
-    int safeSize = MathMin(g_objectCacheSize, cacheArraySize);
-    
-    // پاک‌سازی ورودی‌های قدیمی
-    int validCount = 0;
-    for(int i = 0; i < safeSize; i++) {
-        if((currentTime - g_objectCache[i].lastCheck) < VALIDATION_CACHE_TTL) {
-            if(validCount != i) {
-                g_objectCache[validCount] = g_objectCache[i];
-            }
-            validCount++;
-        }
-    }
-    
-    g_objectCacheSize = validCount;
-    g_lastCacheCleanup = currentTime;
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ CleanupObjectCache: Cleaned ", (safeSize - validCount), " old entries");
-    #endif
+    // Object cache now managed by ObjectCache.mqh (hash-based)
+    g_lastCacheCleanup = TimeCurrent();
 }
 
 #endif // ZONE_CONSTANTS_MQH

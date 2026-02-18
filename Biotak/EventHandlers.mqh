@@ -1,463 +1,363 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //| Event Handlers - Version 3.09 GOLD                              |
 //| Security & Performance Audit Complete                           |
 //+------------------------------------------------------------------+
+#property strict
 
 int OnInitHandler() {
-    // ═══════════════════════════════════════════════════════════════════
-    // PHASE 0: INITIALIZE GLOBAL CACHE (PERFORMANCE OPTIMIZATION)
-    // ═══════════════════════════════════════════════════════════════════
-    // CRITICAL: Initialize cache before any other operations
-    // This caches Symbol(), Period(), ChartID(), Digits, Point
     InitializeGlobalCache();
-    
-    // ═══════════════════════════════════════════════════════════════════
-    // PHASE 1: CHECK HIDDEN STATE (but don't return early)
-    // ═══════════════════════════════════════════════════════════════════
-    // CRITICAL FIX: Always initialize indicator fully, even if hidden
-    // This ensures objects exist and can be shown later with F key
-    // We'll hide objects at the END of initialization, not at the beginning
-    
-    // PERFORMANCE: Use cached ChartID string instead of IntegerToString(ChartID())
+    LoggerSetLevel(inpLogLevel);
+
+    // Restore hidden state
     string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
-    bool shouldBeHidden = false;  // Default: visible
-    
-    // GOLD FIX v2: Enhanced GlobalVariable validation with epsilon
-    if(GlobalVariableCheck(gvar_name)) {
-        double gvarValue = GlobalVariableGet(gvar_name);
-        
-        // SECURITY: Validate value using epsilon (not exact comparison)
-        bool isZero = MathAbs(gvarValue - 0.0) < EPSILON_GENERAL;
-        bool isOne = MathAbs(gvarValue - 1.0) < EPSILON_GENERAL;
-        
-        if(isZero || isOne) {
-            shouldBeHidden = isOne;  // true if close to 1.0
-        } else {
-            // Corrupted value - reset to visible and log detailed warning
-            Print("❌ OnInit: Corrupted hidden state detected!");
-            Print("   Expected: 0.0 or 1.0");
-            Print("   Actual: ", DoubleToString(gvarValue, 10));
-            Print("   Action: Resetting to visible (0.0)");
-            
-            GlobalVariableSet(gvar_name, 0.0);
-            if(!GlobalVariableTemp(gvar_name)) {
-                Print("⚠️ OnInit: GlobalVariableTemp() failed for ", gvar_name);
-            }
-            shouldBeHidden = false;
-        }
-    }
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("🔧 OnInit: shouldBeHidden=", shouldBeHidden);
-    #endif
-    
-    // ═══════════════════════════════════════════════════════════════════
-    // PHASE 2: FULL INITIALIZATION (always execute)
-    // ═══════════════════════════════════════════════════════════════════
-    
-    // PERFORMANCE: Cache chartIdStr for all GlobalVariable operations in this function
+    bool shouldBeHidden = RestoreBoolGlobalVar(gvar_name, false);
+    DEBUG_PRINTF("OnInit: shouldBeHidden=", shouldBeHidden);
+
     string chartIdStr = GetCachedChartIdStr();
-    
-    // Initialize Trigger Levels toggle state - restore from GlobalVariable or use input parameter
-    string triggerGvarName = "Biotak_TriggerLevels_" + chartIdStr;
-    if(GlobalVariableCheck(triggerGvarName)) {
-        // GOLD FIX: Validate value using epsilon
-        double gvarValue = GlobalVariableGet(triggerGvarName);
+    datetime initNow = TimeCurrent();
+
+    // Timeframe-switch debounce: detect recent TF change (within 20s)
+    string tfSwitchStampGvar = "Biotak_LastTFSwitch_" + chartIdStr;
+    bool recentTimeframeSwitch = false;
+    if(GlobalVariableCheck(tfSwitchStampGvar)) {
+        datetime lastTFSwitch = (datetime)GlobalVariableGet(tfSwitchStampGvar);
+        if(initNow > 0 && lastTFSwitch > 0 && (initNow - lastTFSwitch) <= 20)
+            recentTimeframeSwitch = true;
+    }
+
+    // Restore toggle states (early, before validation)
+    g_triggerLevelsEnabled = RestoreBoolGlobalVar("Biotak_TriggerLevels_" + chartIdStr, inpShowTrigger);
+    g_linesVisible = RestoreBoolGlobalVar("Biotak_LinesVisible_" + chartIdStr, inpShowLines);
+
+    // Restore ATR labels visibility (early, matching MT5 order)
+    g_atrLabelsVisible = RestoreBoolGlobalVar("Biotak_ATRLabels_" + chartIdStr, inpShowATRLabels);
+    if(!inpShowATRLabels) {
+        g_atrLabelsVisible = false;
+    }
+
+    // Restore TH labels mode (0=OFF, 1=FRACTAL, 2=STANDARD, 3=BOTH)
+    string thLabelsGvarName = "Biotak_THLabels_" + chartIdStr;
+    if(GlobalVariableCheck(thLabelsGvarName)) {
+        double gvarValue = GlobalVariableGet(thLabelsGvarName);
         bool isZero = MathAbs(gvarValue - 0.0) < EPSILON_GENERAL;
         bool isOne = MathAbs(gvarValue - 1.0) < EPSILON_GENERAL;
-        
-        if(isZero || isOne) {
-            g_triggerLevelsEnabled = isOne;
+        bool isTwo = MathAbs(gvarValue - 2.0) < EPSILON_GENERAL;
+        bool isThree = MathAbs(gvarValue - 3.0) < EPSILON_GENERAL;
+        if(isZero || isOne || isTwo || isThree) {
+            g_thLabelsMode = (int)gvarValue;
+            g_thLabelsVisible = (g_thLabelsMode != 0);
         } else {
-            Print("❌ OnInit: Corrupted trigger state (", DoubleToString(gvarValue, 10), "), resetting to default");
-            GlobalVariableSet(triggerGvarName, inpShowTrigger ? 1.0 : 0.0);
-            g_triggerLevelsEnabled = inpShowTrigger;
-        }
-        if(!GlobalVariableTemp(triggerGvarName)) {
-            Print("⚠️ OnInit: GlobalVariableTemp() failed for ", triggerGvarName);
+            _LOG_GATE_E Print("[E][GEN] OnInit: Corrupted TH labels state (", DoubleToString(gvarValue, 10), "), resetting");
+            int defaultMode = 0;
+            if(inpShowFractalTHs && inpShowStandardTHs) defaultMode = 3;
+            else if(inpShowFractalTHs) defaultMode = 1;
+            else if(inpShowStandardTHs) defaultMode = 2;
+            GlobalVariableSet(thLabelsGvarName, (double)defaultMode);
+            g_thLabelsMode = defaultMode;
+            g_thLabelsVisible = (g_thLabelsMode != 0);
         }
     } else {
-        // First time - use input parameter
-        g_triggerLevelsEnabled = inpShowTrigger;
-    }
-    
-    // Initialize Lines visibility state - restore from GlobalVariable or use input parameter
-    string linesGvarName = "Biotak_LinesVisible_" + chartIdStr;
-    if(GlobalVariableCheck(linesGvarName)) {
-        // GOLD FIX: Validate value using epsilon
-        double gvarValue = GlobalVariableGet(linesGvarName);
-        bool isZero = MathAbs(gvarValue - 0.0) < EPSILON_GENERAL;
-        bool isOne = MathAbs(gvarValue - 1.0) < EPSILON_GENERAL;
-        
-        if(isZero || isOne) {
-            g_linesVisible = isOne;
-        } else {
-            Print("❌ OnInit: Corrupted lines state (", DoubleToString(gvarValue, 10), "), resetting to default");
-            GlobalVariableSet(linesGvarName, inpShowLines ? 1.0 : 0.0);
-            g_linesVisible = inpShowLines;
+        int defaultMode = 0;
+        if(inpShowTHLabels) {
+            if(inpShowFractalTHs && inpShowStandardTHs) defaultMode = 3;
+            else if(inpShowFractalTHs) defaultMode = 1;
+            else if(inpShowStandardTHs) defaultMode = 2;
         }
-        if(!GlobalVariableTemp(linesGvarName)) {
-            Print("⚠️ OnInit: GlobalVariableTemp() failed for ", linesGvarName);
-        }
-    } else {
-        // First time - use input parameter
-        g_linesVisible = inpShowLines;
+        g_thLabelsMode = defaultMode;
+        g_thLabelsVisible = (g_thLabelsMode != 0);
     }
-    
-    // Validate all input parameters using modular validator
+    if(!inpShowTHLabels) {
+        g_thLabelsMode = 0;
+        g_thLabelsVisible = false;
+    }
+
     int validationResult = ValidateInputs();
-    if(validationResult != INIT_SUCCEEDED) {
-        return validationResult;
-    }
-    
-    // Enable Object Delete Events (Critical for TH3 cleanup)
+    if(validationResult != INIT_SUCCEEDED) return validationResult;
+
     ChartSetInteger(0, CHART_EVENT_OBJECT_DELETE, true);
-    
+    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
     ChartSetInteger(0, CHART_SHOW_GRID, false);
-    // ChartSetInteger(0, CHART_COLOR_BACKGROUND, clrLavender);
+    EventSetTimer(1);
     CheckArraySizes();
-    if(!UpdateHistoricalValues()) {Print("OnInit: UpdateHistoricalValues failed. Error: ", GetLastError()); return INIT_FAILED;}
-    g_initialized=true;
-    g_calculatedOnce=false;
-    g_dailyClosePriceForTH=GetPriceForPreviousDay(inpTHPriceType);
-    if(g_dailyClosePriceForTH==EMPTY_VALUE) {g_dailyClosePriceForTH=EMPTY_VALUE; Print("OnInit: GetPriceForPreviousDay failed, returning INIT_FAILED."); return INIT_FAILED;}
-    
-    // Check if custom price is saved in GlobalVariable (persistent with temp)
-    string symbolName = Symbol();
+
+    // Deferred init: skip heavy historical load on recent TF switch
+    bool deferHeavyInit = recentTimeframeSwitch;
+    if(!deferHeavyInit) {
+        if(!UpdateHistoricalValues()) {
+            _LOG_GATE_E Print("[E][GEN] OnInit: UpdateHistoricalValues failed. Error: ", GetLastError());
+            return INIT_FAILED;
+        }
+        g_initialized = true;
+    } else {
+        g_initialized = false;
+    }
+    g_calculatedOnce = false;
+    InitializeAdaptiveScaling();
+
+    g_dailyClosePriceForTH = GetPriceForPreviousDay(inpTHPriceType);
+    if(g_dailyClosePriceForTH == EMPTY_VALUE) {
+        _LOG_GATE_E Print("[E][GEN] OnInit: GetPriceForPreviousDay failed, returning INIT_FAILED.");
+        return INIT_FAILED;
+    }
+
+    string symbolName = GetCachedSymbol();
     string gvarName = "Biotak_CustomPrice_" + symbolName;
     string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
     int digits = Digits;
-    
-    // SECURITY FIX: Validate custom price input parameter
-    // Note: Cannot modify input parameter directly in MQL4
-    // Validation is done in InputValidator.mqh
+
+    // Validate custom price input
     double validatedCustomPrice = inpCustomTHStartPrice;
     if(validatedCustomPrice < 0.0) {
-        Print("❌ Invalid custom price (negative): ", validatedCustomPrice);
+        _LOG_GATE_E Print("[E][GEN] OnInit: Invalid custom price (negative): ", validatedCustomPrice);
         validatedCustomPrice = 0.0;
     }
     if(validatedCustomPrice > 1000000.0) {
-        Print("❌ Invalid custom price (too large): ", validatedCustomPrice);
+        _LOG_GATE_E Print("[E][GEN] OnInit: Invalid custom price (too large): ", validatedCustomPrice);
         validatedCustomPrice = 0.0;
     }
-    
-    // ═══════════════════════════════════════════════════════════════════
-    // Custom Price Priority Logic (OnInit) - SIMPLIFIED VERSION:
-    // 
-    // Key insight: Use ONLY override flag to determine source
-    // - override = true → user dragged/pressed C → use savedPrice
-    // - override = false → use settings (inpCustomTHStartPrice)
-    // 
-    // REASON_PARAMETERS resets override in OnDeinit
-    // REASON_CHARTCHANGE preserves override in OnDeinit
-    // 
-    // Priority:
-    // 1. If override AND savedPrice > 0 → use dragged/C price
-    // 2. If inpCustomTHStartPrice > 0 → use settings
-    // 3. If savedPrice > 0 (no override, no input) → restore saved
-    // 4. Default mode
-    // ═══════════════════════════════════════════════════════════════════
-    
+
     // Restore keyboard override flag
     g_customPriceKeyboardOverride = GlobalVariableCheck(overrideFlagName) ? (bool)GlobalVariableGet(overrideFlagName) : false;
-    
-    // Get saved price from GlobalVariable
     double savedPrice = GlobalVariableCheck(gvarName) ? GlobalVariableGet(gvarName) : 0.0;
-    
-    // Debug logging (only in DEBUG_BUILD - zero overhead in production)
+
     #ifdef ENABLE_DEBUG_LOGS
-    Print("=== Custom Price Debug (OnInit) ===");
-    Print("inpCustomTHStartPrice: ", inpCustomTHStartPrice);
-    Print("savedPrice: ", savedPrice);
-    Print("override: ", g_customPriceKeyboardOverride);
+    Print("[D][GEN] === Custom Price Debug (OnInit) ===");
+    Print("[D][GEN] inpCustomTHStartPrice: ", inpCustomTHStartPrice);
+    Print("[D][GEN] savedPrice: ", savedPrice);
+    Print("[D][GEN] override: ", g_customPriceKeyboardOverride);
     #endif
-    
-    // Priority logic - SIMPLIFIED
+
     if(g_customPriceKeyboardOverride && savedPrice > 0.0) {
-        // 1. User pressed C key or dragged line - PRESERVE across TF changes
         g_customTHStartPrice = savedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-        
         DEBUG_PRINTF("OnInit: Using keyboard/drag price (override): ", DoubleToString(g_customTHStartPrice, digits));
         CreateCustomPriceLine(g_customTHStartPrice, digits);
-        
     } else if(validatedCustomPrice > 0.0) {
-        // 2. User set custom price in settings - use it
         g_customTHStartPrice = validatedCustomPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-        g_customPriceKeyboardOverride = false; // Reset override
-        
-        // Save to GlobalVariables
+        g_customPriceKeyboardOverride = false;
         GlobalVariableSet(gvarName, g_customTHStartPrice);
         GlobalVariableSet(overrideFlagName, 0.0);
         GlobalVariableTemp(gvarName);
         GlobalVariableTemp(overrideFlagName);
-        
         DEBUG_PRINTF("OnInit: Using custom price from settings: ", DoubleToString(g_customTHStartPrice, digits));
         CreateCustomPriceLine(g_customTHStartPrice, digits);
-        
     } else if(savedPrice > 0.0) {
-        // 3. No input price set, but saved price exists - restore it
         g_customTHStartPrice = savedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("OnInit: Restored custom price from GlobalVariable: ", DoubleToString(g_customTHStartPrice, digits));
-        #endif
+        _LOG_GATE_I Print("[I][GEN] OnInit: Restored custom price from GlobalVariable: ", DoubleToString(g_customTHStartPrice, digits));
         CreateCustomPriceLine(g_customTHStartPrice, digits);
-        
     } else {
-        // 4. No custom price - use default
         g_customTHStartPrice = 0.0;
         g_thStartPointType = inpTHStartPointType;
         g_customPriceKeyboardOverride = false;
-        
-        // Clear GlobalVariables
-        if(GlobalVariableCheck(gvarName)) GlobalVariableDel(gvarName);
-        if(GlobalVariableCheck(overrideFlagName)) GlobalVariableDel(overrideFlagName);
-        
+        GlobalVariableDel(gvarName);
+        GlobalVariableDel(overrideFlagName);
         DEBUG_PRINT("OnInit: Using default mode (no custom price)");
     }
-    
-    g_redrawTHLevelsNeeded = true;
-    
-    // Initialize base price history system
-    InitializeBasePriceSystem();
 
-    // Restore timeframe lock state (persist across timeframe changes)
-    // PERFORMANCE: Use cached chartIdStr for all GlobalVariable operations
+    g_redrawTHLevelsNeeded = true;
+
+    // Base price init debounce: skip if recently initialized during TF switch
+    string baseInitStampGvar = "Biotak_BaseInit_" + chartIdStr;
+    bool shouldInitBasePrice = true;
+    if(deferHeavyInit && GlobalVariableCheck(baseInitStampGvar)) {
+        datetime lastBaseInit = (datetime)GlobalVariableGet(baseInitStampGvar);
+        if(initNow > 0 && lastBaseInit > 0 && (initNow - lastBaseInit) <= 120)
+            shouldInitBasePrice = false;
+    }
+    if(shouldInitBasePrice) {
+        InitializeBasePriceSystem();
+        if(initNow > 0) GlobalVariableSet(baseInitStampGvar, (double)initNow);
+    } else {
+        g_systemInitialized = false;
+    }
+
+    // Restore timeframe lock state
     string lockFlagName = "Biotak_LockTF_" + chartIdStr;
     if(GlobalVariableCheck(lockFlagName)) {
         g_timeframeLocked = (bool)GlobalVariableGet(lockFlagName);
-        GlobalVariableTemp(lockFlagName); // Ignore failure - not critical
+        GlobalVariableTemp(lockFlagName);
     }
     string lockPeriodName = "Biotak_LockTFPeriod_" + chartIdStr;
     if(GlobalVariableCheck(lockPeriodName)) {
         g_lockedPeriod = (int)GlobalVariableGet(lockPeriodName);
-        GlobalVariableTemp(lockPeriodName); // Ignore failure - not critical
+        GlobalVariableTemp(lockPeriodName);
     }
-    
-    // Restore step mode override state (persist across timeframe changes)
+
+    // Restore step mode with range validation (0..5)
     string stepModeGvarName = "Biotak_StepMode_" + chartIdStr;
     if(GlobalVariableCheck(stepModeGvarName)) {
-        g_stepModeOverride = (int)GlobalVariableGet(stepModeGvarName);
-        GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
+        int tempMode = (int)GlobalVariableGet(stepModeGvarName);
+        if(tempMode >= 0 && tempMode <= 5) {
+            g_stepModeOverride = tempMode;
+        } else {
+            _LOG_GATE_W Print("[W][GEN] OnInit: Corrupted StepMode (", tempMode, "), resetting.");
+            GlobalVariableDel(stepModeGvarName);
+            g_stepModeOverride = -1;
+        }
+        GlobalVariableTemp(stepModeGvarName);
     }
-    
-    // Restore Factor value override state (persist across timeframe changes)
-    // بازیابی مقدار فاکتور (پایدار در تغییر تایم‌فریم)
+
+    // Restore factor with validation (0 < val <= MAX_SAFE_FACTOR)
     string factorGvarName = "Biotak_Factor_" + chartIdStr;
     if(GlobalVariableCheck(factorGvarName)) {
-        g_factorValueOverride = GlobalVariableGet(factorGvarName);
-        GlobalVariableTemp(factorGvarName); // Ignore failure - not critical
+        double val = GlobalVariableGet(factorGvarName);
+        if(val > 0 && val <= MAX_SAFE_FACTOR) {
+            g_factorValueOverride = val;
+        } else {
+            _LOG_GATE_E Print("[E][GEN] OnInit: Invalid Factor (", val, "), resetting.");
+            GlobalVariableDel(factorGvarName);
+            g_factorValueOverride = 0.0;
+        }
+        GlobalVariableTemp(factorGvarName);
     } else {
-        // No saved override - reset to 0 (use settings)
         g_factorValueOverride = 0.0;
     }
-    
-    // Restore calculation basis override state (persist across timeframe changes)
-    // بازیابی وضعیت مبنای محاسبات (پایدار در تغییر تایم‌فریم)
-    string basisGvarName = "Biotak_CalcBasis_" + chartIdStr;
-    if(GlobalVariableCheck(basisGvarName)) {
-        g_calculationBasisOverride = (int)GlobalVariableGet(basisGvarName);
-        GlobalVariableTemp(basisGvarName); // Ignore failure - not critical
+    // Manual mode factor clamping
+    if(inpFactorMode == FACTOR_MODE_MANUAL) {
+        if(inpFactorValue <= 0 || inpFactorValue > MAX_SAFE_FACTOR) {
+            _LOG_GATE_E Print("[E][GEN] OnInit: Invalid inpFactorValue (", inpFactorValue, "), clamping to 50.0");
+            g_factorValueOverride = 50.0;
+        }
     }
-    
-    // Restore TH3 frequency override state (persist across timeframe changes)
-    // بازیابی وضعیت فرکانس TH3 (پایدار در تغییر تایم‌فریم)
+
+    // Restore TH3 frequency with dynamic max validation (binary subdivision)
     string freqGvarName = "Biotak_TH3Freq_" + chartIdStr;
     if(GlobalVariableCheck(freqGvarName)) {
         double restoredFreq = GlobalVariableGet(freqGvarName);
-        // Validate restored frequency (must be positive and reasonable)
-        if(restoredFreq > 0 && restoredFreq <= 100.0) {
-            g_th3FrequencyOverride = restoredFreq;
+        double maxFreq = GetFrequencyByIndex(MAX_TH3_FREQ_INDEX);
+        if(restoredFreq > 0 && restoredFreq <= maxFreq) {
+            g_th3FreqOverride = restoredFreq;
         } else {
-            // Invalid frequency - reset to default
-            g_th3FrequencyOverride = 0;
+            g_th3FreqOverride = 0;
             GlobalVariableDel(freqGvarName);
         }
         GlobalVariableTemp(freqGvarName);
     }
-    
     string indexGvarName = "Biotak_TH3FreqIdx_" + chartIdStr;
     if(GlobalVariableCheck(indexGvarName)) {
         int restoredIndex = (int)GlobalVariableGet(indexGvarName);
-        // Validate restored index (must be within array bounds)
-        if(restoredIndex >= 0 && restoredIndex < TH3_FREQUENCY_COUNT) {
-            g_th3FrequencyIndex = restoredIndex;
+        if(restoredIndex >= MIN_TH3_FREQ_INDEX && restoredIndex <= MAX_TH3_FREQ_INDEX) {
+            g_th3FreqIndex = restoredIndex;
         } else {
-            // Invalid index - reset to default frequency (28.125%)
-            g_th3FrequencyIndex = 16;
+            g_th3FreqIndex = DEFAULT_TH3_FREQ_INDEX;
             GlobalVariableDel(indexGvarName);
         }
         GlobalVariableTemp(indexGvarName);
     }
-    
-    // Initialize ATR cache system
-    // راه‌اندازی سیستم کش ATR
-    InitializeATRCache();
-    
-    // Update lock status label on chart (shows 🔒 TF when locked)
-    UpdateLockStatusLabel();
+    // Binary subdivision migration: sync index with saved frequency (old GM -> binary)
+    if(g_th3FreqOverride > 0) {
+        double expectedFreq = GetFrequencyByIndex(g_th3FreqIndex);
+        if(MathAbs(expectedFreq - g_th3FreqOverride) > 0.01) {
+            g_th3FreqIndex = FindNearestFreqIndex(g_th3FreqOverride);
+            g_th3FreqOverride = GetFrequencyByIndex(g_th3FreqIndex);
+            GlobalVariableSet(freqGvarName, g_th3FreqOverride);
+            GlobalVariableSet(indexGvarName, (double)g_th3FreqIndex);
+            _LOG_GATE_I Print("[I][GEN] OnInit: TH3 Freq migrated to binary subdivision: idx=", g_th3FreqIndex,
+                              " freq=", DoubleToString(g_th3FreqOverride, 4));
+        }
+    }
 
-    // Print build info (uses compile-time constants)
+    InitializeATRCache();
+
+    // ATR warmup debounce: skip if recently warmed up (within 90s)
+    if(inpShowATRLabels && !shouldBeHidden) {
+        datetime nowWarmup = TimeCurrent();
+        string warmupGvar = "Biotak_ATRWarmup_" + chartIdStr;
+        datetime lastWarmup = 0;
+        if(GlobalVariableCheck(warmupGvar)) {
+            lastWarmup = (datetime)GlobalVariableGet(warmupGvar);
+        }
+        if(lastWarmup <= 0 || nowWarmup <= 0 || (nowWarmup - lastWarmup) > 90) {
+            WarmupATRMultiTFCache();
+            if(nowWarmup > 0) GlobalVariableSet(warmupGvar, (double)nowWarmup);
+        }
+    }
+
+    UpdateLockStatusLabel();
     PrintBuildInfo();
-    
+
     // Check if TH3 objects need update (after settings change)
     string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + chartIdStr;
-    if(GlobalVariableCheck(th3UpdateFlag) && GlobalVariableGet(th3UpdateFlag) > 0)
-    {
-        // Update all existing TH3 objects with new settings
+    if(GlobalVariableCheck(th3UpdateFlag) && GlobalVariableGet(th3UpdateFlag) > 0) {
         UpdateAllTH3Objects();
-        
-        // Clear the flag
         GlobalVariableDel(th3UpdateFlag);
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("🔄 Updated all TH3 objects with new settings");
-        #endif
     }
-    
+
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ AUDIT COMPLETE: All critical memory leaks fixed");
-    Print("⚡ OPTIMIZED: API calls cached (Symbol, Digits, Point)");
-    Print("🧹 MEMORY: BasePriceManager cleanup added");
-    Print("🔧 BUILD: Debug/Production modes with compile-time optimization");
-    // Print("📊 MONITORING: PerformanceMonitor.mqh added for profiling"); // Removed
-    Print("🔧 FEATURES: Multiple step modes (TH, SS/LS, M, TP, Combo)");
-    Print("💾 PERSISTENT: GlobalVariableTemp for settings across restarts");
-    Print("To enable 'Chart Shift': Right-click chart > Chart Shift (or F11)");
+    Print("[D][GEN] OnInit complete: deferred=", deferHeavyInit, " hidden=", shouldBeHidden);
     #endif
-    
-    // ========================================
-    // Initialize Learning System
-    // مقداردهی اولیه سیستم یادگیری
-    // ========================================
-    InitializeLearningSystem();
-    
-    // ═══════════════════════════════════════════════════════════════════
-    // PHASE 3: SET FLAGS FOR HIDDEN STATE (objects will be created later)
-    // ═══════════════════════════════════════════════════════════════════
-    // CRITICAL FIX: Don't try to hide objects in OnInit - they don't exist yet!
-    // Objects are created in OnCalculate → RedrawAllObjects → DrawMainLevels
-    // We just set the flag here, and objects will be hidden when created
-    
+
+    // Hidden state: set flags (objects created later in OnCalculate/RedrawAllObjects)
     if(shouldBeHidden) {
-        // GOLD FIX: Set flag to prevent object creation/display
-        // Objects will check this flag when being created
-        g_redrawTHLevelsNeeded = false;  // Don't draw levels
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("🔒 OnInit: Indicator in HIDDEN state - objects will be hidden when created");
-        #endif
+        g_redrawTHLevelsNeeded = false;
     } else {
-        // Normal mode - objects will be created and shown
         g_redrawTHLevelsNeeded = true;
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("👁️ OnInit: Indicator VISIBLE - objects will be created normally");
-        #endif
     }
-    
+
     return INIT_SUCCEEDED;
 }
 
 // Helper function to create custom price horizontal line (DRY)
-void CreateCustomPriceLine(double price, int digits)
+bool CreateCustomPriceLine(double price, int digits, bool selected = false, 
+                           string tooltipSuffix = "Drag to adjust")
 {
-    ObjectDelete(0, g_customPriceHorizontalLineName);
-    if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, price)) {
-        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-        ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                      "📍 Custom Price: " + DoubleToString(price, digits) + " | Drag to adjust");
-        g_customPriceLineCreated = true;
+    if(ObjectFind(0, g_customPriceHorizontalLineName) < 0) {
+        if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, price)) {
+            _LOG_GATE_E Print("[E][GEN] Failed to create custom price line. Error: ", GetLastError());
+            g_customPriceLineCreated = false;
+            return false;
+        }
     } else {
-        Print("⚠️ Failed to create custom price line. Error: ", GetLastError());
-        g_customPriceLineCreated = false;
+        ObjectSetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, price);
     }
+    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
+    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
+    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
+    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, selected);
+    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+    ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
+                  "[PIN] Custom Price: " + DoubleToString(price, digits) + " | " + tooltipSuffix);
+    g_customPriceLineCreated = true;
+    return true;
 }
 
-//+------------------------------------------------------------------+
 //| Helper function to hide all TH objects (DRY)                     |
-//| تابع کمکی برای مخفی کردن همه اشیاء TH                            |
 //|                                                                  |
-//| GOLD FIX: Centralized hide logic to avoid code duplication      |
-//| Used by: OnInit, RedrawAllObjects, F key handler                |
-//| COVERS: TH levels, labels, zones, mode labels, custom price     |
+//| Centralized hide logic to avoid code duplication                 |
+//| Used by: OnInit, RedrawAllObjects, F key handler                 |
+//| COVERS: TH levels, labels, zones, mode labels, custom price      |
 //+------------------------------------------------------------------+
 void HideAllTHObjects()
 {
     int total = ObjectsTotal(0, -1, -1);
     int hiddenCount = 0;
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 1: Hide TH level objects (with prefix)
-    // OPTIMIZATION: Cache prefix and length to avoid repeated StringFind
-    // ═══════════════════════════════════════════════════════════════
     string cachedPrefix = inpObjectPrefix;
     int prefixLen = StringLen(cachedPrefix);
-    
+    // PERF: Pre-compute constants outside loop
+    long noPeriodsVal = OBJ_NO_PERIODS;
+    ushort prefixFirstChar = StringGetCharacter(cachedPrefix, 0);
     for(int i = total - 1; i >= 0; i--)
     {
         string objName = ObjectName(0, i, -1, -1);
-        
-        // OPTIMIZED: Use StringSubstr instead of StringFind for faster prefix check
+        // PERF: Quick first-char rejection before expensive string comparison
+        if(StringGetCharacter(objName, 0) != prefixFirstChar) continue;
         if(StringLen(objName) >= prefixLen && StringSubstr(objName, 0, prefixLen) == cachedPrefix)
         {
-            if(ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
-                hiddenCount++;
-            }
+            ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, noPeriodsVal);
+            hiddenCount++;
         }
-        // TH3 objects remain visible (user drawings should persist)
     }
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 2: Hide mode labels (no prefix)
-    // ═══════════════════════════════════════════════════════════════
-    // GOLD FIX: These labels don't have prefix, hide them separately
-    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
-        ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-        hiddenCount++;
-    }
-    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
-        ObjectSetInteger(0, g_basisModeLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-        hiddenCount++;
-    }
-    if(ObjectFind(0, g_factorLabelName) >= 0) {
-        ObjectSetInteger(0, g_factorLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-        hiddenCount++;
-    }
-    if(ObjectFind(0, g_frequencyLabelName) >= 0) {
-        ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-        hiddenCount++;
-    }
-    if(ObjectFind(0, g_lockStatusLabelName) >= 0) {
-        ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-        hiddenCount++;
-    }
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 3: Hide custom price line (no prefix)
-    // ═══════════════════════════════════════════════════════════════
-    if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
-        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-        hiddenCount++;
-    }
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    static datetime s_lastHideLog = 0;
-    datetime currentTime = TimeGMT();
-    // Throttle logging to once per 5 seconds
-    if(currentTime - s_lastHideLog > 5) {
-        Print("🔒 HideAllTHObjects: Hidden ", hiddenCount, " objects (levels + labels + custom price)");
-        s_lastHideLog = currentTime;
-    }
-    #endif
+    // PERF: Batch special label hide - ObjectSetInteger is no-op if object doesn't exist
+    ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_TIMEFRAMES, noPeriodsVal);
+    ObjectSetInteger(0, g_factorLabelName, OBJPROP_TIMEFRAMES, noPeriodsVal);
+    ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_TIMEFRAMES, noPeriodsVal);
+    ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_TIMEFRAMES, noPeriodsVal);
+    if(g_customPriceLineCreated)
+        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_TIMEFRAMES, noPeriodsVal);
+    // NOTE: ABCD pattern objects are NOT hidden by F key
 }
 
 // Helper function to clean up custom price selection objects
@@ -476,12 +376,12 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
     // If resetGlobalVars is true, also delete the global variable and reset keyboard override
     if (resetGlobalVars) {
         // OPTIMIZATION: Use Symbol() directly here since this is cleanup code (not in a loop)
-        string symbolName = Symbol();
+        string symbolName = GetCachedSymbol();
         string gvarName = "Biotak_CustomPrice_" + symbolName;
         string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
-        if(GlobalVariableCheck(gvarName)) {
-            GlobalVariableDel(gvarName);
-        }
+        // Direct delete (safe if not found)
+        GlobalVariableDel(gvarName);
+
         if(GlobalVariableCheck(overrideFlagName)) {
             GlobalVariableDel(overrideFlagName);
         }
@@ -491,170 +391,99 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
     }
 }
 
+//+------------------------------------------------------------------+
+//| OnDeinit Handler - cleanup and state persistence (matching MT5)  |
+//+------------------------------------------------------------------+
 void OnDeinitHandler(const int reason) {
-    // OPTIMIZATION: Comprehensive memory cleanup
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("🧹 Starting cleanup - Reason: ", reason);
-    #endif
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 1: Stop Timer (if active)
-    // ═══════════════════════════════════════════════════════════════
+    DEBUG_PRINT("Starting cleanup");
+    // Save TF-switch timestamp for deferred init debounce
+    if(reason == REASON_CHARTCHANGE || reason == REASON_PARAMETERS) {
+        string tfSwitchStampGvar = "Biotak_LastTFSwitch_" + GetCachedChartIdStr();
+        datetime nowSwitch = TimeCurrent();
+        if(nowSwitch > 0) GlobalVariableSet(tfSwitchStampGvar, (double)nowSwitch);
+    }
+
+    ReleaseATRHandle();
     EventKillTimer();
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 2: Delete ALL Labels (with and without prefix)
-    // ═══════════════════════════════════════════════════════════════
-    // Delete mode labels (no prefix)
-    if(ObjectFind(0, g_stepModeLabelName) >= 0) {
-        ObjectDelete(0, g_stepModeLabelName);
-    }
-    if(ObjectFind(0, g_basisModeLabelName) >= 0) {
-        ObjectDelete(0, g_basisModeLabelName);
-    }
-    if(ObjectFind(0, g_factorLabelName) >= 0) {
-        ObjectDelete(0, g_factorLabelName);
-    }
-    if(ObjectFind(0, g_frequencyLabelName) >= 0) {
-        ObjectDelete(0, g_frequencyLabelName);
-    }
-    if(ObjectFind(0, g_lockStatusLabelName) >= 0) {
-        ObjectDelete(0, g_lockStatusLabelName);
-    }
-    
-    // Delete custom price line (no prefix)
-    if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0) {
-        ObjectDelete(0, g_customPriceHorizontalLineName);
-    }
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 3: Handle different deinit reasons
-    // ═══════════════════════════════════════════════════════════════
-    // IMPORTANT: Only delete global variable if indicator is being REMOVED
-    // NOT when terminal closes, timeframe changes, or parameters change!
+
+    // PERF: ObjectDelete is safe to call on non-existent objects (returns false, no error)
+    // Eliminates ObjectFind syscalls
+    ObjectDelete(0, g_stepModeLabelName);
+    ObjectDelete(0, g_factorLabelName);
+    ObjectDelete(0, g_th3FreqLabelName);
+    ObjectDelete(0, g_lockStatusLabelName);
+    ObjectDelete(0, g_customPriceHorizontalLineName);
+
     if(reason == REASON_REMOVE)
     {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("🗑️ Indicator removed - cleaning all GlobalVariables");
-        #endif
-        // Use comprehensive cleanup function
+        DEBUG_PRINT("Indicator removed - cleaning all GlobalVariables");
         CleanupAllGlobalVariables();
-        
-        // Delete all chart objects with prefix (only on removal)
-        ObjectsDeleteAll(0, inpObjectPrefix);
+        DeleteAllIndicatorObjects(true);
         ObjectsDeleteAll(0, "TH3_Structure_");
-        
-        // Delete all zone objects from all modes
-        ObjectsDeleteAll(0, inpObjectPrefix + "SSLS_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "M_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "TP_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "Combo_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "Factor_Zone_", -1, -1);
+        ObjectsDeleteAll(0, TH3_PATTERN_PREFIX);  // Clean up AB=CD pattern objects
+        ObjectsDeleteAll(0, TH3_TEMP_PREFIX);     // Clean up any temp drawing objects
     }
     else if(reason == REASON_PARAMETERS)
     {
-        // User opened settings and clicked OK - reset ALL override flags
-        // This means user wants to use settings values (even if same as before)
-        string symbolName = Symbol();
-        
-        // PERFORMANCE: Use cached ChartID string for all GlobalVariable operations
+        // Clear all ATR and TH labels to apply new settings
+        string currentTFStr = IntegerToString(GetCachedPeriod());
+        string uniquePrefix = inpObjectPrefix + "TF" + currentTFStr + "_";
+        string tfLabels[] = {"M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"};
+
+        // Delete ATR labels
+        ObjectDelete(0, uniquePrefix + "ATR_Title");
+        for(int i = 0; i < ArraySize(tfLabels); i++) {
+            ObjectDelete(0, uniquePrefix + "ATR_" + tfLabels[i]);
+            ObjectDelete(0, uniquePrefix + "ATR_Steps_" + tfLabels[i]);
+            ObjectDelete(0, uniquePrefix + "ATR_Targets_" + tfLabels[i]);
+        }
+
+        // Delete TH labels
+        ObjectDelete(0, inpObjectPrefix + "TH_Title");
+        for(int i = 0; i < ArraySize(tfLabels); i++) {
+            ObjectDelete(0, inpObjectPrefix + "TH_" + tfLabels[i]);
+            ObjectDelete(0, inpObjectPrefix + "TH_Steps_" + tfLabels[i]);
+            ObjectDelete(0, inpObjectPrefix + "TH_Targets_" + tfLabels[i]);
+        }
+
+        string symbolName = GetCachedSymbol();
         string chartIdStrLocal = GetCachedChartIdStr();
-        
-        // Reset Custom Price override
         string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
-        if(GlobalVariableCheck(overrideFlagName)) {
-            GlobalVariableSet(overrideFlagName, 0.0);
-        }
-        
-        // Reset Factor override (keyboard +/- keys)
+        GlobalVariableSet(overrideFlagName, 0.0);
         string factorGvarName = "Biotak_Factor_" + chartIdStrLocal;
-        if(GlobalVariableCheck(factorGvarName)) {
-            GlobalVariableDel(factorGvarName);
-        }
-        g_factorValueOverride = 0.0;  // Clear in-memory override
-        
-        // Reset Lines visibility override (keyboard L key)
+        GlobalVariableDel(factorGvarName);
+        g_factorValueOverride = 0.0;
         string linesGvarName = "Biotak_LinesVisible_" + chartIdStrLocal;
-        if(GlobalVariableCheck(linesGvarName)) {
-            GlobalVariableDel(linesGvarName);
-        }
-        // Note: g_linesVisible will be reset to inpShowLines in OnInit
-        
-        // Set flag to update TH3 objects in OnInit
+        GlobalVariableDel(linesGvarName);
+        // ATR labels hotkey override should not survive parameter changes
+        string atrLabelsGvarName = "Biotak_ATRLabels_" + chartIdStrLocal;
+        GlobalVariableDel(atrLabelsGvarName);
+        // TH labels hotkey override should not survive parameter changes
+        string thLabelsGvarNameLocal = "Biotak_THLabels_" + chartIdStrLocal;
+        GlobalVariableDel(thLabelsGvarNameLocal);
         string th3UpdateFlag = "Biotak_TH3_NeedsUpdate_" + chartIdStrLocal;
         GlobalVariableSet(th3UpdateFlag, 1.0);
         GlobalVariableTemp(th3UpdateFlag);
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("💾 OnDeinit (REASON_PARAMETERS) - reset overrides, settings will take priority");
-        #endif
-        
-        // Delete TH levels but keep TH3 structures (user drawings should persist)
-        ObjectsDeleteAll(0, inpObjectPrefix);
-        
-        // Delete all zone objects from all modes
-        ObjectsDeleteAll(0, inpObjectPrefix + "SSLS_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "M_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "TP_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "Combo_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "Factor_Zone_", -1, -1);
+        DEBUG_PRINT("OnDeinit (REASON_PARAMETERS) - reset overrides");
+        DeleteAllIndicatorObjects(false);
     }
     else
     {
-        // Keep the global variables for persistence (timeframe change, terminal close)
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("💾 OnDeinit (reason=", reason, ") - keeping persistent data for next session");
-        #endif
-        
-        // Delete TH levels but keep TH3 structures (user drawings should persist)
-        ObjectsDeleteAll(0, inpObjectPrefix);
-        
-        // Delete all zone objects from all modes
-        ObjectsDeleteAll(0, inpObjectPrefix + "SSLS_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "M_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "TP_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "Combo_Zone_", -1, -1);
-        ObjectsDeleteAll(0, inpObjectPrefix + "Factor_Zone_", -1, -1);
+        DEBUG_PRINTF("OnDeinit (reason=", reason);
+        DeleteAllIndicatorObjects(false);
     }
 
-    // Clean up custom price selection objects (force delete the line)
     CleanupCustomPriceObjects(false, true);
-    
-    // Clear any comment
+    // FIX: Force ChartRedraw after cleanup so deleted objects disappear immediately
+    if(reason != REASON_REMOVE) ChartRedraw();
     Comment("");
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 4: Free all dynamic arrays to prevent memory leaks
-    // ═══════════════════════════════════════════════════════════════
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("🧹 Freeing arrays...");
-    #endif
-    ArrayFree(g_thCache);
+    DEBUG_PRINT("Freeing arrays...");
     ArrayFree(g_storedTHs);
     ArrayFree(g_labelPositions);
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 5: Cleanup all managers to prevent memory leaks
-    // ═══════════════════════════════════════════════════════════════
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("🧹 Cleaning up managers...");
-    #endif
-    
-    // Cleanup BasePriceManager
+    DEBUG_PRINT("Cleaning up managers...");
     CleanupBasePriceManager();
-    
-    // Cleanup ATR cache
     CleanupATRCache();
-    
-    // Cleanup ObjectCountManager
     CleanupObjectCountManager();
-    
-    // Cleanup Learning System
-    CleanupLearningSystem();
-    
-    // ═══════════════════════════════════════════════════════════════
-    // PHASE 6: Reset all global state variables
-    // ═══════════════════════════════════════════════════════════════
     g_initialized = false;
     g_calculatedOnce = false;
     g_redrawTHLevelsNeeded = true;
@@ -666,202 +495,128 @@ void OnDeinitHandler(const int reason) {
     g_dailyClosePriceForTH = EMPTY_VALUE;
     g_objectCountLast = 0;
     g_lastObjectCleanup = 0;
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ Cleanup completed successfully - All resources freed");
-    #endif
+    DEBUG_PRINT("Cleanup completed successfully");
 }
 
 //+------------------------------------------------------------------+
 //| Clear all level objects from all modes (OPTIMIZED + SAFE)       |
-//| پاک کردن تمام سطوح از همه مودها برای جلوگیری از تداخل           |
+//| Ù¾Ø§Ú© Ú©Ø±Ø¯Ù† ØªÙ…Ø§Ù… Ø³Ø·ÙˆØ­ Ø§Ø² Ù‡Ù…Ù‡ Ù…ÙˆØ¯Ù‡Ø§ Ø¨Ø±Ø§ÛŒ Ø¬Ù„ÙˆÚ¯ÛŒØ±ÛŒ Ø§Ø² ØªØ¯Ø§Ø®Ù„           |
 //| CRITICAL FIX: Added error handling and retry logic              |
 //+------------------------------------------------------------------+
-void ClearAllLevels(const string objectPrefix)
+//| Clear all level objects from all modes (OPTIMIZED + SAFE)       |
+//| Uses suffix registries for maintainable bulk deletion           |
+//+------------------------------------------------------------------+
+void ClearAllLevels(const string objectPrefix, bool clearZones = true)
 {
-    // OPTIMIZATION: Instead of iterating all objects, use ObjectsDeleteAll with prefix
-    // This is much faster than checking each object individually
-    // Delete all level objects from all modes to prevent overlapping when switching modes
-    
-    // CRITICAL FIX: Track deletion statistics for error recovery
-    int totalDeleted = 0;
-    int totalFailed = 0;
-    
-    // Log clearing (throttled) - DEBUG only
+    if(StringLen(objectPrefix) == 0) return;
+
     #ifdef ENABLE_DEBUG_LOGS
     static datetime s_lastClearLog = 0;
     if(TimeCurrent() - s_lastClearLog > 5) {
-        Print("[MT4] 🧹 CLEARING ALL LEVELS with prefix: ", objectPrefix);
+        Print("[D][GEN] [MT4] [CLEAN] CLEARING ALL LEVELS with prefix: ", objectPrefix);
         s_lastClearLog = TimeCurrent();
     }
     #endif
-    
-    // CRITICAL FIX: Define all prefixes in array for systematic deletion
-    string prefixes[];
-    ArrayResize(prefixes, 24);
-    prefixes[0] = objectPrefix + "SSLS_";
-    prefixes[1] = objectPrefix + "M_";
-    prefixes[2] = objectPrefix + "MLabel_";
-    prefixes[3] = objectPrefix + "MEq_";
-    prefixes[4] = objectPrefix + "MEqLabel_";
-    prefixes[5] = objectPrefix + "TP_";
-    prefixes[6] = objectPrefix + "Combo_";
-    prefixes[7] = objectPrefix + "SharedPattern_";
-    prefixes[8] = objectPrefix + "TH_Level_";
-    prefixes[9] = objectPrefix + "S_";
-    prefixes[10] = objectPrefix + "TriggerTH_Up_";
-    prefixes[11] = objectPrefix + "TriggerTH_Down_";
-    prefixes[12] = objectPrefix + "StructureLevel1_Up_";
-    prefixes[13] = objectPrefix + "StructureLevel1_Down_";
-    prefixes[14] = objectPrefix + "StructureLevel2_Up_";
-    prefixes[15] = objectPrefix + "StructureLevel2_Down_";
-    prefixes[16] = objectPrefix + "StructureLevel3_Up_";
-    prefixes[17] = objectPrefix + "StructureLevel3_Down_";
-    prefixes[18] = objectPrefix + "StructureLevel4_Up_";
-    prefixes[19] = objectPrefix + "StructureLevel4_Down_";
-    prefixes[20] = objectPrefix + "StructureLevel5_Up_";
-    prefixes[21] = objectPrefix + "StructureLevel5_Down_";
-    prefixes[22] = objectPrefix + "Mid";
-    prefixes[23] = objectPrefix + "Factor_";
-    
-    // GOLD FIX v3: Enhanced array safety with bounds checking
-    int prefixCount = ArraySize(prefixes);
-    
-    // CRITICAL: Validate array size before processing
-    if(prefixCount > MAX_PREFIX_COUNT) {
-        Print("❌ CRITICAL: Prefix count (", prefixCount, ") exceeds MAX_PREFIX_COUNT (", MAX_PREFIX_COUNT, ")");
-        prefixCount = MAX_PREFIX_COUNT;
+
+    // PERF: Use ObjectsDeleteAll with prefix+suffix for native bulk deletion.
+    // Each ObjectsDeleteAll is a single native call that matches by prefix internally.
+    static string ZONE_SUFFIXES[];
+    static string LEVEL_SUFFIXES[];
+    static string LEGACY_SUFFIXES[];
+    static bool s_suffixInit = false;
+    if(!s_suffixInit) {
+        int zoneCount = 0;
+        int levelCount = 0;
+        GetAllZoneSuffixes(ZONE_SUFFIXES, zoneCount);
+        GetAllLevelSuffixes(LEVEL_SUFFIXES, levelCount);
+
+        // Legacy suffixes for backward compatibility
+        ArrayResize(LEGACY_SUFFIXES, 18);
+        int k = 0;
+        LEGACY_SUFFIXES[k++] = "MLabel_";
+        LEGACY_SUFFIXES[k++] = "MEqLabel_";
+        LEGACY_SUFFIXES[k++] = "SharedPattern_";
+        LEGACY_SUFFIXES[k++] = "TH_Level_";
+        LEGACY_SUFFIXES[k++] = "S_";
+        LEGACY_SUFFIXES[k++] = "TriggerTH_Up_";
+        LEGACY_SUFFIXES[k++] = "TriggerTH_Down_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel1_Up_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel1_Down_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel2_Up_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel2_Down_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel3_Up_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel3_Down_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel4_Up_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel4_Down_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel5_Up_";
+        LEGACY_SUFFIXES[k++] = "StructureLevel5_Down_";
+        LEGACY_SUFFIXES[k++] = "Mid";
+        s_suffixInit = true;
     }
-    
-    // CRITICAL FIX: Delete with error handling
-    for(int i = 0; i < prefixCount; i++) {
-        int result = ObjectsDeleteAll(0, prefixes[i], -1, -1);
-        
-        if(result >= 0) {
-            totalDeleted += result;
-        } else {
-            totalFailed++;
-            int error = GetLastError();
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ ClearAllLevels: Failed to delete prefix '", prefixes[i], "' - Error: ", error);
-            #endif
-            
-            // CRITICAL FIX: Retry once on failure
-            ResetLastError();
-            Sleep(10); // Brief pause before retry
-            result = ObjectsDeleteAll(0, prefixes[i], -1, -1);
-            if(result >= 0) {
-                totalDeleted += result;
-                totalFailed--; // Retry succeeded
-            }
+
+    g_suppressDeleteEvents = true;
+    int totalDeleted = 0;
+
+    // Delete zone objects (only if clearZones is true)
+    if(clearZones) {
+        for(int z = 0; z < ArraySize(ZONE_SUFFIXES); z++) {
+            totalDeleted += ObjectsDeleteAll(0, objectPrefix + ZONE_SUFFIXES[z]);
         }
     }
-    
-    // Delete zone objects separately
-    string zonePrefixes[];
-    ArrayResize(zonePrefixes, 5);
-    zonePrefixes[0] = objectPrefix + "SSLS_Zone_";
-    zonePrefixes[1] = objectPrefix + "M_Zone_";
-    zonePrefixes[2] = objectPrefix + "TP_Zone_";
-    zonePrefixes[3] = objectPrefix + "Combo_Zone_";
-    zonePrefixes[4] = objectPrefix + "Factor_Zone_";
-    
-    // PERFORMANCE: Cache ArraySize before loop
-    int zonePrefixCount = ArraySize(zonePrefixes);
-    for(int i = 0; i < zonePrefixCount; i++) {
-        int result = ObjectsDeleteAll(0, zonePrefixes[i], -1, -1);
-        if(result >= 0) {
-            totalDeleted += result;
-        } else {
-            totalFailed++;
-        }
+
+    // Delete level objects (pipeline suffixes)
+    for(int s = 0; s < ArraySize(LEVEL_SUFFIXES); s++) {
+        totalDeleted += ObjectsDeleteAll(0, objectPrefix + LEVEL_SUFFIXES[s]);
     }
-    
+
+    // Delete legacy objects
+    for(int l = 0; l < ArraySize(LEGACY_SUFFIXES); l++) {
+        if(!clearZones && LEGACY_SUFFIXES[l] == "TH_Level_") continue;
+        totalDeleted += ObjectsDeleteAll(0, objectPrefix + LEGACY_SUFFIXES[l]);
+    }
+
+    g_suppressDeleteEvents = false;
+
     #ifdef ENABLE_DEBUG_LOGS
-    if(totalDeleted > 0 || totalFailed > 0) {
-        Print("✅ ClearAllLevels: Deleted=", totalDeleted, ", Failed=", totalFailed);
+    if(totalDeleted > 0) {
+        Print("[D][GEN] ClearAllLevels PERF: Deleted ", totalDeleted, " objects via bulk delete");
     }
     #endif
-    
-    // CRITICAL FIX: If too many failures, force manual cleanup
-    if(totalFailed > 5) {
-        Print("⚠️ WARNING: Multiple deletion failures (", totalFailed, ") - forcing manual cleanup");
-        int total = ObjectsTotal(0, -1, -1);
-        for(int i = total - 1; i >= 0; i--) {
-            string name = ObjectName(0, i, -1, -1);
-            if(StringFind(name, objectPrefix) == 0) {
-                ObjectDelete(0, name);
+
+    // PERF: Invalidate matching cache entries
+    if(g_objectCacheSize > 0) {
+        int prefixLen = StringLen(objectPrefix);
+        int invalidated = 0;
+        for(int i = 0; i < CACHE_HASH_BUCKETS; i++) {
+            if(!g_objectCacheHash[i].occupied) continue;
+            if(StringGetCharacter(g_objectCacheHash[i].name, 0) != StringGetCharacter(objectPrefix, 0)) continue;
+            if(StringLen(g_objectCacheHash[i].name) >= prefixLen &&
+               StringSubstr(g_objectCacheHash[i].name, 0, prefixLen) == objectPrefix) {
+                g_objectCacheHash[i].name = "";
+                g_objectCacheHash[i].occupied = false;
+                g_objectCacheHash[i].deleted = true;
+                g_objectCacheHash[i].lastAccess = 0;
+                g_objectCacheSize--;
+                invalidated++;
+                if(g_objectCacheSize == 0) break;
             }
         }
     }
+
+    InvalidateObjectCountCache();
 }
 
-//+------------------------------------------------------------------+
-//| Get adaptive level counts based on start point type             |
+//| Get adaptive level counts (matching MT5: simple single inpMaxLevels) |
 //+------------------------------------------------------------------+
 void GetAdaptiveLevelCounts(int &maxAbove, int &maxBelow)
 {
-    // Adaptive level counts based on start point type:
-    // - Custom Price: User-defined (default 20 levels) - focused view around custom price
-    // - Historical High/Low/Midpoint: Up to MAX_SAFE_LEVELS (2000) for full historical range
-    
-    // Trigger Level Multiplier: When Trigger Levels are enabled, multiply level count by 3
-    // This provides more granular levels when viewing trigger-level detail
-    int triggerMultiplier = IsTriggerLevelsEnabled() ? 3 : 1;
-    
-    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-        // Custom price mode: Use user-defined level count
-        // Apply trigger multiplier when trigger levels are enabled
-        int baseLevels = inpCustomPriceMaxLevels * triggerMultiplier;
-        
-        // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
-        maxAbove = (baseLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : baseLevels;
-        maxBelow = (baseLevels > MAX_SAFE_LEVELS) ? MAX_SAFE_LEVELS : baseLevels;
-        
-        // Additional safety: Minimum 1 level, maximum MAX_SAFE_LEVELS
-        if(maxAbove < 1) maxAbove = 1;
-        if(maxBelow < 1) maxBelow = 1;
-        
-        // Custom Price Mode: Using user-defined level count
-    } else {
-        // Historical modes: Use input parameters with safety limits
-        // Apply trigger multiplier when trigger levels are enabled
-        maxAbove = inpMaxTHLevelsAbove * triggerMultiplier;
-        maxBelow = inpMaxTHLevelsBelow * triggerMultiplier;
-        
-        // Safety: Limit to MAX_SAFE_LEVELS to prevent performance issues
-        if(maxAbove > MAX_SAFE_LEVELS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ WARNING: Level count (", maxAbove, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
-            #endif
-            maxAbove = MAX_SAFE_LEVELS;
-        }
-        if(maxBelow > MAX_SAFE_LEVELS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ WARNING: Level count (", maxBelow, ") exceeds MAX_SAFE_LEVELS. Limited to ", MAX_SAFE_LEVELS);
-            #endif
-            maxBelow = MAX_SAFE_LEVELS;
-        }
-        
-        // Safety: Minimum 1 level
-        if(maxAbove < 1) maxAbove = 1;
-        if(maxBelow < 1) maxBelow = 1;
-        
-        // Historical Mode: Using input parameter level counts
-    }
+    maxAbove = inpMaxLevels;
+    maxBelow = inpMaxLevels;
+    if(maxAbove > MAX_SAFE_LEVELS) maxAbove = MAX_SAFE_LEVELS;
+    if(maxBelow > MAX_SAFE_LEVELS) maxBelow = MAX_SAFE_LEVELS;
+    if(maxAbove < 1) maxAbove = 1;
+    if(maxBelow < 1) maxBelow = 1;
 }
-
-//+------------------------------------------------------------------+
-//| Get Current Calculation Basis (respects keyboard override)       |
-//| دریافت مبنای محاسبات فعلی (با احترام به override کیبورد)         |
-//+------------------------------------------------------------------+
-ENUM_CALCULATION_BASIS GetCurrentCalculationBasis() {
-    if(g_calculationBasisOverride >= 0) {
-        return (ENUM_CALCULATION_BASIS)g_calculationBasisOverride;
-    }
-    return inpCalculationBasis;
-}
-
 //+------------------------------------------------------------------+
 //| Helper structure to hold common calculation values              |
 //| All values are in PRICE units (matching MotiveWave)             |
@@ -877,138 +632,108 @@ struct StepCalculationData {
     double midpointPrice;        // Start point price
     int maxLevelsAbove;          // Adaptive max levels above
     int maxLevelsBelow;          // Adaptive max levels below
-    bool isATRBasis;             // True if using ATR basis
 };
 
-//+------------------------------------------------------------------+
 //| Calculate common values used across all step modes              |
-//| Supports both TH_BASIS and ATR_BASIS (matching Java)            |
+//| TH-based only (ATR basis removed, matching MT5)                |
 //+------------------------------------------------------------------+
 bool CalculateCommonStepData(const double dailyClosePrice, StepCalculationData &data)
 {
     if(dailyClosePrice <= 0) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("CalculateCommonStepData: Invalid daily close price");
+        Print("[E][GEN] CalculateCommonStepData: Invalid daily close price");
         #endif
         return false;
     }
-    
+
     // OPTIMIZATION: Cache calculation results
     static StepCalculationData s_cachedData;
     static double s_lastDailyClose = 0;
-    static ENUM_CALCULATION_BASIS s_lastBasis = -1;
     static string s_lastTF = "";
     static int s_lastStartPointType = -1;
     static double s_lastCustomPrice = 0;
-    
+    static int s_lastMaxAbove = 0;
+    static int s_lastMaxBelow = 0;
+    static double s_lastScalingFactor = 1.0;
+
     string currentTF = GetFractalTimeframeForCurrent();
-    ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
-    
-    if(dailyClosePrice == s_lastDailyClose && 
-       currentBasis == s_lastBasis && 
+    double currentScalingFactor = GetCurrentScalingFactor();
+
+    if(dailyClosePrice == s_lastDailyClose &&
        currentTF == s_lastTF &&
        g_thStartPointType == s_lastStartPointType &&
        (g_thStartPointType != TH_START_POINT_CUSTOM_PRICE || g_customTHStartPrice == s_lastCustomPrice) &&
+       inpMaxLevels == s_lastMaxAbove &&
+       inpMaxLevels == s_lastMaxBelow &&
+       MathAbs(currentScalingFactor - s_lastScalingFactor) < EPSILON_GENERAL &&
        s_lastDailyClose != 0) {
         data = s_cachedData;
         return true;
     }
 
-    // Get current calculation basis
-    data.isATRBasis = (currentBasis == CALC_BASIS_ATR);
-    
     // OPTIMIZATION: Use global Digits instead of MarketInfo call
     int digits = Digits;
-    
-    if(data.isATRBasis) {
-        //=============================================================
-        // ATR_BASIS: Use Weighted ATR for calculations
-        // مبنای ATR: استفاده از ATR وزن‌دار برای محاسبات
-        //=============================================================
-        
-        // Calculate ATR-based values
-        CalculateATRFractalValues(data.structureValue, data.patternValue, data.triggerValue);
-        data.thValue = data.structureValue;  // For ATR, TH = Structure = Weighted ATR
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        static datetime s_lastATRDebugLogTime = 0;
-        datetime currentDebugTime = TimeCurrent();
-        if(currentDebugTime - s_lastATRDebugLogTime > 300) {
-            Print("========== MT4 ATR_BASIS CALCULATION ==========");
-            Print("Calculation Basis: ATR (Actual)");
-            Print("Weighted ATR (Structure): ", DoubleToString(data.structureValue, 10));
-            Print("Pattern Value (0.5×ATR): ", DoubleToString(data.patternValue, 10));
-            Print("Trigger Value (0.25×ATR): ", DoubleToString(data.triggerValue, 10));
-            Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
-            Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
-            Print("================================================");
-            s_lastATRDebugLogTime = currentDebugTime;
-        }
-        #endif
-        
-    } else {
-        //=============================================================
-        // TH_BASIS: Use TH formula for calculations (default)
-        // مبنای TH: استفاده از فرمول TH برای محاسبات (پیش‌فرض)
-        //=============================================================
-        
-        // Calculate TH in PRICE units directly (matching MotiveWave)
-        double timeframePercentage = GetTimeframeTH();
-        
-        // Use CalculateTH which returns price units, NOT CalculateTHPoints
-        data.thValue = CalculateTH(dailyClosePrice, digits, timeframePercentage);
-        CalculateFractalValues(data.thValue, data.structureValue, data.patternValue, data.triggerValue);
-        
-        #ifdef ENABLE_DEBUG_LOGS
-        static datetime s_lastTHDebugLogTime = 0;
-        datetime currentDebugTime = TimeCurrent();
-        if(currentDebugTime - s_lastTHDebugLogTime > 300) {
-            Print("========== MT4 TH_BASIS CALCULATION ==========");
-            Print("Calculation Basis: TH (Theoretical)");
-            Print("Base Price (dailyClosePrice): ", DoubleToString(dailyClosePrice, 10));
-            Print("Timeframe Percentage: ", DoubleToString(timeframePercentage, 10));
-            Print("TH Value (price units): ", DoubleToString(data.thValue, 10));
-            Print("Structure Value: ", DoubleToString(data.structureValue, 10));
-            Print("Pattern Value: ", DoubleToString(data.patternValue, 10));
-            Print("Trigger Value: ", DoubleToString(data.triggerValue, 10));
-            Print("SS (1.5 × Structure): ", DoubleToString(data.structureValue * 1.5, 10));
-            Print("LS (2.0 × Structure): ", DoubleToString(data.structureValue * 2.0, 10));
-            Print("==============================================");
-            s_lastTHDebugLogTime = currentDebugTime;
-        }
-        #endif
+
+    // TH-based step calculations
+    double timeframePercentage = GetTimeframeTH();
+    data.thValue = CalculateTH(dailyClosePrice, digits, timeframePercentage);
+
+    // Apply ATR Adaptive Scaling to TH value
+    // This preserves the fractal 2x ratio since the same factor scales all levels uniformly
+    data.thValue = GetAdaptedStepSize(data.thValue);
+
+    CalculateFractalValues(data.thValue, data.structureValue, data.patternValue, data.triggerValue);
+
+    #ifdef ENABLE_DEBUG_LOGS
+    static datetime s_lastTHDebugLogTime = 0;
+    datetime currentDebugTime = TimeCurrent();
+    if(currentDebugTime - s_lastTHDebugLogTime > 300) {
+        Print("[D][GEN] ========== MT4 TH_BASIS CALCULATION ==========");
+        Print("[D][GEN] Calculation Basis: TH (Theoretical)");
+        Print("[D][GEN] Base Price (dailyClosePrice): ", DoubleToString(dailyClosePrice, 10));
+        Print("[D][GEN] Timeframe Percentage: ", DoubleToString(timeframePercentage, 10));
+        Print("[D][GEN] TH Value (price units): ", DoubleToString(data.thValue, 10));
+        Print("[D][GEN] Structure Value: ", DoubleToString(data.structureValue, 10));
+        Print("[D][GEN] Pattern Value: ", DoubleToString(data.patternValue, 10));
+        Print("[D][GEN] Trigger Value: ", DoubleToString(data.triggerValue, 10));
+        Print("[D][GEN] SS (1.5 x Structure): ", DoubleToString(data.structureValue * 1.5, 10));
+        Print("[D][GEN] LS (2.0 x Structure): ", DoubleToString(data.structureValue * 2.0, 10));
+        Print("[D][GEN] ==============================================");
+        s_lastTHDebugLogTime = currentDebugTime;
     }
-    
+    #endif
+
     // Calculate SS/LS values using simple multipliers (in PRICE units)
-    // SS = 1.5 * Structure, LS = 2.0 * Structure
     data.shortStep = data.structureValue * 1.5;
     data.longStep = data.structureValue * 2.0;
-    
+
     // NO point size conversion needed - values are already in price units
     data.pointSize = 1.0;  // Not used anymore
-    
+
     // Get midpoint price using utility function
     data.midpointPrice = GetMidpointPrice(g_thStartPointType);
-    
+
     // Validate midpoint price
     if(data.midpointPrice <= 0 || data.midpointPrice == EMPTY_VALUE) {
         #ifdef ENABLE_DEBUG_LOGS
-        Print("⚠️ ERROR: Invalid midpoint price! g_highestHigh=", g_highestHigh, ", g_lowestLow=", g_lowestLow);
+        Print("[E][GEN] ERROR: Invalid midpoint price! g_highestHigh=", g_highestHigh, ", g_lowestLow=", g_lowestLow);
         #endif
         return false;
     }
-    
-    // Get adaptive level counts based on start point type
+
+    // Get adaptive level counts
     GetAdaptiveLevelCounts(data.maxLevelsAbove, data.maxLevelsBelow);
-    
+
     // Update cache
     s_cachedData = data;
     s_lastDailyClose = dailyClosePrice;
-    s_lastBasis = currentBasis;
     s_lastTF = currentTF;
     s_lastStartPointType = g_thStartPointType;
     s_lastCustomPrice = g_customTHStartPrice;
-    
+    s_lastMaxAbove = inpMaxLevels;
+    s_lastMaxBelow = inpMaxLevels;
+    s_lastScalingFactor = currentScalingFactor;
+
     return true;
 }
 
@@ -1063,9 +788,9 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // TP = E × 3 = TH × 0.75 × 3 = TH × 2.25 (matching Java TP_STEP)
-            double eValue = CalculateEStep(data.thValue);  // E = TH × 0.75
-            double tpValue = CalculateTPStep(eValue);       // TP = E × 3
+            // TP = E Ã— 3 = TH Ã— 0.75 Ã— 3 = TH Ã— 2.25 (matching Java TP_STEP)
+            double eValue = CalculateEStep(data.thValue);  // E = TH Ã— 0.75
+            double tpValue = CalculateTPStep(eValue);       // TP = E Ã— 3
             
             // Use DrawTHLevelsWithStep for TP mode
             DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, tpValue, "TP",
@@ -1078,19 +803,19 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) return;
             
-            // ═══════════════════════════════════════════════════════════════
+            // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             // UNIFIED COMBO SYSTEM: Uses Preset/Operation configuration
-            // سیستم یکپارچه کامبو: از تنظیمات Preset/Operation استفاده می‌کند
-            // ═══════════════════════════════════════════════════════════════
+            // Ø³ÛŒØ³ØªÙ… ÛŒÚ©Ù¾Ø§Ø±Ú†Ù‡ Ú©Ø§Ù…Ø¨Ùˆ: Ø§Ø² ØªÙ†Ø¸ÛŒÙ…Ø§Øª Preset/Operation Ø§Ø³ØªÙØ§Ø¯Ù‡ Ù…ÛŒâ€ŒÚ©Ù†Ø¯
+            // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             
             // Calculate combo step using unified function (shared with Factor mode)
-            // محاسبه گام کامبو با تابع یکپارچه (مشترک با حالت Factor)
+            // Ù…Ø­Ø§Ø³Ø¨Ù‡ Ú¯Ø§Ù… Ú©Ø§Ù…Ø¨Ùˆ Ø¨Ø§ ØªØ§Ø¨Ø¹ ÛŒÚ©Ù¾Ø§Ø±Ú†Ù‡ (Ù…Ø´ØªØ±Ú© Ø¨Ø§ Ø­Ø§Ù„Øª Factor)
             double comboStep = CalculateComboStepSize(dailyClosePrice);
             
             // CRITICAL: Check for errors with user-friendly message
             if(comboStep <= 0) {
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("❌ COMBO_STEP: Failed to calculate combo step");
+                Print("âŒ COMBO_STEP: Failed to calculate combo step");
                 Print("   Base Price: ", dailyClosePrice);
                 Print("   Preset: ", EnumToString(inpComboPreset));
                 #endif
@@ -1109,7 +834,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             }
             
             // ALWAYS log Combo calculations (throttled to once per mode switch)
-            // همیشه محاسبات کامبو رو لاگ کن (برای اطمینان از صحت محاسبات)
+            // Ù‡Ù…ÛŒØ´Ù‡ Ù…Ø­Ø§Ø³Ø¨Ø§Øª Ú©Ø§Ù…Ø¨Ùˆ Ø±Ùˆ Ù„Ø§Ú¯ Ú©Ù† (Ø¨Ø±Ø§ÛŒ Ø§Ø·Ù…ÛŒÙ†Ø§Ù† Ø§Ø² ØµØ­Øª Ù…Ø­Ø§Ø³Ø¨Ø§Øª)
             static double s_lastLoggedComboStep = 0;
             if(MathAbs(comboStep - s_lastLoggedComboStep) > 0.0000001) {
                 #ifdef ENABLE_DEBUG_LOGS
@@ -1133,16 +858,16 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
         
         case FACTOR_STEP:
         {
-            // ═══════════════════════════════════════════════════════════
+            // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             // FACTOR MODE: Uses same structure as other modes
-            // حالت Factor: از همان ساختار سایر مدها استفاده می‌کند
-            // ═══════════════════════════════════════════════════════════
+            // Ø­Ø§Ù„Øª Factor: Ø§Ø² Ù‡Ù…Ø§Ù† Ø³Ø§Ø®ØªØ§Ø± Ø³Ø§ÛŒØ± Ù…Ø¯Ù‡Ø§ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ù…ÛŒâ€ŒÚ©Ù†Ø¯
+            // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             
             // Calculate common step data (like other modes)
             StepCalculationData data;
             if(!CalculateCommonStepData(dailyClosePrice, data)) {
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("❌ FACTOR_STEP: Failed to calculate common step data");
+                Print("âŒ FACTOR_STEP: Failed to calculate common step data");
                 #endif
                 return;
             }
@@ -1177,21 +902,21 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             
             // Check if Harmonic Alternating Pattern is enabled
             if(inpEnableHarmonicPattern) {
-                // ═══════════════════════════════════════════════════════════
+                // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
                 // HARMONIC MODE: Alternating pattern with base and large steps
-                // ═══════════════════════════════════════════════════════════
+                // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
                 
                 // Validate harmonic ratio with strict bounds
                 double harmonicRatio = inpHarmonicRatio;
                 if(harmonicRatio < MIN_HARMONIC_RATIO) {
                     #ifdef ENABLE_DEBUG_LOGS
-                    Print("⚠️ FACTOR_STEP: Harmonic ratio too small (", harmonicRatio, 
+                    Print("âš ï¸ FACTOR_STEP: Harmonic ratio too small (", harmonicRatio, 
                           "), clamping to ", MIN_HARMONIC_RATIO);
                     #endif
                     harmonicRatio = MIN_HARMONIC_RATIO;
                 } else if(harmonicRatio > MAX_HARMONIC_RATIO) {
                     #ifdef ENABLE_DEBUG_LOGS
-                    Print("⚠️ FACTOR_STEP: Harmonic ratio too large (", harmonicRatio, 
+                    Print("âš ï¸ FACTOR_STEP: Harmonic ratio too large (", harmonicRatio, 
                           "), clamping to ", MAX_HARMONIC_RATIO);
                     #endif
                     harmonicRatio = MAX_HARMONIC_RATIO;
@@ -1204,7 +929,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                 double baseStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
                 if(baseStepSize <= 0) {
                     #ifdef ENABLE_DEBUG_LOGS
-                    Print("❌ FACTOR_STEP: Invalid base step size calculated");
+                    Print("âŒ FACTOR_STEP: Invalid base step size calculated");
                     #endif
                     return;
                 }
@@ -1212,14 +937,14 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                 // Validate base step is not too small
                 if(baseStepSize < Point * 2) {
                     #ifdef ENABLE_DEBUG_LOGS
-                    Print("❌ FACTOR_STEP: Base step too small (", baseStepSize, 
+                    Print("âŒ FACTOR_STEP: Base step too small (", baseStepSize, 
                           ") - Factor too large or range too small");
                     #endif
                     return;
                 }
                 
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("🎵 FACTOR_STEP: Harmonic Mode");
+                Print("ðŸŽµ FACTOR_STEP: Harmonic Mode");
                 Print("   BaseStep=", DoubleToString(baseStepSize, Digits), 
                       " (", DoubleToString(baseStepSize / Point, 1), " pips)");
                 Print("   Ratio=", harmonicRatio, 
@@ -1235,21 +960,21 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
                                                    data.maxLevelsAbove, data.maxLevelsBelow);
                 
             } else {
-                // ═══════════════════════════════════════════════════════════
+                // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
                 // STANDARD MODE: Equal spacing
-                // ═══════════════════════════════════════════════════════════
+                // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
                 
                 // Calculate step size for Factor mode
                 double factorStepSize = CalculateFactorStepSize(g_highestHigh, g_lowestLow, factorValue);
                 if(factorStepSize <= 0) {
                     #ifdef ENABLE_DEBUG_LOGS
-                    Print("❌ FACTOR_STEP: Invalid step size calculated");
+                    Print("âŒ FACTOR_STEP: Invalid step size calculated");
                     #endif
                     return;
                 }
                 
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("📏 FACTOR_STEP: Standard Mode");
+                Print("ðŸ“ FACTOR_STEP: Standard Mode");
                 Print("   StepSize=", DoubleToString(factorStepSize, Digits),
                       " (", DoubleToString(factorStepSize / Point, 1), " pips)");
                 #endif
@@ -1269,7 +994,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
             // GOLD FIX: Memory cleanup for Factor mode
             // No dynamic arrays in StepCalculationData, but good practice to reset
             #ifdef ENABLE_DEBUG_LOGS
-            Print("✅ FACTOR_STEP: Completed successfully");
+            Print("âœ… FACTOR_STEP: Completed successfully");
             #endif
             
             break;
@@ -1278,41 +1003,19 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
         case TH_STEP:
         default:
         {
-            // Get calculation basis to decide which method to use
-            ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
-            
-            if(currentBasis == CALC_BASIS_ATR) {
-                // ATR_BASIS: Use CalculateCommonStepData like other modes
-                StepCalculationData data;
-                if(!CalculateCommonStepData(dailyClosePrice, data)) {
-                    #ifdef ENABLE_DEBUG_LOGS
-                    Print("❌ TH_STEP (ATR): Failed to calculate common step data");
-                    #endif
-                    return;
-                }
-                
-                // Use DrawTHLevelsWithStep with Structure value as step
-                DrawTHLevelsWithStep(objectPrefix, data.midpointPrice, data.structureValue, "S",
-                                    data.maxLevelsAbove, data.maxLevelsBelow);
-                
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("✅ TH_STEP (ATR): Completed successfully");
-                #endif
-            } else {
-                // TH_BASIS: Use original DrawTHLevels for traditional TH mode
-                DrawTHLevels(objectPrefix, dailyClosePrice);
-                
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("✅ TH_STEP (TH): Completed successfully");
-                #endif
-            }
+            // TH-based step mode - always use DrawTHLevels
+            DrawTHLevels(objectPrefix, dailyClosePrice);
+
+            #ifdef ENABLE_DEBUG_LOGS
+            Print("[D][GEN] TH_STEP: Completed successfully");
+            #endif
             break;
         }
     }
     
     // GOLD FIX: Final cleanup after all modes
     #ifdef ENABLE_DEBUG_LOGS
-    Print("✅ DrawLevelsBasedOnMode: All operations completed");
+    Print("âœ… DrawLevelsBasedOnMode: All operations completed");
     #endif
 }
 
@@ -1322,136 +1025,132 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
 
 void RedrawAllObjects(bool force_redraw=false)
 {
-    // CRITICAL: Use GMT/UTC time for consistent base price updates across platforms
-    datetime currentTime = TimeGMT();  // GMT/UTC time (not server time)
+    // PERF: Soft millisecond guard for burst calls (independent from second-based gate)
+    static uint s_lastRedrawAttemptMs = 0;
+    static uint s_lastForcedRedrawMs = 0;
+    uint nowMs = GetTickCount();
 
-    // OPTIMIZATION: Use centralized cached values from PerformanceOptimizations.mqh
+    // PERF: Coalesce event-burst forced redraws (very small window, keeps behavior intact)
+    if(force_redraw) {
+        if(s_lastForcedRedrawMs != 0 && nowMs - s_lastForcedRedrawMs < 20) return;
+        s_lastForcedRedrawMs = nowMs;
+    }
+
+    // PERF: Refresh cached frame time once â€” eliminates ~2000+ TimeCurrent() syscalls in cache ops
+    CacheRefreshFrameTime();
+    // PERF: Cache visibility state once per frame â€” skips ~800 ObjectSetInteger calls when unchanged
+    CacheRefreshVisibilityState();
+    datetime currentTime = TimeGMT();
+
+    // PERF: Idle fast-path â€” when no work is pending, skip expensive UpdateBasePrice/ATR path.
+    bool customPriceLineExists = g_customPriceLineCreated;
+    bool historicalRefreshDue = (currentTime - g_lastHistoricalUpdate >= 3600 || !g_initialized);
+    int currentServerMinute = TimeMinute(CacheGetFrameTime());
+    bool basePriceBoundary = (currentServerMinute == 0 || currentServerMinute == 30);
+    bool hasPendingWork = (force_redraw || g_labelsRelayoutNeeded || g_redrawTHLevelsNeeded || historicalRefreshDue || basePriceBoundary);
+    if(!hasPendingWork) {
+        if(nowMs - s_lastRedrawAttemptMs < 35) return;
+        s_lastRedrawAttemptMs = nowMs;
+        return;
+    }
+
     string s_cachedSymbol = GetCachedSymbol();
     int s_cachedDigits = GetCachedDigits();
     double s_cachedPoint = GetCachedPoint();
-
-    // Live price for distance/alerts (TH calculations use separate base price)
-    g_currentPrice = Bid;
+    // PERF: Cache Bid/Ask once per redraw frame instead of ~10 SymbolInfoDouble syscalls
+    CacheTickPrices();
+    g_currentPrice = GetCachedBid();
     if(g_currentPrice <= 0) return;
-    
-    // ═══════════════════════════════════════════════════════════════════
-    // BASE PRICE UPDATE (NEW IMPLEMENTATION - Matching Java/MotiveWave)
-    // ═══════════════════════════════════════════════════════════════════
-    // Update base price every 30 minutes using BasePriceManager
-    // This replaces the old inline logic with a clean, tested implementation
-    UpdateBasePrice();
-    
-    // Get current base price for TH calculations
+
+    // PERF: Controlled lazy base-price init (for deferred TF-switch startup path)
+    if(!g_systemInitialized) {
+        static uint s_lastBaseInitAttemptMs = 0;
+        if(s_lastBaseInitAttemptMs == 0 || nowMs - s_lastBaseInitAttemptMs > 3000) {
+            s_lastBaseInitAttemptMs = nowMs;
+            InitializeBasePriceSystem();
+        }
+    }
+
+    // PERF: Gate base-price updates to 30-min boundaries instead of checking every redraw.
+    static datetime s_nextBasePriceCheckServer = 0;
+    datetime nowServerTs = CacheGetFrameTime();
+    bool shouldCheckBasePrice = (s_nextBasePriceCheckServer <= 0 || nowServerTs >= s_nextBasePriceCheckServer);
+    if(shouldCheckBasePrice) {
+        TH3_PROF_START(BasePrice);
+        UpdateBasePrice();
+        TH3_PROF_END(BasePrice);
+
+        MqlDateTime nextCheckDt;
+        TimeToStruct(nowServerTs, nextCheckDt);
+        if(nextCheckDt.min < 30) {
+            nextCheckDt.min = 30;
+        } else {
+            nextCheckDt.hour++;
+            nextCheckDt.min = 0;
+        }
+        nextCheckDt.sec = 0;
+        // +1 second prevents repeat runs at the exact boundary timestamp.
+        s_nextBasePriceCheckServer = StructToTime(nextCheckDt) + 1;
+    }
+
     double thBasePrice = GetBasePriceForTH();
     if(thBasePrice <= 0 || thBasePrice == EMPTY_VALUE) {
-        // Fallback to daily close if base price not initialized
         thBasePrice = g_dailyClosePriceForTH;
     }
     
-    // ═══════════════════════════════════════════════════════════════════
+    // Update ATR Adaptive Scaling factor (only recalculates on new bar close)
+    UpdateATRScalingFactor(thBasePrice, s_cachedDigits);
     
-    // OLD BASE PRICE LOGIC REMOVED - Now handled by BasePriceManager.mqh
-    // The new implementation provides:
-    // - Duplicate prevention with lastProcessedBlockTimestamp
-    // - Correct M1 reference tracking (only updates on ACCEPT)
-    // - Accurate last bar finding in previous 30-min block
-    // - Complete history format matching Java/MotiveWave
-    
-    // Check if base price changed and redraw is needed
     static double s_lastDrawnBasePrice = 0.0;
     bool basePriceChanged = (MathAbs(thBasePrice - s_lastDrawnBasePrice) > s_cachedPoint);
     if(basePriceChanged) {
         s_lastDrawnBasePrice = thBasePrice;
         g_redrawTHLevelsNeeded = true;
     }
-    
-    // Continue with rest of RedrawAllObjects logic...
-    
-    // Check if custom price line exists and is being dragged (for live update)
-    bool customPriceLineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
-    
-    // GOLD FIX v3: Use named constant instead of magic number
-    // OPTIMIZED: Throttle updates to prevent excessive calculations
-    // BUT: Allow updates if:
-    //   1. force_redraw is true
-    //   2. custom price line is active (for live dragging)
-    //   3. base price just changed (CRITICAL for timely updates)
-    if(!force_redraw && !customPriceLineExists && !basePriceChanged && currentTime - g_lastCalculation < REDRAW_THROTTLE_SECONDS && g_initialized) return;
-    g_lastCalculation = currentTime;
-    
-    // Define objectPrefix early for use in cleanup
-    string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
-    
-    // GOLD FIX v3: Use named constants instead of magic numbers
-    // Periodic cleanup: Remove orphaned objects every 5 minutes to prevent accumulation
-    if(currentTime - g_lastObjectCleanup > CLEANUP_INTERVAL_SECONDS) {
-        int currentObjectCount = ObjectsTotal(0, -1, -1);
-        if(currentObjectCount > g_objectCountLast + OBJECT_COUNT_INCREASE_THRESHOLD) {
-            // GOLD FIX v3: Cleanup old objects without static variable
-            // Static variables in functions can cause issues in MQL4
-            // Instead, we'll just clean up objects older than 1 hour
-            int totalObjects = ObjectsTotal(0, -1, -1);
-            datetime cutoffTime = currentTime - 3600; // 1 hour ago
-            
-            for(int i = totalObjects - 1; i >= 0; i--) {
-                string objName = ObjectName(0, i, -1, -1);
-                
-                // Skip TH3 structures (user drawings)
-                if(StringFind(objName, "TH3_Structure_") >= 0) continue;
-                
-                // CRITICAL FIX: Skip current timeframe objects to prevent them from disappearing
-                if(StringFind(objName, objectPrefix) >= 0) {
-                    #ifdef ENABLE_DEBUG_LOGS
-                    // Log once per hour to verify protection is working
-                    static datetime s_lastProtectionLog = 0;
-                    if(currentTime - s_lastProtectionLog > 3600) {
-                        Print("🛡️ PROTECTION ACTIVE: Preserved current object '", objName, "' from cleanup");
-                        s_lastProtectionLog = currentTime;
-                    }
-                    #endif
-                    continue;
-                }
-                
-                // Get object creation time
-                datetime objTime = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME);
-                
-                // Delete if older than cutoff
-                if(objTime > 0 && objTime < cutoffTime) {
-                    ObjectDelete(0, objName);
-                }
-            }
-        }
-        g_objectCountLast = currentObjectCount;
-        g_lastObjectCleanup = currentTime;
+
+    // PERF: Use tracked bool instead of ObjectFind MT5 syscall (~0.5ms saved per frame)
+    bool canSkipByState = (!force_redraw && !g_labelsRelayoutNeeded && !basePriceChanged && !g_redrawTHLevelsNeeded && g_initialized);
+    if(canSkipByState) {
+        // Existing second-level gate (may be zero by config)
+        if(currentTime - g_lastCalculation < REDRAW_THROTTLE_SECONDS) return;
+        // Additional soft guard for immediate burst calls when second-level throttle is disabled
+        if(nowMs - s_lastRedrawAttemptMs < 35) return;
     }
-    
-    // Track timeframe changes when unlocked to clean up old objects
-    // GOLD FIX v3: Move static variable to global scope to avoid MQL4 issues
+    s_lastRedrawAttemptMs = nowMs;
+    g_lastCalculation = currentTime;
+
+    // PERF: Cache objectPrefix - only rebuild when timeframe actually changes
+    static string s_cachedObjectPrefix = "";
+    static string s_cachedTimeframeStr = "";
+    string currentTFStr = GetCurrentTimeframe();
+    if(currentTFStr != s_cachedTimeframeStr) {
+        s_cachedTimeframeStr = currentTFStr;
+        s_cachedObjectPrefix = inpObjectPrefix + "_" + currentTFStr + "_";
+    }
+    string objectPrefix = s_cachedObjectPrefix;
+
     static string s_lastPrefix = "";
     if(s_lastPrefix != "" && s_lastPrefix != objectPrefix) {
-        // Timeframe changed - delete old objects with old prefix
         ClearAllLevels(s_lastPrefix);
+        InvalidateTimeframeDependentCaches();
+        InvalidateATRCache();
     }
     s_lastPrefix = objectPrefix;
-    
-    // OPTIMIZATION: Reduce debug log frequency to 60s (was 5s)
+
     #ifdef ENABLE_DEBUG_LOGS
     static datetime s_lastDebugLog = 0;
     if(TimeGMT() - s_lastDebugLog > 60) {
-        Print("[MT4 DEBUG] RedrawAllObjects executing - Bid: ", DoubleToString(Bid, Digits));
+        Print("[D][GEN] [MT4 DEBUG] RedrawAllObjects executing - Bid: ", DoubleToString(Bid, Digits));
         s_lastDebugLog = TimeGMT();
     }
     #endif
-    
-    // Use thBasePrice instead of g_currentPrice for TH calculations
+
     g_dailyClosePriceForTH = thBasePrice;
 
     if(currentTime - g_lastHistoricalUpdate >= 3600 || !g_initialized)
     {
-        if(!UpdateHistoricalValues()) { 
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("RedrawAllObjects: UpdateHistoricalValues failed."); 
-            #endif
+        if(!UpdateHistoricalValues()) {
+            _LOG_GATE_E Print("[E][GEN] RedrawAllObjects: UpdateHistoricalValues failed.");
             return; 
         }
         g_initialized = true;
@@ -1459,197 +1158,85 @@ void RedrawAllObjects(bool force_redraw=false)
         g_redrawTHLevelsNeeded = true;
     }
 
+    // Early exit when hidden - skip all drawing
+    if(IsIndicatorHidden()) {
+        HideAllTHObjects();
+        return;
+    }
+
     DrawMainLevels(objectPrefix);
 
-    if(!g_calculatedOnce)
+    bool needLabels = (!g_calculatedOnce) || g_labelsRelayoutNeeded;
+    if(needLabels)
     {
-        // CRITICAL FIX: Use Close[0] of current timeframe (matching MotiveWave exactly)
-        // MotiveWave uses: series.getBidClose(totalBars - 1) = Close of last completed candle
-        // MT4 equivalent: iClose(_Symbol, _Period, 0) = Close[0]
         if (g_dailyClosePriceForTH == EMPTY_VALUE)
         {
-            g_dailyClosePriceForTH = thBasePrice;  // Use thBasePrice which is already set to iClose(_Symbol, _Period, 0)
+            g_dailyClosePriceForTH = thBasePrice;
         }
-        if(inpShowTHLabels && inpShowFractalTHs) DisplayFractalTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
-        if(inpShowTHLabels && inpShowStandardTHs) DisplayStandardTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
-        if(inpShowTHLevels) g_redrawTHLevelsNeeded = true;
+        g_currentLabelYOffset = 0;  // Reset top label stacking offset
+        g_currentLabelYOffsetBottom = 0;  // Reset bottom label stacking offset
+
+        TH3_PROF_START(Labels);
+        if(g_atrLabelsVisible && inpShowATRLabels) DisplayATRLabels(objectPrefix);
+        bool showFractal = (g_thLabelsMode == 1 || g_thLabelsMode == 3);
+        bool showStandard = (g_thLabelsMode == 2 || g_thLabelsMode == 3);
+        if(inpShowTHLabels && g_thLabelsMode != 0 && showFractal)  DisplayFractalTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
+        if(inpShowTHLabels && g_thLabelsMode != 0 && showStandard) DisplayStandardTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
+        TH3_PROF_END(Labels);
+
+        // FIX: Snapshot final Y offset so mode/lock/factor labels always appear below all data labels
+        g_modeLabelYOffset = g_currentLabelYOffset;
+        // FIX: Reposition ALL overlay labels (mode, lock, ABCD info) to match new layout offset
+        RepositionAllOverlayLabels();
+        if(!g_calculatedOnce && inpShowTHLevels) g_redrawTHLevelsNeeded = true;
         g_calculatedOnce = true;
-    }
-    
-    // ═══════════════════════════════════════════════════════════════════
-    // CRITICAL FIX: Hide ALL objects if indicator is in hidden state
-    // ═══════════════════════════════════════════════════════════════════
-    // GOLD FIX: Check AFTER all object creation (DrawMainLevels + DisplayFractalTHs + DisplayStandardTHs)
-    // This ensures ALL objects are hidden, not just some
-    // PERFORMANCE: Use cached ChartID string
-    string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
-    if(GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name)) {
-        // GOLD FIX: Use helper function to avoid code duplication
-        HideAllTHObjects();
+        g_labelsRelayoutNeeded = false;
     }
 
-    // MATCHING MOTIVEWAVE: Use half-hourly base price (updated at 11:59, 12:29, 12:59, ...)
-    // This matches MotiveWave implementation exactly
-    // Base price stays constant within each 30-minute block for consistent levels
     g_dailyClosePriceForTH = thBasePrice;
 
-    // OPTIMIZATION: Cache gvarName and line existence check once
     string gvarName = "Biotak_CustomPrice_" + s_cachedSymbol;
     string overrideFlagName = "Biotak_CustomPriceOverride_" + s_cachedSymbol;
-    bool lineExists = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
-    
+    bool lineExists = customPriceLineExists;
     double currentLinePrice = lineExists ? ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0) : 0.0;
 
-    // Check if custom price line is being dragged (live update)
-    if(lineExists && currentLinePrice > 0) {
-        // Detect if dragging
-        if(MathAbs(currentLinePrice - g_lastCustomPriceLinePos) > s_cachedPoint * 0.1) {
-            g_customPriceLineDragging = true;
-            g_lastCustomPriceLinePos = currentLinePrice;
-        } else if(g_customPriceLineDragging) {
-            // Drag just ended (position stable) - auto-confirm
-            g_customPriceLineDragging = false;
-            g_waitingForCustomPriceClick = false;
-            g_customPriceKeyboardOverride = true; // User dragged line - override input parameter
-            
-            // Save override flag to GlobalVariable for persistence
-            GlobalVariableSet(overrideFlagName, 1.0);
-            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
-            
-            // Update custom price
-            g_customTHStartPrice = currentLinePrice;
-            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-            
-            // Save to GlobalVariable with temp (persistent)
-            GlobalVariableSet(gvarName, currentLinePrice);
-            GlobalVariableTemp(gvarName); // Ignore failure - not critical
-            
-            // Update tooltip to show it's confirmed
-            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                          "📍 Custom Price: " + DoubleToString(currentLinePrice, s_cachedDigits) + " | Click to adjust");
-            
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("✅ Custom price confirmed at: ", DoubleToString(currentLinePrice, s_cachedDigits));
-            #endif
-            g_redrawTHLevelsNeeded = true;
-        }
-        
-        // If price changed during drag, update immediately
-        if(g_customPriceLineDragging && MathAbs(currentLinePrice - g_customTHStartPrice) > s_cachedPoint * 0.1) {
-            g_customTHStartPrice = currentLinePrice;
-            g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-            g_customPriceKeyboardOverride = true; // User is dragging - override input parameter
-            
-            // Save override flag to GlobalVariable for persistence
-            GlobalVariableSet(overrideFlagName, 1.0);
-            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
-            
-            // Save to GlobalVariable with temp (persistent)
-            GlobalVariableSet(gvarName, currentLinePrice);
-            GlobalVariableTemp(gvarName); // Ignore failure - not critical
-            
-            // Update tooltip to show current price during drag
-            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                          "📍 Custom Price: " + DoubleToString(currentLinePrice, s_cachedDigits) + " | Dragging...");
-            
-            g_redrawTHLevelsNeeded = true;
-        }
-    } else if(!lineExists) {
-        // Line doesn't exist - reset drag state
-        g_customPriceLineDragging = false;
-        g_lastCustomPriceLinePos = 0.0;
-    }
-    
-    // OPTIMIZATION: Only check GlobalVariable if not currently dragging
-    // During drag, we already have the latest price from the line
     if(!g_customPriceLineDragging) {
-        // ═══════════════════════════════════════════════════════════════════
-        // Custom Price Priority Logic (RedrawAllObjects):
-        // 1. If keyboard override is active (user pressed C) → use GlobalVariable
-        // 2. If input parameter is set and no keyboard override → use input parameter
-        // 3. If only GlobalVariable exists → use it
-        // NOTE: Factor Mode now supports Custom Price (like other modes)
-        // ═══════════════════════════════════════════════════════════════════
-        
         bool hasGlobalVar = GlobalVariableCheck(gvarName);
         double savedPrice = hasGlobalVar ? GlobalVariableGet(gvarName) : 0.0;
         
         if(g_customPriceKeyboardOverride && savedPrice > 0.0) {
-            // User pressed C key - use keyboard-set price (ignore input parameter)
             if(MathAbs(g_customTHStartPrice - savedPrice) > s_cachedPoint * 0.1) {
                 g_customTHStartPrice = savedPrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
             }
-            
-            // Restore custom price horizontal line if it doesn't exist
             if(!lineExists) {
-                if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-                    ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                                  "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
-                    g_customPriceLineCreated = true;
-                }
+                CreateCustomPriceLine(g_customTHStartPrice, s_cachedDigits, false, "Drag to adjust (live update)");
             }
         } else if(inpCustomTHStartPrice > 0.0) {
-            // User set custom price in settings - use it (no keyboard override)
-            // OPTIMIZATION: Only update if different from current value
             if(MathAbs(g_customTHStartPrice - inpCustomTHStartPrice) > s_cachedPoint * 0.1) {
                 g_customTHStartPrice = inpCustomTHStartPrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-                
-                // Save to GlobalVariable for persistence
                 GlobalVariableSet(gvarName, g_customTHStartPrice);
-                GlobalVariableTemp(gvarName); // Ignore failure - not critical
-                
-                // Update or create the custom price horizontal line
                 if(!lineExists) {
-                    if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
-                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-                        ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-                        ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                                      "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
-                        g_customPriceLineCreated = true;
-                    }
+                    CreateCustomPriceLine(g_customTHStartPrice, s_cachedDigits, false, "Drag to adjust (live update)");
                 } else {
                     ObjectSetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, g_customTHStartPrice);
                     ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                                  "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
+                                  "[PIN] Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
                 }
-                
                 g_redrawTHLevelsNeeded = true;
             }
         } else if(hasGlobalVar && savedPrice > 0.0) {
-            // Input parameter is 0, restore from GlobalVariable (keyboard-set price)
             if(MathAbs(g_customTHStartPrice - savedPrice) > s_cachedPoint * 0.1) {
                 g_customTHStartPrice = savedPrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
             }
-            
-            // Restore custom price horizontal line if it doesn't exist
             if(!lineExists) {
-                if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, g_customTHStartPrice)) {
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
-                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
-                    ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                                  "📍 Custom Price: " + DoubleToString(g_customTHStartPrice, s_cachedDigits) + " | Drag to adjust (live update)");
-                    g_customPriceLineCreated = true;
-                    Print("🔄 Custom price line restored at: ", DoubleToString(g_customTHStartPrice, s_cachedDigits));
+                if(CreateCustomPriceLine(g_customTHStartPrice, s_cachedDigits, false, "Drag to adjust (live update)")) {
+                    _LOG_GATE_I Print("[I][GEN] Custom price line restored at: ", DoubleToString(g_customTHStartPrice, s_cachedDigits));
                 }
             }
         } else {
-            // No custom price set - use the input parameter setting
             g_thStartPointType = inpTHStartPointType;
             g_customTHStartPrice = 0.0;
         }
@@ -1657,114 +1244,160 @@ void RedrawAllObjects(bool force_redraw=false)
     
     if (inpShowTHLevels && g_redrawTHLevelsNeeded)
     {
-        // Log level redraw with reason
         #ifdef ENABLE_DEBUG_LOGS
         static datetime s_lastLevelRedrawLog = 0;
         if(TimeCurrent() - s_lastLevelRedrawLog > 5) {
-            Print("[MT4] 🎨 REDRAWING LEVELS | Base Price: ", DoubleToString(g_dailyClosePriceForTH, Digits), 
+            Print("[D][GEN] [MT4] [DRAW] REDRAWING LEVELS | Base Price: ", DoubleToString(g_dailyClosePriceForTH, Digits),
                   " | Mode: ", GetStepModeName(GetCurrentStepMode()));
             s_lastLevelRedrawLog = TimeCurrent();
         }
         #endif
-        
+
+        bool skipZones = g_customPriceLineDragging;
+        TH3_PROF_START(Levels);
+
+        // PERF: Topology signature guard - clear only when structure-defining inputs changed.
+        static string s_lastLevelSig = "";
+        ENUM_STEP_CALCULATION_MODE modeNow = GetCurrentStepMode();
+        string levelSig = objectPrefix + "|" +
+                          IntegerToString((int)modeNow) + "|" +
+                          IntegerToString(inpMaxLevels) + "|" +
+                          IntegerToString((int)g_thStartPointType) + "|" +
+                          IntegerToString(inpLSFirst ? 1 : 0) + "|" +
+                          IntegerToString(inpEnableHarmonicPattern ? 1 : 0) + "|" +
+                          DoubleToString(inpHarmonicRatio, 3) + "|" +
+                          IntegerToString((int)inpMStepBasisType);
+        bool levelTopologyChanged = (levelSig != s_lastLevelSig);
+        bool shouldClearLevels = g_forceClearOnNextDraw || levelTopologyChanged;
+
+        if(shouldClearLevels) {
+            TH3_PROF_START(LevelsClear);
+            ClearAllLevels(objectPrefix, !skipZones);
+            TH3_PROF_END(LevelsClear);
+        }
+        TH3_PROF_START(LevelsDrawByMode);
         DrawLevelsBasedOnMode(objectPrefix, g_dailyClosePriceForTH);
+        TH3_PROF_END(LevelsDrawByMode);
+        s_lastLevelSig = levelSig;
+        TH3_PROF_END(Levels);
         g_redrawTHLevelsNeeded = false;
     }
     else if (!inpShowTHLevels && g_redrawTHLevelsNeeded)
     {
-        // Use ClearAllLevels to properly delete all level objects
         ClearAllLevels(objectPrefix);
         g_redrawTHLevelsNeeded = false;
     }
 
-    // CRITICAL: Apply lines visibility state after redraw
-    // اعمال وضعیت نمایش خطوط بعد از redraw
-    ApplyLinesVisibility();
-
     CheckAlerts(objectPrefix, g_currentPrice);
 }
 
+//+------------------------------------------------------------------+
+//| OnCalculate Handler (matching MT5: tick throttle + cache inv.)   |
+//+------------------------------------------------------------------+
 int OnCalculateHandler(const int rates_total, const int prev_calculated, const datetime &time[], const double &open[], const double &high[], const double &low[], const double &close[], const long &tick_volume[], const long &volume[], const int &spread[]) {
-    // CPU Performance Monitoring
     static uint s_lastCPUTime = 0;
     static int s_cpuWarningCount = 0;
     uint startTime = GetTickCount();
-    
-    // OPTIMIZATION: Cache hidden state check (check every 1 second)
-    static bool s_isHidden = false;
-    static datetime s_lastHiddenCheck = 0;
-    datetime currentTime = TimeCurrent();
-    
-    if(currentTime - s_lastHiddenCheck >= 1) {
-        // PERFORMANCE: Use cached ChartID string
-        string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
-        s_isHidden = (GlobalVariableCheck(gvar_name) && (bool)GlobalVariableGet(gvar_name));
-        s_lastHiddenCheck = currentTime;
-    }
-    
-    if(s_isHidden)
+
+    // PERF: Cache Bid/Ask once per tick
+    CacheTickPrices();
+
+    if(IsIndicatorHidden())
     {
         return(rates_total);
     }
-    
-    // MATCHING JAVA: Redraw on every update for live basePrice tracking
-    // Java redraws on every quote update, so MT4 should do the same
-    static int s_lastBars = 0;
-    int currentBars = Bars;
-    
+
+    static uint s_lastTickMs = 0;
+    static double s_lastPrice = 0;
+    static datetime s_lastBarTime = 0;
+    static int s_lastPeriod = -1;
+    static double s_lastCustomPrice = 0;
+
+    uint nowMs = GetTickCount();
+    double currentPrice = (rates_total > 0) ? close[rates_total-1] : 0;
+    datetime currentBarTime = (rates_total > 0) ? time[rates_total-1] : (datetime)0;
+    int currentPeriod = Period();
+    double currentCustomPrice = g_customTHStartPrice;
+
+    double priceChangePercent = 0;
+    if(s_lastPrice > 0 && currentPrice > 0) {
+        priceChangePercent = MathAbs((currentPrice - s_lastPrice) / s_lastPrice) * 100.0;
+    }
+    bool significantPriceChange = (priceChangePercent > 0.1);
+    bool barsChanged = (currentBarTime != s_lastBarTime && s_lastBarTime != 0);
+    bool isNewBar = barsChanged;
+    bool timeframeChanged = (currentPeriod != s_lastPeriod && s_lastPeriod != -1);
+    bool customPriceChanged = false;
+    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
+        customPriceChanged = (MathAbs(currentCustomPrice - s_lastCustomPrice) > EPSILON_PRICE);
+    }
+
+    // Tick throttle: skip redundant ticks within 50ms
+    bool tickThrottled = (nowMs - s_lastTickMs < 50 && s_lastTickMs != 0);
+
+    // Cache invalidation flags
+    int invalidationFlags = CACHE_INV_NONE;
+    if(timeframeChanged) invalidationFlags |= CACHE_INV_TIMEFRAME;
+    if(barsChanged) invalidationFlags |= CACHE_INV_NEW_BAR;
+    if(customPriceChanged) invalidationFlags |= CACHE_INV_CUSTOM_PRICE;
+    if(invalidationFlags != CACHE_INV_NONE) {
+        ApplyCacheInvalidation(invalidationFlags, s_lastPeriod, currentPeriod, s_lastCustomPrice, currentCustomPrice);
+    }
+
     if(rates_total > 0)
     {
-        // Redraw on every tick to match Java behavior (with internal throttling in RedrawAllObjects)
-        RedrawAllObjects();
-        
-        // Track bar changes for object count monitoring
-        if(currentBars > s_lastBars || s_lastBars == 0) {
-            s_lastBars = currentBars;
-            
-            // OPTIMIZATION: Enhanced object count monitoring with auto-cleanup
-            int totalObjects = ObjectsTotal(0, -1, -1);
+        if(tickThrottled && !isNewBar && !g_redrawTHLevelsNeeded &&
+           !g_forceClearOnNextDraw && !significantPriceChange &&
+           !timeframeChanged && !customPriceChanged) {
+            return rates_total;
+        }
+
+        LogRedrawDecision(isNewBar, timeframeChanged, customPriceChanged,
+                          g_redrawTHLevelsNeeded, g_forceClearOnNextDraw,
+                          significantPriceChange, tickThrottled);
+
+        s_lastTickMs = nowMs;
+        s_lastPrice = currentPrice;
+        s_lastBarTime = currentBarTime;
+        s_lastPeriod = currentPeriod;
+        s_lastCustomPrice = currentCustomPrice;
+
+        TH3_PROF_START(RedrawCall);
+        RedrawAllObjects(g_redrawTHLevelsNeeded || g_forceClearOnNextDraw);
+        TH3_PROF_END(RedrawCall);
+
+        // FIX: ChartRedraw after RedrawAllObjects
+        ThrottledChartRedraw();
+
+        if(barsChanged || s_lastBarTime == 0) {
+            // PERF: Use cached object count
+            int totalObjects = GetCurrentObjectCount();
             if(totalObjects > MAX_SAFE_OBJECTS && totalObjects < CRITICAL_OBJECT_LIMIT) {
                 #ifdef ENABLE_DEBUG_LOGS
-                if(s_cpuWarningCount % 10 == 0) { // Log every 10th warning to avoid spam
-                    Print("⚠️ Performance Warning: ", totalObjects, " objects on chart (recommended max: ", MAX_SAFE_OBJECTS, ")");
-                    Print("🧹 Consider reducing inpMaxTHLevelsAbove/Below for better performance");
+                if(s_cpuWarningCount % 10 == 0) {
+                    Print("[W][GEN] Performance Warning: ", totalObjects, " objects on chart (recommended max: ", MAX_SAFE_OBJECTS, ")");
+                    Print("[D][GEN] [CLEAN] Consider reducing inpMaxLevels for better performance");
                 }
                 #endif
                 s_cpuWarningCount++;
             }
             else if(totalObjects >= CRITICAL_OBJECT_LIMIT) {
                 #ifdef ENABLE_DEBUG_LOGS
-                Print("🔴 CRITICAL: ", totalObjects, " objects approaching MT4 limit (64000)!");
-                Print("🧹 EMERGENCY: Forcing cleanup of old objects...");
+                Print("[E][GEN] [CRIT] CRITICAL: ", totalObjects, " objects approaching MT4 limit (64000)!");
+                Print("[D][GEN] [CLEAN] EMERGENCY: Using indicator-scoped cleanup...");
                 #endif
-                // Emergency cleanup: delete all non-current objects
-                for(int i = ObjectsTotal(0, -1, -1) - 1; i >= 0; i--) {
-                    string objName = ObjectName(0, i, -1, -1);
-                    // Only keep current prefix objects
-                    if(StringFind(objName, inpObjectPrefix) < 0) {
-                        ObjectDelete(0, objName);
-                    }
-                }
-                #ifdef ENABLE_DEBUG_LOGS
-                int afterCleanup = ObjectsTotal(0, -1, -1);
-                Print("✅ Emergency cleanup completed. Objects: ", totalObjects, " -> ", afterCleanup);
-                #endif
+                EmergencyCleanupIndicatorObjects(inpObjectPrefix);
             }
         }
     }
-    
-    // CPU Time Monitoring
+
     uint elapsed = GetTickCount() - startTime;
     if(elapsed > CPU_WARNING_MS) {
         if(elapsed > CPU_CRITICAL_MS) {
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("🔴 CRITICAL CPU: OnCalculate took ", elapsed, "ms! Reduce inpMaxTHLevels!");
-            #endif
+            _LOG_GATE_E Print("[E][GEN] [CRIT] CRITICAL CPU: OnCalculate took ", elapsed, "ms! Reduce inpMaxTHLevels!");
         }
-        else if(s_lastCPUTime == 0 || GetTickCount() - s_lastCPUTime > 60000) { // Log once per minute
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⚠️ CPU Warning: OnCalculate took ", elapsed, "ms (threshold: ", CPU_WARNING_MS, "ms)");
-            #endif
+        else if(s_lastCPUTime == 0 || GetTickCount() - s_lastCPUTime > 60000) {
+            _LOG_GATE_W Print("[W][GEN] CPU Warning: OnCalculate took ", elapsed, "ms (threshold: ", CPU_WARNING_MS, "ms)");
             s_lastCPUTime = GetTickCount();
         }
     }
@@ -1774,272 +1407,178 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
 
 //+------------------------------------------------------------------+
 //| Apply Lines Visibility State to All Line Objects                 |
-//| اعمال وضعیت نمایش خطوط به همه اشیاء خط                          |
+//| Ø§Ø¹Ù…Ø§Ù„ ÙˆØ¶Ø¹ÛŒØª Ù†Ù…Ø§ÛŒØ´ Ø®Ø·ÙˆØ· Ø¨Ù‡ Ù‡Ù…Ù‡ Ø§Ø´ÛŒØ§Ø¡ Ø®Ø·                          |
 //|                                                                  |
 //| Called after RedrawAllObjects to ensure g_linesVisible is       |
 //| respected for all line objects (HLINE and TREND)                 |
-//+------------------------------------------------------------------+
-void ApplyLinesVisibility()
-{
-    if(!g_initialized) return;
-    
-    int total = ObjectsTotal(0, -1, -1);
-    int linesUpdated = 0;
-    
-    // OPTIMIZATION: Cache prefix and length to avoid repeated StringFind
-    string cachedPrefix = inpObjectPrefix;
-    int prefixLen = StringLen(cachedPrefix);
-    
-    for(int i = 0; i < total; i++)
-    {
-        string objName = ObjectName(0, i, -1, -1);
-        
-        // OPTIMIZED: Use StringSubstr for faster prefix check
-        if(StringLen(objName) >= prefixLen && StringSubstr(objName, 0, prefixLen) == cachedPrefix)
-        {
-            // Check if it's a line object (HLINE or TREND)
-            int objType = (int)ObjectGetInteger(0, objName, OBJPROP_TYPE);
-            if(objType == OBJ_HLINE || objType == OBJ_TREND)
-            {
-                if(g_linesVisible)
-                {
-                    ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
-                }
-                else
-                {
-                    ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-                }
-                linesUpdated++;
-            }
-        }
-    }
-    
-    #ifdef ENABLE_DEBUG_LOGS
-    if(linesUpdated > 0) {
-        Print("✅ ApplyLinesVisibility: Updated ", linesUpdated, " lines to ", 
-              (g_linesVisible ? "VISIBLE" : "HIDDEN"));
-    }
-    #endif
-}
 
 void OnChartEventHandler(const int id, const long &lparam, const double &dparam, const string &sparam)
 {
-    // Handle key press events
     if(id == CHARTEVENT_KEYDOWN)
     {
-        // Handle hide/show key
-        string mutableHideKey = inpHideKey;
-        StringToUpper(mutableHideKey);
-        int hideKeyCode = StringGetCharacter(mutableHideKey, 0);
-
-        if(lparam == hideKeyCode)
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // F key â€” Hide/Show All Objects (fast visibility toggle)
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpHideKey))
         {
-            // ═══════════════════════════════════════════════════════════════
-            // F KEY HANDLER: HIDE/SHOW TOGGLE
-            // ═══════════════════════════════════════════════════════════════
-            // PERFORMANCE: Use cached ChartID string
             string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
-            
-            // GOLD FIX: Safe state toggle with validation
             double currentState = 0.0;
             if(GlobalVariableCheck(gvar_name)) {
                 currentState = GlobalVariableGet(gvar_name);
-                // Validate: only accept 0.0 or 1.0
                 if(currentState != 0.0 && currentState != 1.0) {
-                    currentState = 0.0; // Reset corrupted value
+                    currentState = 0.0;
                 }
             }
-            
-            bool isBecomingHidden = (currentState == 0.0); // Toggle
-
-            // GOLD FIX: Atomic state update
+            bool isBecomingHidden = (currentState == 0.0);
             if(!GlobalVariableSet(gvar_name, isBecomingHidden ? 1.0 : 0.0)) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚠️ F key: Failed to set GlobalVariable, Error: ", GetLastError());
-                #endif
+                LOG_W(LOG_CAT_KEYS, "F key: Failed to set GlobalVariable, Error: " + IntegerToString(GetLastError()));
             }
-            GlobalVariableTemp(gvar_name); // Ignore failure - not critical
+            RefreshIsHiddenCache();
 
             if(isBecomingHidden)
             {
-                // ═══════════════════════════════════════════════════════════════
-                // HIDE ALL OBJECTS
-                // ═══════════════════════════════════════════════════════════════
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("🔒 F key: Hiding all objects");
-                #endif
-                
-                // GOLD FIX: Use centralized helper function (DRY)
+                LOG_I(LOG_CAT_KEYS, "F key: Hiding all objects");
+                // Cancel ABCD drawing mode if active
+                if(g_abcdDrawing) {
+                    g_abcdDrawing = false;
+                    g_abcdPointCount = 0;
+                    g_suppressDeleteEvents = true;
+                    ObjectsDeleteAll(0, TH3_TEMP_PREFIX);
+                    ObjectsDeleteAll(0, TH3_TEMP_LINE_PREFIX);
+                    g_suppressDeleteEvents = false;
+                    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, false);
+                    Comment("");
+                }
                 HideAllTHObjects();
-                
-                // Clean up custom price selection objects (force delete the line)
                 CleanupCustomPriceObjects(false, true);
-                
-                // GOLD FIX: Set flag to prevent unnecessary redraws
                 g_redrawTHLevelsNeeded = false;
             }
             else
             {
-                // ═══════════════════════════════════════════════════════════════
-                // SHOW ALL OBJECTS (F key pressed while hidden)
-                // ═══════════════════════════════════════════════════════════════
-                // GOLD FIX: Complete recreation strategy for reliability
-                
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("👁️ F key: Showing all objects");
-                #endif
-                
-                // Step 1: Delete ALL TH level objects (force clean slate)
-                string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
-                ClearAllLevels(objectPrefix);
-                
-                // Step 2: Reset state flags to force complete redraw
-                g_calculatedOnce = false;
-                g_redrawTHLevelsNeeded = true;
-                g_initialized = true; // Keep initialized state
-                
-                // Step 3: Immediately redraw all objects, bypassing the throttle
-                // This will recreate all zones, lines, and labels from scratch
-                RedrawAllObjects(true);
-                
-                // Step 4: Apply Trigger state filter to newly created objects
-                // GOLD FIX: Batch operation with error handling
+                LOG_I(LOG_CAT_KEYS, "F key: Showing all objects");
+                // Fast show: toggle visibility instead of delete+recreate
                 int total = ObjectsTotal(0, -1, -1);
-                int shownCount = 0;
-                int hiddenCount = 0;
-                int failedCount = 0;
-                
-                // OPTIMIZATION: Cache prefix and length
                 string cachedPrefixF = inpObjectPrefix;
                 int prefixLenF = StringLen(cachedPrefixF);
-                
+                ushort prefixFirstCharF = StringGetCharacter(cachedPrefixF, 0);
                 for(int i = total - 1; i >= 0; i--)
                 {
                     string objName = ObjectName(0, i, -1, -1);
-                    
-                    // OPTIMIZED: Use StringSubstr for faster prefix check
+                    if(StringGetCharacter(objName, 0) != prefixFirstCharF) continue;
                     if(StringLen(objName) >= prefixLenF && StringSubstr(objName, 0, prefixLenF) == cachedPrefixF)
                     {
-                        // GOLD FIX: Identify Trigger objects by NAME pattern (not color)
+                        // Keep ATR objects hidden if ATR labels are disabled
+                        bool isATRObject = (StringFind(objName, "ATR_") >= 0);
+                        if(isATRObject) {
+                            bool atrShouldShow = (g_atrLabelsVisible && inpShowATRLabels);
+                            if(!atrShouldShow) {
+                                ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                            } else {
+                                if(StringFind(objName, "ATR_Targets_") >= 0 && !inpShowATRTargets)
+                                    ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                                else
+                                    ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                            }
+                            continue;
+                        }
+                        // Keep trigger objects hidden if triggers are disabled
                         bool isTriggerObject = (StringFind(objName, "TriggerTH_Up_") >= 0 || 
-                                               StringFind(objName, "TriggerTH_Down_") >= 0);
-                        
-                        // If Trigger is disabled, hide Trigger objects
+                                                StringFind(objName, "TriggerTH_Down_") >= 0);
                         if(isTriggerObject && !g_triggerLevelsEnabled)
                         {
-                            if(ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
-                                hiddenCount++;
-                            } else {
-                                failedCount++;
+                            ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+                        }
+                        else if(!g_linesVisible)
+                        {
+                            int objType = (int)ObjectGetInteger(0, objName, OBJPROP_TYPE);
+                            if(objType == OBJ_HLINE || objType == OBJ_TREND)
+                            {
+                                ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
                             }
-                        } else {
-                            shownCount++;
+                            else
+                            {
+                                ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                            }
+                        }
+                        else
+                        {
+                            ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
                         }
                     }
                 }
-                
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("✅ F key: Shown ", shownCount, " objects, hidden ", hiddenCount, 
-                      " Trigger objects (", failedCount, " failed)");
-                #endif
+                // Restore label visibility
+                ObjectSetInteger(0, g_stepModeLabelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                ObjectSetInteger(0, g_factorLabelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                ObjectSetInteger(0, g_th3FreqLabelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                ObjectSetInteger(0, g_lockStatusLabelName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+                // Restore custom price line if active
+                if(g_customPriceKeyboardOverride && g_customPriceLineCreated)
+                    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+
+                g_redrawTHLevelsNeeded = true;
+                // Re-apply label visibility consistently
+                string objectPrefixLocal = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+                SetATRLabelsVisibility(objectPrefixLocal, (g_atrLabelsVisible && inpShowATRLabels));
+                SetTHLabelsVisibility(objectPrefixLocal, (inpShowTHLabels ? g_thLabelsMode : 0));
             }
-            ChartRedraw(); // Redraw chart to apply visual changes
+            // Direct ChartRedraw for F key (ThrottledChartRedraw skips when hidden)
+            ChartRedraw();
+            return;
         }
-        
-        // Handle lines toggle key (L)
-        string mutableLinesKey = inpLinesToggleKey;
-        StringToUpper(mutableLinesKey);
-        int linesKeyCode = StringGetCharacter(mutableLinesKey, 0);
-        
-        if(lparam == linesKeyCode)
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // L key â€” Toggle Lines Visibility
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpLinesToggleKey))
         {
-            // Toggle lines visibility
             g_linesVisible = !g_linesVisible;
-            
-            // Save state to GlobalVariable for persistence
-            // PERFORMANCE: Use cached ChartID string
+            UpdateLinesVisibleCache(g_linesVisible);
             string gvar_name = "Biotak_LinesVisible_" + GetCachedChartIdStr();
             GlobalVariableSet(gvar_name, g_linesVisible ? 1.0 : 0.0);
-            GlobalVariableTemp(gvar_name);
-            
-            // CRITICAL: Update existing line objects immediately (fast path)
-            // بروزرسانی فوری اشیاء موجود (مسیر سریع)
-            // OPTIMIZATION: Cache prefix and length
             int total = ObjectsTotal(0, -1, -1);
             string cachedPrefixL = inpObjectPrefix;
             int prefixLenL = StringLen(cachedPrefixL);
-            
+            ushort prefixFirstCharL = StringGetCharacter(cachedPrefixL, 0);
             for(int i = 0; i < total; i++)
             {
                 string objName = ObjectName(0, i, -1, -1);
-                
-                // OPTIMIZED: Use StringSubstr for faster prefix check
+                if(StringGetCharacter(objName, 0) != prefixFirstCharL) continue;
                 if(StringLen(objName) >= prefixLenL && StringSubstr(objName, 0, prefixLenL) == cachedPrefixL)
                 {
-                    // Check if it's a line object (HLINE or TREND)
                     int objType = (int)ObjectGetInteger(0, objName, OBJPROP_TYPE);
                     if(objType == OBJ_HLINE || objType == OBJ_TREND)
                     {
                         if(g_linesVisible)
-                        {
                             ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
-                        }
                         else
-                        {
                             ObjectSetInteger(0, objName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
-                        }
                     }
                 }
             }
-            
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("📊 Lines ", (g_linesVisible ? "VISIBLE" : "HIDDEN"));
-            #endif
-            
-            ChartRedraw();
+            LOG_I(LOG_CAT_LINES, "Lines " + (g_linesVisible ? "VISIBLE" : "HIDDEN"));
+            ThrottledChartRedraw();
+            return;
         }
-        
-        // Handle custom price key
-        string mutableCustomKey = inpCustomPriceKey;
-        StringToUpper(mutableCustomKey);
-        int customKeyCode = StringGetCharacter(mutableCustomKey, 0);
-        
-        if(lparam == customKeyCode)
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // C key â€” Set Custom Price
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpCustomPriceKey))
         {
-            // Custom Price is now supported in all modes including Factor Mode
-            
             g_waitingForCustomPriceClick = true;
-            g_customPriceKeyboardOverride = true; // User pressed C - override input parameter
-            
-            // Save override flag to GlobalVariable for persistence across timeframe changes
-            string overrideFlagName = "Biotak_CustomPriceOverride_" + Symbol();
+            g_customPriceKeyboardOverride = true;
+            string overrideFlagName = "Biotak_CustomPriceOverride_" + GetCachedSymbol();
             GlobalVariableSet(overrideFlagName, 1.0);
-            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
-            
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("Press anywhere on the chart to set custom TH start price");
-            #endif
-            
-            // Delete existing horizontal line if any (force delete even if not in selection mode)
+            _LOG_GATE_D Print("[D][GEN] Press anywhere on the chart to set custom TH start price");
             ObjectDelete(0, g_customPriceHorizontalLineName);
             g_customPriceLineCreated = false;
-            
-            // Create a horizontal line at current price (original behavior - always reset to current price)
-            double currentPrice = iClose(Symbol(), Period(), 0); // Get current price
-            
-            // IMPORTANT: Update global variables immediately so TH levels update
+            double currentPrice = iClose(_Symbol, (ENUM_TIMEFRAMES)GetCachedPeriod(), 0);
             g_customTHStartPrice = currentPrice;
             g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-            
-            // Save to GlobalVariable for persistence
-            string gvarName = "Biotak_CustomPrice_" + Symbol();
+            string gvarName = "Biotak_CustomPrice_" + GetCachedSymbol();
             GlobalVariableSet(gvarName, currentPrice);
-            GlobalVariableTemp(gvarName); // Ignore failure - not critical
-            
             if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, currentPrice)) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("Failed to create custom price horizontal line. Error: ", GetLastError());
-                #endif
+                _LOG_GATE_E Print("[E][GEN] Failed to create custom price horizontal line. Error: ", GetLastError());
                 return;
             }
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
@@ -2047,514 +1586,259 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, true);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100); // Bring to front
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
             ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                          "📍 Custom Price: " + DoubleToString(currentPrice, Digits) + " | Drag to adjust, Double-click to confirm");
+                          "[PIN] Custom Price: " + DoubleToString(currentPrice, Digits) + " | Drag to adjust, Double-click to confirm");
             g_customPriceLineCreated = true;
-            
-            // Force redraw TH levels with new custom price
             g_redrawTHLevelsNeeded = true;
-            
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("📍 Custom price set to: ", DoubleToString(currentPrice, Digits), " - Drag to adjust.");
-            #endif
-            
-            ChartRedraw();
+            _LOG_GATE_D Print("[D][GEN] [PIN] Custom price set to: ", DoubleToString(currentPrice, Digits), " - Drag to adjust.");
+            ThrottledChartRedraw();
+            return;
         }
-        
-        // Handle Escape key to cancel/exit custom price mode
-        if(lparam == 27) // 27 is the ASCII code for Escape key
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ESC key â€” Cancel Custom Price
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(lparam == 27)
         {
-            string symbolName = Symbol();
+            string symbolName = GetCachedSymbol();
             string gvarName = "Biotak_CustomPrice_" + symbolName;
             string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
             bool customPriceActive = GlobalVariableCheck(gvarName);
-            
             if(g_waitingForCustomPriceClick || customPriceActive || g_customPriceKeyboardOverride)
             {
-                CleanupCustomPriceObjects(true, true); // Reset global variables too and force delete the line
-                g_thStartPointType = inpTHStartPointType; // Return to input parameter setting
-                g_customPriceKeyboardOverride = false; // Reset keyboard override flag
-                
-                // Clear override flag from GlobalVariable
+                CleanupCustomPriceObjects(true, true);
+                g_thStartPointType = inpTHStartPointType;
+                g_customPriceKeyboardOverride = false;
                 GlobalVariableSet(overrideFlagName, 0.0);
-                GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
-                
+                g_forceClearOnNextDraw = true;
                 g_redrawTHLevelsNeeded = true;
-                RedrawAllObjects(true); // Force redraw with input parameter setting
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("Custom price mode cancelled - returned to Input Parameter setting");
-                #endif
-                ChartRedraw();
+                RedrawAllObjects(true);
+                _LOG_GATE_D Print("[D][GEN] Custom price mode cancelled - returned to Input Parameter setting");
+                ThrottledChartRedraw();
+                return;
             }
         }
-        
-        // Handle Trigger Levels toggle key (T)
-        string mutableTriggerKey = inpTriggerLevelsKey;
-        StringToUpper(mutableTriggerKey);
-        int triggerKeyCode = StringGetCharacter(mutableTriggerKey, 0);
-        if(lparam == triggerKeyCode)
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // T key â€” Toggle Trigger Levels
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpTriggerLevelsKey))
         {
-            // Toggle Trigger TH Levels visibility
-            // Note: We can't modify input parameters at runtime, so we use a global variable
             g_triggerLevelsEnabled = !g_triggerLevelsEnabled;
-            
-            // Persist state per chart
-            // PERFORMANCE: Use cached ChartID string
             string triggerGvarName = "Biotak_TriggerLevels_" + GetCachedChartIdStr();
             GlobalVariableSet(triggerGvarName, g_triggerLevelsEnabled);
-            GlobalVariableTemp(triggerGvarName); // Ignore failure - not critical
-            
             if(g_triggerLevelsEnabled) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("🔵 Trigger Levels: ON");
-                #endif
+                LOG_I(LOG_CAT_KEYS, "Trigger Levels: ON");
             } else {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("⚪ Trigger Levels: OFF");
-                #endif
+                LOG_I(LOG_CAT_KEYS, "Trigger Levels: OFF");
             }
-            
-            // Force redraw to apply the change
+            g_forceClearOnNextDraw = true;
             g_redrawTHLevelsNeeded = true;
-            RedrawAllObjects(true);
-            ChartRedraw();
+            if(!g_customPriceLineDragging)
+                RedrawAllObjects(true);
+            ThrottledChartRedraw();
+            return;
         }
-        
-        // Handle TH3 Tool toggle key
-        string mutableTH3Key = inpTH3ToolKey;
-        StringToUpper(mutableTH3Key);
-        int th3KeyCode = StringGetCharacter(mutableTH3Key, 0);
-        if(lparam == th3KeyCode)
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // A key â€” Toggle ATR Labels
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpATRLabelsKey))
+        {
+            string atrGvarNameKey = "Biotak_ATRLabels_" + GetCachedChartIdStr();
+            if(!inpShowATRLabels) {
+                g_atrLabelsVisible = false;
+                GlobalVariableSet(atrGvarNameKey, 0.0);
+            } else {
+                g_atrLabelsVisible = !g_atrLabelsVisible;
+                GlobalVariableSet(atrGvarNameKey, g_atrLabelsVisible ? 1.0 : 0.0);
+            }
+            string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+            SetATRLabelsVisibility(objectPrefix, g_atrLabelsVisible && inpShowATRLabels);
+            g_labelsRelayoutNeeded = true;
+            RedrawLabelsOnly();
+            LOG_I(LOG_CAT_LABELS, "ATR Labels " + (g_atrLabelsVisible ? "VISIBLE" : "HIDDEN"));
+            ThrottledChartRedraw();
+            return;
+        }
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // S key â€” Cycle TH Labels Mode
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpTHLabelsKey))
+        {
+            string thGvar = "Biotak_THLabels_" + GetCachedChartIdStr();
+            if(!inpShowTHLabels) {
+                g_thLabelsMode = 0;
+                g_thLabelsVisible = false;
+                GlobalVariableSet(thGvar, 0.0);
+            } else {
+                if(g_thLabelsMode < 0 || g_thLabelsMode > 3) g_thLabelsMode = 0;
+                g_thLabelsMode = (g_thLabelsMode + 1) % 4;
+                g_thLabelsVisible = (g_thLabelsMode != 0);
+                GlobalVariableSet(thGvar, (double)g_thLabelsMode);
+            }
+            string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+            SetTHLabelsVisibility(objectPrefix, (inpShowTHLabels ? g_thLabelsMode : 0));
+            g_labelsRelayoutNeeded = true;
+            RedrawLabelsOnly();
+            LOG_IP1(LOG_CAT_LABELS, "TH Labels mode=", IntegerToString(g_thLabelsMode) + " (0=OFF,1=FRACTAL,2=STANDARD,3=BOTH)");
+            ThrottledChartRedraw();
+            return;
+        }
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // P key â€” Toggle TH3 Tool
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpTH3ToolKey))
         {
             ToggleTH3Tool();
-            ChartRedraw(); // Force redraw to show/hide tool immediately
+            ThrottledChartRedraw();
+            return;
         }
-        
-        // Handle Frequency Analysis key (F) - analyze optimal default frequency
-        // کلید تحلیل فرکانس (F) - تحلیل بهترین فرکانس پیش‌فرض
-        if(lparam == 'F' || lparam == 70) // 70 = ASCII for 'F'
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // E key â€” Cycle Step Mode
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpStepModeKey))
         {
-            Print("🔍 Starting Frequency Analysis...");
-            double optimalFreq = CalculateOptimalDefaultFrequency();
-            Print("✅ Analysis complete. Recommended default: ", DoubleToString(optimalFreq, 3), "%");
-        }
-        
-        // Handle Step Mode Cycle key (E) - cycles through all modes
-        string mutableStepModeKey = inpStepModeKey;
-        StringToUpper(mutableStepModeKey);
-        int stepModeKeyCode = StringGetCharacter(mutableStepModeKey, 0);
-        if(lparam == stepModeKeyCode)
-        {
-            // Get current mode
             ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
-            
-            // Cycle to next mode: TH -> SS/LS -> M -> TP -> Combo -> Factor -> TH
-            // Total 6 modes (0-5), so modulo 6
             ENUM_STEP_CALCULATION_MODE newMode = (ENUM_STEP_CALCULATION_MODE)(((int)currentMode + 1) % 6);
-            
-            // Set override
             g_stepModeOverride = (int)newMode;
-            
-            // Custom Price is now supported in all modes including Factor Mode
-            // No need to reset start point type
-            
-            // Persist state per chart
-            // PERFORMANCE: Use cached ChartID string
             string stepModeGvarName = "Biotak_StepMode_" + GetCachedChartIdStr();
             GlobalVariableSet(stepModeGvarName, g_stepModeOverride);
-            GlobalVariableTemp(stepModeGvarName); // Ignore failure - not critical
-            
-            // Update step mode label on chart
+            LOG_IP1(LOG_CAT_KEYS, "Step Mode changed to: ", IntegerToString(g_stepModeOverride));
+            g_forceClearOnNextDraw = true;
+            g_redrawTHLevelsNeeded = true;
+            g_calculatedOnce = false;
+            RedrawAllObjects(true);
             UpdateStepModeLabel();
-            
-            // Force redraw to apply the change
-            g_redrawTHLevelsNeeded = true;
-            RedrawAllObjects(true);
-            ChartRedraw();
+            ThrottledChartRedraw();
+            return;
         }
-        
-        // Handle Factor decrease key (1) - only in Factor Mode
-        // کلید کاهش فاکتور (1) - فقط در حالت Factor
-        if(lparam == '1' || lparam == 49) // 49 = ASCII for '1'
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // 1/2 keys â€” Adjust Factor (always active)
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(lparam == '1') { AdjustFactorValue(-1); return; }
+        else if(lparam == '2') { AdjustFactorValue(+1); return; }
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // 3/4 keys â€” Adjust TH3 Frequency
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        else if(lparam == '3') { DecrementTH3Frequency(); return; }
+        else if(lparam == '4') { CycleTH3Frequency(); return; }
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // R key â€” Reset All Overrides
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpResetKey))
         {
-            ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
-            if(currentMode == FACTOR_STEP)
-            {
-                // FIX: Get current factor value correctly with error handling
-                double currentFactor = g_factorValueOverride;
-                if(currentFactor <= 0) {
-                    // If no override, get from input or calculate auto
-                    if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0) {
-                        currentFactor = inpFactorValue;
-                    } else {
-                        // Auto mode: calculate default with fallback
-                        currentFactor = GetDefaultFactorValue(g_dailyClosePriceForTH);
-                        // Validate result (GetDefaultFactorValue returns fallback on error)
-                        if(currentFactor <= 0 || currentFactor > 10000) {
-                            #ifdef ENABLE_DEBUG_LOGS
-                            Print("Factor decrease: Invalid factor from GetDefaultFactorValue, using 50.0");
-                            #endif
-                            currentFactor = 50.0;
-                        }
-                    }
-                }
-                
-                // Use configurable step size (default 0.1)
-                // استفاده از مقدار گام قابل تنظیم (پیش‌فرض 0.1)
-                double step = (inpFactorAdjustStep > 0) ? inpFactorAdjustStep : 0.1;
-                double newFactor = NormalizeDouble(currentFactor - step, 2);
-                
-                // Clamp to min (0.01 minimum)
-                if(newFactor < 0.01) newFactor = 0.01;
-                
-                // Set override
-                g_factorValueOverride = newFactor;
-                
-                // Persist state per chart (with error handling)
-                // PERFORMANCE: Use cached ChartID string
-                string factorGvarName = "Biotak_Factor_" + GetCachedChartIdStr();
-                if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
-                    #ifdef ENABLE_DEBUG_LOGS
-                    Print("WARNING: Failed to persist Factor value to GlobalVariable");
-                    #endif
-                }
-                GlobalVariableTemp(factorGvarName);
-                
-                // Show label on chart (auto-hide)
-                UpdateFactorLabel(newFactor);
-                
-                // Force redraw
-                g_redrawTHLevelsNeeded = true;
-                RedrawAllObjects(true);
-                ChartRedraw();
-            }
-        }
-        
-        // Handle Factor increase key (2) - only in Factor Mode
-        // کلید افزایش فاکتور (2) - فقط در حالت Factor
-        if(lparam == '2' || lparam == 50) // 50 = ASCII for '2'
-        {
-            ENUM_STEP_CALCULATION_MODE currentMode = GetCurrentStepMode();
-            if(currentMode == FACTOR_STEP)
-            {
-                // FIX: Get current factor value correctly with error handling
-                double currentFactor = g_factorValueOverride;
-                if(currentFactor <= 0) {
-                    // If no override, get from input or calculate auto
-                    if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0) {
-                        currentFactor = inpFactorValue;
-                    } else {
-                        // Auto mode: calculate default with fallback
-                        currentFactor = GetDefaultFactorValue(g_dailyClosePriceForTH);
-                        // Validate result (GetDefaultFactorValue returns fallback on error)
-                        if(currentFactor <= 0 || currentFactor > 10000) {
-                            #ifdef ENABLE_DEBUG_LOGS
-                            Print("Factor increase: Invalid factor from GetDefaultFactorValue, using 50.0");
-                            #endif
-                            currentFactor = 50.0;
-                        }
-                    }
-                }
-                
-                // Use configurable step size (default 0.1)
-                // استفاده از مقدار گام قابل تنظیم (پیش‌فرض 0.1)
-                double step = (inpFactorAdjustStep > 0) ? inpFactorAdjustStep : 0.1;
-                double newFactor = NormalizeDouble(currentFactor + step, 2);
-                
-                // Clamp to max
-                if(newFactor > 10000) newFactor = 10000;
-                
-                // Set override
-                g_factorValueOverride = newFactor;
-                
-                // Persist state per chart (with error handling)
-                // PERFORMANCE: Use cached ChartID string
-                string factorGvarName = "Biotak_Factor_" + GetCachedChartIdStr();
-                if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
-                    #ifdef ENABLE_DEBUG_LOGS
-                    Print("WARNING: Failed to persist Factor value to GlobalVariable");
-                    #endif
-                }
-                GlobalVariableTemp(factorGvarName);
-                
-                // Show label on chart (auto-hide)
-                UpdateFactorLabel(newFactor);
-                
-                // Force redraw
-                g_redrawTHLevelsNeeded = true;
-                RedrawAllObjects(true);
-                ChartRedraw();
-            }
-        }
-        
-        // Handle Calculation Basis toggle key (W) - toggles between TH and ATR
-        // کلید تغییر مبنای محاسبات (W) - تغییر بین TH و ATR
-        if(lparam == 'W' || lparam == 'w')
-        {
-            // Get current basis
-            ENUM_CALCULATION_BASIS currentBasis = GetCurrentCalculationBasis();
-            
-            // Toggle between TH and ATR
-            ENUM_CALCULATION_BASIS newBasis = (currentBasis == CALC_BASIS_TH) ? CALC_BASIS_ATR : CALC_BASIS_TH;
-            
-            // Set override
-            g_calculationBasisOverride = (int)newBasis;
-            
-            // Persist state per chart
-            // PERFORMANCE: Use cached ChartID string
-            string basisGvarName = "Biotak_CalcBasis_" + GetCachedChartIdStr();
-            GlobalVariableSet(basisGvarName, g_calculationBasisOverride);
-            GlobalVariableTemp(basisGvarName); // Ignore failure - not critical
-            
-            // Invalidate ATR cache when switching to ATR basis
-            if(newBasis == CALC_BASIS_ATR) {
-                InvalidateATRCache();
-            }
-            
-            // Show feedback using label (same style as step mode)
-            UpdateBasisModeLabel(newBasis);
-            
-            // Also print to log
-            if(newBasis == CALC_BASIS_TH) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("📐 Calculation Basis: TH (Theoretical)");
-                #endif
-            } else {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("📊 Calculation Basis: ATR (Actual)");
-                #endif
-            }
-            
-            // Force redraw to apply the change
-            g_redrawTHLevelsNeeded = true;
-            RedrawAllObjects(true);
-            ChartRedraw();
-        }
-        
-        // Handle TH3 Frequency Decrease (Key 3) - previous frequency
-        // کلید کاهش فرکانس TH3 (3) - فرکانس قبلی
-        if(lparam == '3')
-        {
-            // Only works if TH3 Tool is enabled
-            if(!inpEnableTH3Tool) {
-                if(ObjectFind(0, g_frequencyLabelName) >= 0) {
-                    ObjectDelete(0, g_frequencyLabelName);
-                }
-                ClearAllModeLabels();
-                ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
-                ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, "[ TH3 Tool is Disabled ]");
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 45); // Second line
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-                ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrDarkBlue); // Dark color for lavender background
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
-                if(inpModeLabelDuration > 0) EventSetTimer(inpModeLabelDuration);
-                return;
-            }
-            
-            DecrementTH3Frequency();
-            
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⬇️ TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
-            #endif
-            
-            ChartRedraw();
-        }
-        
-        // Handle TH3 Frequency Increase (Key 4) - next frequency
-        // کلید افزایش فرکانس TH3 (4) - فرکانس بعدی
-        if(lparam == '4')
-        {
-            // Only works if TH3 Tool is enabled
-            if(!inpEnableTH3Tool) {
-                if(ObjectFind(0, g_frequencyLabelName) >= 0) {
-                    ObjectDelete(0, g_frequencyLabelName);
-                }
-                ClearAllModeLabels();
-                ObjectCreate(0, g_frequencyLabelName, OBJ_LABEL, 0, 0, 0);
-                ObjectSetString(0, g_frequencyLabelName, OBJPROP_TEXT, "[ TH3 Tool is Disabled ]");
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_XDISTANCE, 15);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_YDISTANCE, 45); // Second line
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-                ObjectSetString(0, g_frequencyLabelName, OBJPROP_FONT, "Arial Bold");
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_FONTSIZE, 11);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_COLOR, clrDarkBlue); // Dark color for lavender background
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_SELECTABLE, false);
-                ObjectSetInteger(0, g_frequencyLabelName, OBJPROP_HIDDEN, true);
-                if(inpModeLabelDuration > 0) EventSetTimer(inpModeLabelDuration);
-                return;
-            }
-            
-            CycleTH3Frequency();
-            
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("⬆️ TH3 Frequency: ", DoubleToString(GetCurrentTH3Frequency(), 3), "%");
-            #endif
-            
-            ChartRedraw();
-        }
-        
-        // ========================================
-        // Handle Key 5 - Quick Approve Pattern
-        // مدیریت کلید 5 - تایید سریع پترن
-        // ========================================
-        if(lparam == '5')
-        {
-            Print("🔑 KEY 5 DETECTED IN EVENT HANDLER");
-            QuickApprovePattern();
-        }
-        
-        // ========================================
-        // Handle ENTER key (13) - Confirm adjusted frequency
-        // مدیریت کلید ENTER - تایید فرکانس تنظیم شده
-        // ========================================
-        if(lparam == 13) // ENTER key
-        {
-            if(g_adjustmentMode)
-            {
-                ConfirmAdjustedFrequency();
-                Print("✅ Adjusted frequency confirmed");
-            }
-        }
-        
-        // Handle Reset key (Q) - reset all settings to defaults
-        string mutableResetKey = inpResetKey;
-        StringToUpper(mutableResetKey);
-        int resetKeyCode = StringGetCharacter(mutableResetKey, 0);
-        if(lparam == resetKeyCode)
-        {
-            // Reset step mode to input parameter default
             g_stepModeOverride = -1;
-            
-            // Reset Factor value to input parameter default
             g_factorValueOverride = 0;
-            
-            // Reset calculation basis to input parameter default
-            g_calculationBasisOverride = -1;
-            
-            // Reset timeframe lock
+            g_th3FreqOverride = 0;
+            g_th3FreqIndex = DEFAULT_TH3_FREQ_INDEX;
             g_timeframeLocked = false;
             g_lockedPeriod = 0;
-            
-            // Reset trigger levels to input parameter
             g_triggerLevelsEnabled = inpShowTrigger;
-            
-            // Reset lines visibility to input parameter
             g_linesVisible = inpShowLines;
-            
-            // Reset TH3 frequency to input parameter default
-            g_th3FrequencyOverride = 0;
-            g_th3FrequencyIndex = 24; // Reset to default (28.125%)
-            
-            // Update all TH3 objects with default frequency
+            InvalidateAllVisibilityCaches();
+            g_atrLabelsVisible = inpShowATRLabels;
+            if(inpShowTHLabels) {
+                if(inpShowFractalTHs && inpShowStandardTHs) g_thLabelsMode = 3;
+                else if(inpShowFractalTHs) g_thLabelsMode = 1;
+                else if(inpShowStandardTHs) g_thLabelsMode = 2;
+                else g_thLabelsMode = 0;
+            } else {
+                g_thLabelsMode = 0;
+            }
+            g_thLabelsVisible = (g_thLabelsMode != 0);
             if(inpEnableTH3Tool) {
                 UpdateAllTH3Objects();
             }
-            
-            // Reset custom price to INPUT PARAMETER value (not delete it)
+            // Cancel any active ABCD drawing
+            if(g_abcdDrawing) {
+                g_abcdDrawing = false;
+                g_abcdPointCount = 0;
+                g_suppressDeleteEvents = true;
+                ObjectsDeleteAll(0, TH3_TEMP_PREFIX);
+                ObjectsDeleteAll(0, TH3_TEMP_LINE_PREFIX);
+                g_suppressDeleteEvents = false;
+            }
             g_customPriceKeyboardOverride = false;
             g_thStartPointType = inpTHStartPointType;
             g_customTHStartPrice = inpCustomTHStartPrice;
-            
-            // Clear keyboard override GlobalVariables but keep input parameter values
-            // PERFORMANCE: Use cached ChartID string
             string chartIdStr = GetCachedChartIdStr();
             string symbolName = GetCachedSymbol();
-            if(GlobalVariableCheck("Biotak_StepMode_" + chartIdStr)) GlobalVariableDel("Biotak_StepMode_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_Factor_" + chartIdStr)) GlobalVariableDel("Biotak_Factor_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_CalcBasis_" + chartIdStr)) GlobalVariableDel("Biotak_CalcBasis_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_LockTF_" + chartIdStr)) GlobalVariableDel("Biotak_LockTF_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_LockTFPeriod_" + chartIdStr)) GlobalVariableDel("Biotak_LockTFPeriod_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_TriggerLevels_" + chartIdStr)) GlobalVariableDel("Biotak_TriggerLevels_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_LinesVisible_" + chartIdStr)) GlobalVariableDel("Biotak_LinesVisible_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_CustomPriceOverride_" + symbolName)) GlobalVariableDel("Biotak_CustomPriceOverride_" + symbolName);
-            if(GlobalVariableCheck("Biotak_TH3Freq_" + chartIdStr)) GlobalVariableDel("Biotak_TH3Freq_" + chartIdStr);
-            if(GlobalVariableCheck("Biotak_TH3FreqIdx_" + chartIdStr)) GlobalVariableDel("Biotak_TH3FreqIdx_" + chartIdStr);
-            
-            // If input parameter has custom price, restore it; otherwise clear
+            GlobalVariableDel("Biotak_StepMode_" + chartIdStr);
+            GlobalVariableDel("Biotak_Factor_" + chartIdStr);
+            GlobalVariableDel("Biotak_LockTF_" + chartIdStr);
+            GlobalVariableDel("Biotak_LockTFPeriod_" + chartIdStr);
+            GlobalVariableDel("Biotak_TriggerLevels_" + chartIdStr);
+            GlobalVariableDel("Biotak_LinesVisible_" + chartIdStr);
+            GlobalVariableDel("Biotak_ATRLabels_" + chartIdStr);
+            GlobalVariableDel("Biotak_THLabels_" + chartIdStr);
+            GlobalVariableDel("Biotak_CustomPriceOverride_" + symbolName);
+            GlobalVariableDel("Biotak_TH3Freq_" + chartIdStr);
+            GlobalVariableDel("Biotak_TH3FreqIdx_" + chartIdStr);
             if(inpCustomTHStartPrice > 0.0) {
-                // Restore custom price line from input parameter
                 GlobalVariableSet("Biotak_CustomPrice_" + symbolName, inpCustomTHStartPrice);
-                GlobalVariableTemp("Biotak_CustomPrice_" + symbolName);
                 CreateCustomPriceLine(inpCustomTHStartPrice, Digits);
             } else {
-                // No custom price in settings - clear it
                 if(GlobalVariableCheck("Biotak_CustomPrice_" + symbolName)) GlobalVariableDel("Biotak_CustomPrice_" + symbolName);
                 ObjectDelete(0, g_customPriceHorizontalLineName);
                 g_customPriceLineCreated = false;
             }
-            
-            // Update UI
             UpdateLockStatusLabel();
             Comment("\n\n        [ RESET ]");
-            EventSetTimer(2);
-            
-            // Force full redraw
+            g_resetCommentCreateTime = GetTickCount();
+            LOG_I(LOG_CAT_KEYS, "Reset: All overrides cleared");
+            ClearAllModeLabels();
+            EventSetTimer(1);
+            g_forceClearOnNextDraw = true;
             g_calculatedOnce = false;
             g_redrawTHLevelsNeeded = true;
             RedrawAllObjects(true);
-            ChartRedraw();
+            ThrottledChartRedraw();
+            return;
         }
-        
-        // Handle timeframe lock/unlock key
-        string mutableLockKey = inpLockKey;
-        StringToUpper(mutableLockKey);
-        int lockKeyCode = StringGetCharacter(mutableLockKey, 0);
-        if(lparam == lockKeyCode)
+
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // K key â€” Toggle Timeframe Lock
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        if(IsHotkeyPressed(lparam, sparam, inpLockKey))
         {
-            // Delete ALL indicator objects before toggling to prevent overlap
-            // This is more efficient than tracking old prefixes
-            // Save custom price state before clearing
             bool hadCustomPrice = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
             double savedCustomPrice = hadCustomPrice ? ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0) : 0;
-            
+            g_suppressDeleteEvents = true;
             ObjectsDeleteAll(0, inpObjectPrefix);
-            
+            g_suppressDeleteEvents = false;
             g_timeframeLocked = !g_timeframeLocked;
             if(g_timeframeLocked)
             {
-                g_lockedPeriod = Period(); // Capture current chart timeframe
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("🔒 Timeframe locked to: ", GetCurrentTimeframe());
-                #endif
+                g_lockedPeriod = GetCachedPeriod();
+                LOG_I(LOG_CAT_KEYS, "Timeframe LOCKED to: " + GetCurrentTimeframe());
+                _LOG_GATE_D Print("[D][GEN] [LOCK] Timeframe locked to: ", GetCurrentTimeframe());
             }
             else
             {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("🔓 Timeframe unlocked - now following chart timeframe: ", GetCurrentTimeframe());
-                #endif
+                LOG_I(LOG_CAT_KEYS, "Timeframe UNLOCKED - following chart: " + GetCurrentTimeframe());
+                _LOG_GATE_D Print("[D][GEN] [UNLOCK] Timeframe unlocked - now following chart timeframe: ", GetCurrentTimeframe());
             }
-            
-            // Update lock status label on chart
             UpdateLockStatusLabel();
-            
-            // Persist lock state per chart
-            // PERFORMANCE: Use cached ChartID string
             string lockChartIdStr = GetCachedChartIdStr();
             string lockFlagName = "Biotak_LockTF_" + lockChartIdStr;
             GlobalVariableSet(lockFlagName, g_timeframeLocked);
-            GlobalVariableTemp(lockFlagName); // Ignore failure - not critical
             string lockPeriodName = "Biotak_LockTFPeriod_" + lockChartIdStr;
             GlobalVariableSet(lockPeriodName, g_lockedPeriod);
-            GlobalVariableTemp(lockPeriodName); // Ignore failure - not critical
-            
-            // Trigger full redraw with new lock state
+            g_forceClearOnNextDraw = true;
             g_calculatedOnce = false;
             g_redrawTHLevelsNeeded = true;
             RedrawAllObjects(true);
-            
-            // Restore custom price line if it existed
             if(hadCustomPrice && savedCustomPrice > 0) {
-                // FIX: Also restore global variables to ensure consistency
                 g_customTHStartPrice = savedCustomPrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-                
                 if(ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, savedCustomPrice)) {
                     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
                     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
@@ -2563,55 +1847,81 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, false);
                     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
                     ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, 
-                                  "📍 Custom Price: " + DoubleToString(savedCustomPrice, Digits) + " | Drag to adjust (live update)");
+                                  "[PIN] Custom Price: " + DoubleToString(savedCustomPrice, Digits) + " | Drag to adjust (live update)");
                     g_customPriceLineCreated = true;
                 }
             }
-            
-            ChartRedraw();
+            ThrottledChartRedraw();
+            return;
         }
-    }
-    
-    // Pass events to TH3 Tool FIRST (higher priority than custom price)
-    // CRITICAL: Pass ALL relevant events, not just when g_abcdDrawing is true
-    // This includes: CLICK (for drawing), MOUSE_MOVE (for cancel), DRAG (for adjusting), DELETE (for cleanup)
+    } // end CHARTEVENT_KEYDOWN
+
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ABCD Mouse Event Routing
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if(g_abcdDrawing || 
        id == CHARTEVENT_OBJECT_DRAG || 
        id == CHARTEVENT_OBJECT_DELETE ||
        id == CHARTEVENT_MOUSE_MOVE) {
         OnABCDMouseEvent(id, lparam, dparam, sparam);
-        
-        // Only block other handlers when actively drawing
         if(g_abcdDrawing && id == CHARTEVENT_CLICK) {
-            return; // Don't process other click handlers when in ABCD drawing mode
-        }
-    }
-    
-    // Handle chart click event for custom price selection
-    if(id == CHARTEVENT_CLICK && g_waitingForCustomPriceClick)
-    {
-        // Check if it's a right-click (sparam contains "r" for right-click)
-        if(StringFind(sparam, "r") >= 0)
-        {
-            // Cancel custom price setting on right-click
-            CleanupCustomPriceObjects(true, true); // Reset global variables too and force delete the line
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("Custom price setting cancelled (right-click)");
-            #endif
-            ChartRedraw();
             return;
         }
+    }
+
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // CHARTEVENT_CHART_CHANGE â€” Layout/Resize/Scroll/Zoom
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    if(id == CHARTEVENT_CHART_CHANGE) {
+        if(IsIndicatorHidden()) return;
+        static uint s_lastLayoutMs = 0;
+        static int s_lastW = -1;
+        static int s_lastH = -1;
+        static double s_lastVisibleMin = 0;
+        static double s_lastVisibleMax = 0;
+        uint nowMs = GetTickCount();
+        if(nowMs - s_lastLayoutMs < CHART_CHANGE_THROTTLE_MS) return;
+
+        int w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
+        int h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
+        bool sizeChanged = (w != s_lastW || h != s_lastH);
         
-        // Get price at clicked point
+        double visibleMin = ChartGetDouble(0, CHART_PRICE_MIN);
+        double visibleMax = ChartGetDouble(0, CHART_PRICE_MAX);
+        bool viewportChanged = (MathAbs(visibleMin - s_lastVisibleMin) > GetCachedPoint() ||
+                                MathAbs(visibleMax - s_lastVisibleMax) > GetCachedPoint());
+        
+        if(!sizeChanged && !viewportChanged) return;
+        
+        s_lastW = w;
+        s_lastH = h;
+        s_lastVisibleMin = visibleMin;
+        s_lastVisibleMax = visibleMax;
+        s_lastLayoutMs = nowMs;
+
+        if(sizeChanged) g_labelsRelayoutNeeded = true;
+        if(sizeChanged) RedrawLabelsOnly();
+        ThrottledChartRedraw();
+        return;
+    }
+
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // CHARTEVENT_CLICK â€” Custom Price Click
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    if(id == CHARTEVENT_CLICK && g_waitingForCustomPriceClick)
+    {
+        if(StringFind(sparam, "r") >= 0)
+        {
+            CleanupCustomPriceObjects(true, true);
+            _LOG_GATE_D Print("[D][GEN] Custom price setting cancelled (right-click)");
+            ThrottledChartRedraw();
+            return;
+        }
         double clickedPrice = dparam;
-        
         if(!g_customPriceLineCreated)
         {
-            // Create a horizontal line at clicked price that can be dragged
             if(!ObjectCreate(0, g_customPriceHorizontalLineName, OBJ_HLINE, 0, 0, clickedPrice)) {
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("Failed to create custom price horizontal line. Error: ", GetLastError());
-                #endif
+                _LOG_GATE_E Print("[E][GEN] Failed to create custom price horizontal line. Error: ", GetLastError());
                 return;
             }
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, inpCustomPriceLevelColor);
@@ -2619,207 +1929,388 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED, true);
-            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100); // Bring to front
-            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price Line - Drag to adjust, Double-click to confirm");
-            
+            ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_ZORDER, 100);
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "[PIN] Custom Price Line - Drag to adjust, Double-click to confirm");
             g_customPriceLineCreated = true;
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("📍 Drag the orange dotted line to adjust price. Double-click to confirm.");
-            #endif
+            _LOG_GATE_D Print("[D][GEN] [PIN] Drag the orange dotted line to adjust price. Double-click to confirm.");
         }
         else
         {
-            // Check if this is a double-click (two clicks within 300ms)
             uint currentTickCount = GetTickCount();
-            bool isDoubleClick = (currentTickCount - g_lastClickTickCount < 300); // 300 milliseconds threshold
+            bool isDoubleClick = (currentTickCount - g_lastClickTickCount < DOUBLE_CLICK_THRESHOLD_MS);
             g_lastClickTickCount = currentTickCount;
-            
-            if (isDoubleClick || !g_customPriceLineCreated) // Confirm on double-click or second single click
+            if (isDoubleClick || !g_customPriceLineCreated)
             {
                 g_waitingForCustomPriceClick = false;
-                g_customPriceKeyboardOverride = true; // User confirmed via click - override input parameter
-                
-                // Get the current price from the horizontal line
+                g_customPriceKeyboardOverride = true;
                 double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
-                
-                // Update custom price
                 g_customTHStartPrice = selectedPrice;
-                
-                // Set TH start point type to custom price
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-                
-                // IMPORTANT: Save to GlobalVariable with temp (persistent)
-                string symbolName = Symbol();
+                string symbolName = GetCachedSymbol();
                 string gvarName = "Biotak_CustomPrice_" + symbolName;
                 string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
                 GlobalVariableSet(gvarName, selectedPrice);
-                GlobalVariableTemp(gvarName); // Ignore failure - not critical
-                // Save override flag
                 GlobalVariableSet(overrideFlagName, 1.0);
-                GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
-                
-                // Keep the horizontal line for future adjustments
-                // No need to delete vertical line as it's not created anymore
-                // ObjectDelete(0, g_customPriceHorizontalLineName);
-                // Instead of deleting, update the tooltip to indicate it can still be dragged and make it selectable
-                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price: " + DoubleToString(selectedPrice, Digits) + " | Drag to adjust (live update)");
+                ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "[PIN] Custom Price: " + DoubleToString(selectedPrice, Digits) + " | Drag to adjust (live update)");
                 ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-                g_customPriceLineCreated = true; // Keep this flag true to indicate line exists
-                
-                // Force redraw of TH levels
+                g_customPriceLineCreated = true;
                 g_redrawTHLevelsNeeded = true;
                 RedrawAllObjects(true);
-                
-                #ifdef ENABLE_DEBUG_LOGS
-                Print("✅ Custom Price Mode activated! Using ", inpCustomPriceMaxLevels, " levels above/below price: ", DoubleToString(selectedPrice, Digits));
-                #endif
+                _LOG_GATE_I Print("[I][GEN] Custom Price Mode activated! Using ", inpMaxLevels, " levels above/below price: ", DoubleToString(selectedPrice, Digits));
             }
         }
-        
-        ChartRedraw();
+        ThrottledChartRedraw();
     }
-    
-    // Handle object click event for the horizontal line (replaces double-click event)
+
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // CHARTEVENT_OBJECT_CLICK â€” Custom Price Line / ABCD Pattern
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if(id == CHARTEVENT_OBJECT_CLICK && sparam == g_customPriceHorizontalLineName)
     {
-        // Check if this is a double-click (two clicks within 300ms)
         uint currentTickCount = GetTickCount();
-        bool isDoubleClick = (currentTickCount - g_lastClickTickCount < 300); // 300 milliseconds threshold
+        bool isDoubleClick = (currentTickCount - g_lastClickTickCount < DOUBLE_CLICK_THRESHOLD_MS);
         g_lastClickTickCount = currentTickCount;
-        
         if (isDoubleClick)
         {
             g_waitingForCustomPriceClick = false;
-            g_customPriceKeyboardOverride = true; // User confirmed via double-click - override input parameter
-            
-            // Get the current price from the horizontal line
+            g_customPriceKeyboardOverride = true;
             double selectedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
-            
-            // Update custom price
             g_customTHStartPrice = selectedPrice;
-            
-            // Set TH start point type to custom price
             g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-            
-            // IMPORTANT: Save to GlobalVariable with temp (persistent)
-            string symbolName = Symbol();
+            string symbolName = GetCachedSymbol();
             string gvarName = "Biotak_CustomPrice_" + symbolName;
             string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
             GlobalVariableSet(gvarName, selectedPrice);
-            GlobalVariableTemp(gvarName); // Ignore failure - not critical
-            // Save override flag
             GlobalVariableSet(overrideFlagName, 1.0);
-            GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
-            
-            // Keep the horizontal line for future adjustments
-            // No need to delete vertical line as it's not created anymore
-            // ObjectDelete(0, g_customPriceHorizontalLineName);
-            // Instead of deleting, update the tooltip to indicate it can still be dragged and make it selectable
-            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "📍 Custom Price: " + DoubleToString(selectedPrice, Digits) + " | Drag to adjust (live update)");
+            ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, "[PIN] Custom Price: " + DoubleToString(selectedPrice, Digits) + " | Drag to adjust (live update)");
             ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, true);
-            g_customPriceLineCreated = true; // Keep this flag true to indicate line exists
-            
-            // Force redraw of TH levels
+            g_customPriceLineCreated = true;
             g_redrawTHLevelsNeeded = true;
             RedrawAllObjects(true);
-            
-            Print("✅ Custom Price Mode activated! Using ", inpCustomPriceMaxLevels, " levels above/below price: ", DoubleToString(selectedPrice, Digits));
+            _LOG_GATE_I Print("[I][GEN] Custom Price Mode activated! Using ", inpMaxLevels, " levels above/below price: ", DoubleToString(selectedPrice, Digits));
         }
     }
-    
-    // Handle object drag event for custom price line
+
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // CHARTEVENT_MOUSE_MOVE â€” Custom Price Drag Detection
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    if(id == CHARTEVENT_MOUSE_MOVE && g_customPriceLineCreated)
+    {
+        int mouseFlags = (int)StringToInteger(sparam);
+        bool leftButtonDown = (mouseFlags & 1) != 0;
+        if(leftButtonDown)
+        {
+            bool lineSelected = (bool)ObjectGetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED);
+            if(lineSelected)
+            {
+                g_customPriceLineDragging = true;
+                double currentLinePrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
+                if(currentLinePrice > 0 && MathAbs(currentLinePrice - g_customTHStartPrice) > _Point * 0.5)
+                {
+                    uint nowMs = GetTickCount();
+                    if(nowMs - g_lastDragRedrawTime > DRAG_REDRAW_THROTTLE_MS)
+                    {
+                        g_customTHStartPrice = currentLinePrice;
+                        g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
+                        g_redrawTHLevelsNeeded = true;
+                        RedrawAllObjects(true);
+                        ThrottledChartRedraw();
+                        g_lastDragRedrawTime = nowMs;
+                    }
+                }
+            }
+        }
+        else
+        {
+            if(g_customPriceLineDragging) {
+                g_customPriceLineDragging = false;
+                g_forceClearOnNextDraw = true;
+                g_redrawTHLevelsNeeded = true;
+                RedrawAllObjects(true);
+                ThrottledChartRedraw();
+            }
+        }
+    }
+
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // CHARTEVENT_OBJECT_DRAG â€” Custom Price Line Drag End
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if(id == CHARTEVENT_OBJECT_DRAG && sparam == g_customPriceHorizontalLineName)
     {
-        // Get the current price from the horizontal line
+        g_customPriceLineDragging = false;
         double draggedPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
-        
-        // Update custom price for live preview
         g_customTHStartPrice = draggedPrice;
         g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
-        g_customPriceKeyboardOverride = true; // User dragged line - override input parameter
-        
-        // Save to GlobalVariable with temp IMMEDIATELY for live preview
-        string symbolName = Symbol();
+        g_customPriceKeyboardOverride = true;
+        string symbolName = GetCachedSymbol();
         string gvarName = "Biotak_CustomPrice_" + symbolName;
         string overrideFlagName = "Biotak_CustomPriceOverride_" + symbolName;
         GlobalVariableSet(gvarName, draggedPrice);
-        GlobalVariableTemp(gvarName); // Ignore failure - not critical
-        // Save override flag
         GlobalVariableSet(overrideFlagName, 1.0);
-        GlobalVariableTemp(overrideFlagName); // Ignore failure - not critical
-        
-        // If we're still in the initial custom price selection mode
         if (g_waitingForCustomPriceClick) {
-            // Update tooltip with current price
             string tooltip = "Current price: " + DoubleToString(draggedPrice, Digits) + " - Double-click to confirm";
             ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
         } else {
-            // We're in adjustment mode after confirmation
-            // Update tooltip
             string tooltip = "Custom TH start price: " + DoubleToString(draggedPrice, Digits) + " - Drag to adjust";
             ObjectSetString(0, g_customPriceHorizontalLineName, OBJPROP_TOOLTIP, tooltip);
-            
-            #ifdef ENABLE_DEBUG_LOGS
-            Print("Custom TH start price updated to: ", DoubleToString(draggedPrice, Digits));
-            #endif
+            _LOG_GATE_D Print("[D][GEN] Custom TH start price updated to: ", DoubleToString(draggedPrice, Digits));
         }
-        
-        // Force redraw of TH levels (works for both preview and adjustment mode)
+        g_forceClearOnNextDraw = true;
         g_redrawTHLevelsNeeded = true;
         RedrawAllObjects(true);
     }
-    
-    // Handle Wave Analyzer toggle (W key) - REMOVED
-    // Wave Analyzer feature removed per user request
-    
-    // ========================================
-    // Handle Learning System Feedback Buttons
-    // مدیریت دکمه‌های بازخورد سیستم یادگیری
-    // ========================================
+
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // CHARTEVENT_OBJECT_CLICK â€” ABCD Pattern Selection
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if(id == CHARTEVENT_OBJECT_CLICK)
     {
-        if(StringFind(sparam, "LEARN_") == 0)
-        {
-            OnFeedbackButtonClick(sparam);
-            return;
-        }
-    }
-    
-    // Handle AB=CD pattern selection (click on any pattern object)
-    // مدیریت انتخاب پترن AB=CD (کلیک روی هر object پترن)
-    if(id == CHARTEVENT_OBJECT_CLICK)
-    {
-        // Check if clicked object belongs to an AB=CD pattern
         if(StringFind(sparam, "ABCD_Pattern_") == 0)
         {
-            // Extract pattern name from object name
             string patternName = "";
-            
-            // Find the base pattern name (before any suffix like _Point_, _Line_, etc.)
             int suffixPos = -1;
             if(StringFind(sparam, "_Point_") > 0) suffixPos = StringFind(sparam, "_Point_");
             else if(StringFind(sparam, "_Label_") > 0) suffixPos = StringFind(sparam, "_Label_");
             else if(StringFind(sparam, "_Line_") > 0) suffixPos = StringFind(sparam, "_Line_");
             else if(StringFind(sparam, "_Target_") > 0) suffixPos = StringFind(sparam, "_Target_");
             else if(StringFind(sparam, "_Zone") > 0) suffixPos = StringFind(sparam, "_Zone");
-            
             if(suffixPos > 0) {
                 patternName = StringSubstr(sparam, 0, suffixPos);
             } else {
-                patternName = sparam; // Fallback
+                patternName = sparam;
             }
-            
-            // Set this pattern as active
             if(patternName != "") {
                 SetActiveABCDPattern(patternName);
             }
         }
         else
         {
-            // Clicked outside any AB=CD pattern - deactivate all
-            // کلیک خارج از پترن - همه رو غیرفعال کن
             SetActiveABCDPattern("");
         }
     }
+}
+
+//+------------------------------------------------------------------+
+//| Functions ported from MT5 EventHandlers                           |
+//+------------------------------------------------------------------+
+
+// Cache invalidation flags (from MT5)
+enum ECacheInvalidationFlags {
+    CACHE_INV_NONE = 0,
+    CACHE_INV_TIMEFRAME = 1,
+    CACHE_INV_NEW_BAR = 2,
+    CACHE_INV_CUSTOM_PRICE = 4
+};
+
+// Robust hotkey matcher: compares both key code (lparam) and key text (sparam)
+bool IsHotkeyPressed(const long lparam, const string sparam, const string hotkey) {
+    if(StringLen(hotkey) <= 0) return false;
+    string k = hotkey;
+    StringToUpper(k);
+    int code = (int)StringGetCharacter(k, 0);
+    if((int)lparam == code) return true;
+    if(StringLen(sparam) > 0) {
+        string sp = sparam;
+        StringToUpper(sp);
+        if((int)StringGetCharacter(sp, 0) == code) return true;
+    }
+    return false;
+}
+
+//+------------------------------------------------------------------+
+//| Delete all indicator objects (DRY helper for OnDeinit)           |
+//+------------------------------------------------------------------+
+void DeleteAllIndicatorObjects(bool deepCleanup = false) {
+    ObjectsDeleteAll(0, inpObjectPrefix);
+    if(!deepCleanup) return;
+    SModeSuffixEntry entries[];
+    int entryCount = 0;
+    GetAllModeSuffixes(entries, entryCount);
+    for(int i = 0; i < entryCount; i++) {
+        ObjectsDeleteAll(0, inpObjectPrefix + entries[i].zoneSuffix);
+        ObjectsDeleteAll(0, inpObjectPrefix + entries[i].zoneCenter);
+        ObjectsDeleteAll(0, inpObjectPrefix + entries[i].levelAbove);
+        ObjectsDeleteAll(0, inpObjectPrefix + entries[i].levelBelow);
+        ObjectsDeleteAll(0, inpObjectPrefix + entries[i].midpoint);
+    }
+}
+
+void EmergencyCleanupIndicatorObjects(const string indicatorPrefix)
+{
+    if(StringLen(indicatorPrefix) == 0) return;
+    int total = ObjectsTotal(0, -1, -1);
+    int prefixLen = StringLen(indicatorPrefix);
+    int deleted = 0;
+    for(int i = total - 1; i >= 0; i--) {
+        string objName = ObjectName(0, i);
+        if(objName == "") continue;
+        if(StringLen(objName) < prefixLen) continue;
+        if(StringSubstr(objName, 0, prefixLen) != indicatorPrefix) continue;
+        CacheRemoveObject(objName);
+        g_suppressDeleteEvents = true;
+        if(ObjectDelete(0, objName)) deleted++;
+        g_suppressDeleteEvents = false;
+    }
+    _LOG_GATE_I Print("[I][GEN] Emergency cleanup deleted=", deleted,
+                      " | before=", total, " | after=", ObjectsTotal(0, -1, -1));
+    InvalidateObjectCountCache();
+}
+
+void ApplyCacheInvalidation(const int invalidationFlags,
+                            const int previousPeriod,
+                            const int currentPeriod,
+                            const double previousCustomPrice,
+                            const double currentCustomPrice)
+{
+    if((invalidationFlags & CACHE_INV_TIMEFRAME) != 0) {
+        InvalidateTimeframeDependentCaches();
+        InvalidateATRCache();
+        _LOG_GATE_I Print("[I][GEN] Timeframe changed: ", previousPeriod, " -> ", currentPeriod);
+    }
+    if((invalidationFlags & CACHE_INV_NEW_BAR) != 0) {
+        InvalidateFactorCache();
+    }
+    if((invalidationFlags & CACHE_INV_CUSTOM_PRICE) != 0) {
+        InvalidateTHCache();
+        _LOG_GATE_I Print("[I][GEN] Custom price changed: ", DoubleToString(previousCustomPrice, Digits),
+                          " -> ", DoubleToString(currentCustomPrice, Digits));
+    }
+}
+
+void LogRedrawDecision(const bool isNewBar,
+                       const bool timeframeChanged,
+                       const bool customPriceChanged,
+                       const bool gRedrawNeeded,
+                       const bool forceClear,
+                       const bool significantPriceChange,
+                       const bool tickThrottled)
+{
+    #ifdef ENABLE_DEBUG_LOGS
+    static datetime s_lastRedrawDecisionLog = 0;
+    datetime now = TimeCurrent();
+    if(now - s_lastRedrawDecisionLog < 5) return;
+    if(isNewBar || timeframeChanged || customPriceChanged || gRedrawNeeded || forceClear || significantPriceChange) {
+        Print("[D][GEN] Redraw decision | newBar=", isNewBar,
+              " tfChanged=", timeframeChanged,
+              " customChanged=", customPriceChanged,
+              " redrawFlag=", gRedrawNeeded,
+              " forceClear=", forceClear,
+              " sigPrice=", significantPriceChange,
+              " throttled=", tickThrottled);
+        s_lastRedrawDecisionLog = now;
+    }
+    #endif
+}
+
+//+------------------------------------------------------------------+
+//| Periodic cleanup outside redraw path (timer-driven)              |
+//+------------------------------------------------------------------+
+void RunIncrementalObjectCleanup()
+{
+    if(g_customPriceLineDragging) return;
+    datetime currentTime = TimeGMT();
+    if(currentTime - g_lastObjectCleanup <= CLEANUP_INTERVAL_SECONDS) return;
+
+    TH3_PROF_START(ObjectCleanup);
+    int currentObjectCount = ObjectsTotal(0, -1, -1);
+
+    if(currentObjectCount > g_objectCountLast + OBJECT_COUNT_INCREASE_THRESHOLD) {
+        datetime cutoffTime = currentTime - 3600;
+        string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+        int currentPrefixLen = StringLen(objectPrefix);
+        string indicatorPrefix = inpObjectPrefix;
+        int indicatorPrefixLen = StringLen(indicatorPrefix);
+
+        static int s_cleanupCursor = -1;
+        int maxCleanupItems = MathMin(currentObjectCount, 300);
+        if(s_cleanupCursor < 0 || s_cleanupCursor >= currentObjectCount) {
+            s_cleanupCursor = currentObjectCount - 1;
+        }
+
+        int processed = 0;
+        int i = s_cleanupCursor;
+        for(; i >= 0 && processed < maxCleanupItems; i--, processed++) {
+            string objName = ObjectName(0, i);
+            if(objName == "") continue;
+
+            bool isOurs = false;
+            if(StringLen(objName) >= indicatorPrefixLen && StringSubstr(objName, 0, indicatorPrefixLen) == indicatorPrefix) isOurs = true;
+            if(!isOurs) continue;
+
+            if(StringFind(objName, "TH3_Structure_") == 0) continue;
+            if(StringLen(objName) >= currentPrefixLen && StringSubstr(objName, 0, currentPrefixLen) == objectPrefix) continue;
+
+            datetime objTime = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME);
+            if(objTime > 0 && objTime < cutoffTime) {
+                CacheRemoveObject(objName);
+                g_suppressDeleteEvents = true;
+                ObjectDelete(0, objName);
+                g_suppressDeleteEvents = false;
+            }
+        }
+
+        if(i < 0) s_cleanupCursor = currentObjectCount - 1;
+        else s_cleanupCursor = i;
+    }
+
+    g_objectCountLast = currentObjectCount;
+    g_lastObjectCleanup = currentTime;
+    TH3_PROF_END(ObjectCleanup);
+}
+
+// Lightweight label-only redraw (no level recalculation)
+void RedrawLabelsOnly() {
+    if(IsIndicatorHidden()) return;
+    datetime currentTime = TimeGMT();
+    string objectPrefix = inpObjectPrefix + "_" + GetCurrentTimeframe() + "_";
+
+    g_currentLabelYOffset = 0;
+    g_currentLabelYOffsetBottom = 0;
+
+    if(g_atrLabelsVisible && inpShowATRLabels) {
+        DisplayATRLabels(objectPrefix);
+    }
+
+    bool showFractal = (g_thLabelsMode == 1 || g_thLabelsMode == 3);
+    bool showStandard = (g_thLabelsMode == 2 || g_thLabelsMode == 3);
+    if(inpShowTHLabels && g_thLabelsMode != 0 && g_dailyClosePriceForTH != EMPTY_VALUE && g_dailyClosePriceForTH > 0.0) {
+        if(showFractal)  DisplayFractalTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
+        if(showStandard) DisplayStandardTHs(objectPrefix, g_dailyClosePriceForTH, currentTime);
+    }
+    g_modeLabelYOffset = g_currentLabelYOffset;
+    RepositionAllOverlayLabels();
+}
+
+//+------------------------------------------------------------------+
+//| HELPER: Adjust factor value by step (+1 = increase, -1 = decrease)|
+//+------------------------------------------------------------------+
+void AdjustFactorValue(int direction)
+{
+    double currentFactor = g_factorValueOverride;
+    if(currentFactor <= 0) {
+        if(inpFactorMode == FACTOR_MODE_MANUAL && inpFactorValue > 0) {
+            currentFactor = inpFactorValue;
+        } else {
+            currentFactor = GetDefaultFactorValue(g_dailyClosePriceForTH);
+            if(currentFactor <= 0 || currentFactor > MAX_FACTOR_VALUE) {
+                _LOG_GATE_E Print("[E][GEN] Factor adjust: Invalid factor, using ", DEFAULT_FACTOR_FALLBACK);
+                currentFactor = DEFAULT_FACTOR_FALLBACK;
+            }
+        }
+    }
+    double step = (inpFactorAdjustStep > 0) ? inpFactorAdjustStep : DEFAULT_FACTOR_ADJUST_STEP;
+    double newFactor = NormalizeDouble(currentFactor + step * direction, 2);
+    if(newFactor < MIN_FACTOR_VALUE) newFactor = MIN_FACTOR_VALUE;
+    if(newFactor > MAX_FACTOR_VALUE) newFactor = MAX_FACTOR_VALUE;
+    g_factorValueOverride = newFactor;
+    string factorGvarName = "Biotak_Factor_" + GetCachedChartIdStr();
+    if(!GlobalVariableSet(factorGvarName, g_factorValueOverride)) {
+        _LOG_GATE_E Print("[E][GEN] WARNING: Failed to persist Factor value to GlobalVariable");
+    }
+    g_forceClearOnNextDraw = true;
+    g_redrawTHLevelsNeeded = true;
+    RedrawAllObjects(true);
+    UpdateFactorLabel(newFactor);
+    ThrottledChartRedraw();
 }
 

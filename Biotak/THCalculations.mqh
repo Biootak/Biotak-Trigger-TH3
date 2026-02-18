@@ -5,6 +5,11 @@
 #property link      "@biotak"
 #property strict
 
+// Include centralized math constants
+#include "MathConstants.mqh"
+// Include calculation cache for performance optimization
+#include "CalculationCache.mqh"
+
 //+------------------------------------------------------------------+
 //| DEPRECATED: These functions are kept for backward compatibility  |
 //| Use simple multipliers instead:                                  |
@@ -31,12 +36,10 @@
 #endif
 
 double CalculateTH(const double price, const int digits, const double percentage) {
-    // CRITICAL FIX: Use epsilon for floating-point comparison
+    // Use epsilon for floating-point comparison
     if(price < EPSILON_PRICE || percentage < EPSILON_PERCENTAGE) {
-        #ifdef ENABLE_DEBUG_LOGS
-        Print("❌ CalculateTH: Invalid input - price=", DoubleToString(price, 10), 
+        Print("❌ CalculateTH: Invalid input - price=", DoubleToString(price, 10),
               ", percentage=", DoubleToString(percentage, 10));
-        #endif
         return 0;
     }
     
@@ -54,54 +57,36 @@ double CalculateTH(const double price, const int digits, const double percentage
     
     // VALIDATION: Percentage range with hard limit
     if(percentage > MAX_SAFE_PERCENTAGE) {
-        Print("❌ CalculateTH: Percentage too large (", DoubleToString(percentage, 3), 
+        Print("❌ CalculateTH: Percentage too large (", DoubleToString(percentage, 3),
               "%), exceeds MAX_SAFE_PERCENTAGE");
         return 0;
     }
     
-    // GOLD FIX: Enhanced cache with epsilon-based comparison
-    static double s_lastPrice = 0.0;
-    static int s_lastDigits = -1;
-    static double s_lastPercentage = 0.0;
-    static double s_lastResult = 0.0;
+    // OPTIMIZATION: Check calculation cache before performing arithmetic
+    double cachedResult = GetCachedTHCalculation(price, percentage, digits);
+    if(cachedResult > 0) {
+        return cachedResult;
+    }
     
-    // Normalize values for comparison
+    // Normalize values for calculation
     double normalizedPrice = NormalizeDouble(price, digits);
     double normalizedPercentage = NormalizeDouble(percentage, 6);
     
-    // CRITICAL: Use epsilon for floating-point comparison (not ==)
-    bool priceMatch = MathAbs(normalizedPrice - s_lastPrice) < EPSILON_PRICE;
-    bool percentageMatch = MathAbs(normalizedPercentage - s_lastPercentage) < EPSILON_PERCENTAGE;
-    bool digitsMatch = (digits == s_lastDigits);
-    
-    if(priceMatch && percentageMatch && digitsMatch) {
-        #ifdef ENABLE_DEBUG_LOGS
-        static int s_cacheHits = 0;
-        s_cacheHits++;
-        if(s_cacheHits % 100 == 0) {
-            Print("✅ CalculateTH: Cache hit #", s_cacheHits);
-        }
-        #endif
-        return s_lastResult;
-    }
-    
-    // Cache miss - calculate and update
-    s_lastPrice = normalizedPrice;
-    s_lastDigits = digits;
-    s_lastPercentage = normalizedPercentage;
-    
     // Formula matching MotiveWave EXACTLY:
     // thStepPriceUnits = (basePrice * percentage) / 100.0
-    s_lastResult = (normalizedPrice * normalizedPercentage) / 100.0;
-    return s_lastResult;
+    double result = (normalizedPrice * normalizedPercentage) / 100.0;
+    
+    // Store result in cache for future use
+    StoreTHCalculation(price, percentage, digits, result);
+    return result;
 }
 
 double CalculateTHPoints(const double price, const int digits, const double percentage) {
     if(price <= 0 || percentage <= 0) return 0;
     
-    // CRITICAL FIX: Use IsZero for float comparison instead of == 0.0
+    // Use IsZero for float comparison instead of == 0.0
     static double s_pointValue = 0.0;
-    if(IsZero(s_pointValue, EPSILON_PRICE)) s_pointValue = GetSymbolPoint();
+    if(IsZero(s_pointValue, EPSILON_PRICE)) s_pointValue = GetCachedPoint();
     if(IsZero(s_pointValue, EPSILON_PRICE)) return 0;
     
     // محاسبه با دقت کامل (بدون NormalizeDouble برای تطابق با MotiveWave)
@@ -109,43 +94,50 @@ double CalculateTHPoints(const double price, const int digits, const double perc
     return thStepPriceUnits <= 0 ? 0 : (thStepPriceUnits / s_pointValue);
 }
 
-// Cache timeframe TH calculations
-static string s_lastTimeframe = "";
-static double s_lastTimeframeTH = 0.0;
-
 double GetTimeframeTH() {
     return CalculateTimeframeTH(GetFractalTimeframeForCurrent());
 }
 
 double CalculateTimeframeTH(const string timeframe) {
-    if(timeframe == s_lastTimeframe)
-        return s_lastTimeframeTH;
-        
-    s_lastTimeframe = timeframe;
+    // OPTIMIZATION: Check cache first for fractal percentage
+    int currentPeriod = GetCachedPeriod();
+    double cachedPercentage = GetCachedFractalPercentage(currentPeriod);
+    if(cachedPercentage > 0) {
+        return cachedPercentage;
+    }
+    
+    // Cache miss - perform lookup
     int totalTimeframes = ArraySize(FRACTAL_TIMEFRAMES);
     
-    // GOLD FIX: Use exact string comparison instead of StringFind
+    // Use exact string comparison instead of StringFind
     // StringFind can cause false matches (e.g., "M1" matches "H1+M4")
     for(int i = 0; i < totalTimeframes; i++) {
         if(FRACTAL_TIMEFRAMES[i] == timeframe) {
-            s_lastTimeframeTH = MODIFIED_FRACTAL_PERCENTAGES[i];
-            return s_lastTimeframeTH;
+            double percentage = MODIFIED_FRACTAL_PERCENTAGES[i];
+            
+            // Store in cache for future use
+            int periodSeconds = PeriodSeconds((ENUM_TIMEFRAMES)currentPeriod);
+            StoreTimeframeConversion(currentPeriod, timeframe, percentage, periodSeconds);
+            return percentage;
         }
     }
     
     // Fallback: return 1.0% for unknown timeframes
-    s_lastTimeframeTH = 1.0;
-    return s_lastTimeframeTH;
+    double fallbackPercentage = 1.0;
+    int periodSeconds = PeriodSeconds((ENUM_TIMEFRAMES)currentPeriod);
+    StoreTimeframeConversion(currentPeriod, timeframe, fallbackPercentage, periodSeconds);
+    return fallbackPercentage;
 }
 
 //+------------------------------------------------------------------+
 //| New calculation functions for extended step modes                |
 //+------------------------------------------------------------------+
 
-// Constants for calculations (matching MotiveWave implementation)
-#define SS_MULTIPLIER 1.5      // Short Step = 1.5 * TH
-#define LS_MULTIPLIER 2.0      // Long Step = 2.0 * TH
-#define ATR_FACTOR 3.0         // ATR factor for M calculations
+// [OK] FIXED: Removed duplicate constant definitions
+// Constants are now in MathConstants.mqh:
+// - SS_MULTIPLIER (1.5)
+// - LS_MULTIPLIER (2.0)
+// - ATR_FACTOR_M (3.0)
 
 double CalculateShortStep(const double thValue) {
     return thValue * SS_MULTIPLIER;
@@ -156,8 +148,8 @@ double CalculateLongStep(const double thValue) {
 }
 
 double CalculateEStep(const double thValue) {
-    // Formula from EventHandlers.mqh: E = TH * 0.75
-    return thValue * 0.75;
+    // Formula from EventHandlers.mqh: E = TH * E_MULTIPLIER
+    return thValue * E_MULTIPLIER;
 }
 
 double CalculateTPStep(const double eValue) {
@@ -193,60 +185,29 @@ double CalculateSharedPatternStep(const double currentStructure, const double cu
 //| CRITICAL FIX: Complete overflow and division-by-zero protection  |
 //+------------------------------------------------------------------+
 
-// Cache for Factor calculations to avoid recalculation on every tick
-static double s_cachedFactorHigh = 0;
-static double s_cachedFactorLow = 0;
-static double s_cachedFactorValue = 0;
-static double s_cachedFactorStepSize = 0;
-static int s_cachedFactorPeriod = 0;  // Track timeframe for cache invalidation
-static int s_cachedHistoricalPeriods = -1;  // GOLD FIX v3: Track historical periods
-
-// Tolerance for cache comparison (relative to price)
-// Note: EPSILON is defined in FloatingPointHelper.mqh as EPSILON_GENERAL
-#ifndef FACTOR_CACHE_TOLERANCE
-#define FACTOR_CACHE_TOLERANCE 1e-9
-#endif
 #ifndef MAX_FACTOR_VALUE
 #define MAX_FACTOR_VALUE 10000.0
 #endif
 #ifndef MIN_FACTOR_VALUE
 #define MIN_FACTOR_VALUE 0.01
 #endif
-
-//+------------------------------------------------------------------+
-//| Invalidate Factor cache (call on timeframe/range change)         |
-//+------------------------------------------------------------------+
-void InvalidateFactorCache() {
-    s_cachedFactorHigh = 0;
-    s_cachedFactorLow = 0;
-    s_cachedFactorValue = 0;
-    s_cachedFactorStepSize = 0;
-    s_cachedFactorPeriod = 0;
-}
+#ifndef DEFAULT_FACTOR_FALLBACK
+#define DEFAULT_FACTOR_FALLBACK 50.0
+#endif
+#ifndef DEFAULT_FACTOR_ADJUST_STEP
+#define DEFAULT_FACTOR_ADJUST_STEP 0.1
+#endif
 
 double CalculateFactorStepSize(const double highPrice, const double lowPrice, const double factor) {
-    // GOLD FIX v3: Enhanced cache invalidation with all conditions
-    bool periodChanged = (s_cachedFactorPeriod != Period());
-    bool historicalPeriodsChanged = (s_cachedHistoricalPeriods != inpHistoricalPeriods);
-    
-    if(periodChanged || historicalPeriodsChanged) {
-        InvalidateFactorCache();
-        s_cachedFactorPeriod = Period();
-        s_cachedHistoricalPeriods = inpHistoricalPeriods;
-    }
-    
     // ═══════════════════════════════════════════════════════════════
     // CRITICAL FIX #1: Validate prices with epsilon
     // ═══════════════════════════════════════════════════════════════
     if(highPrice < EPSILON_PRICE || lowPrice < EPSILON_PRICE) {
-        Print("❌ CalculateFactorStepSize: Invalid prices - High=", DoubleToString(highPrice, Digits), 
-              ", Low=", DoubleToString(lowPrice, Digits));
+        Print("❌ CalculateFactorStepSize: Invalid prices - High=", DoubleToString(highPrice, Digits));
         return 0;
     }
-    
     if(highPrice <= lowPrice) {
-        Print("❌ CalculateFactorStepSize: Invalid range - High (", DoubleToString(highPrice, Digits), 
-              ") must be greater than Low (", DoubleToString(lowPrice, Digits), ")");
+        Print("❌ CalculateFactorStepSize: Invalid range - High (", DoubleToString(highPrice, Digits));
         return 0;
     }
     
@@ -254,10 +215,9 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     // CRITICAL FIX #2: Validate range (prevent precision loss)
     // ═══════════════════════════════════════════════════════════════
     double range = highPrice - lowPrice;
-    double minRange = Point * 10; // At least 10 pips
+    double minRange = GetCachedPoint() * 10; // At least 10 pips
     if(range < minRange) {
-        Print("❌ CalculateFactorStepSize: Range too small (", DoubleToString(range, Digits), 
-              ") - minimum ", DoubleToString(minRange, Digits), " required");
+        Print("❌ CalculateFactorStepSize: Range too small (", DoubleToString(range, Digits));
         return 0;
     }
     
@@ -265,47 +225,29 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
     // CRITICAL FIX #3: Validate factor BEFORE any calculation
     // ═══════════════════════════════════════════════════════════════
     if(factor < MIN_FACTOR_VALUE) {
-        Print("❌ CalculateFactorStepSize: Factor too small (", DoubleToString(factor, 2), 
-              ") - minimum ", DoubleToString(MIN_FACTOR_VALUE, 2), " required");
+        Print("❌ CalculateFactorStepSize: Factor too small (", DoubleToString(factor, 2));
         return 0;
     }
     if(factor > MAX_FACTOR_VALUE) {
-        Print("❌ CalculateFactorStepSize: Factor too large (", DoubleToString(factor, 2), 
-              ") - maximum ", DoubleToString(MAX_FACTOR_VALUE, 2), " allowed");
+        Print("❌ CalculateFactorStepSize: Factor too large (", DoubleToString(factor, 2));
         return 0;
     }
     
-    // ═══════════════════════════════════════════════════════════════
-    // CRITICAL FIX #4: Check for potential overflow BEFORE multiplication
-    // ═══════════════════════════════════════════════════════════════
-    if(factor > 1000000000.0 / 2.0) {
-        Print("❌ CalculateFactorStepSize: Factor would cause overflow in multiplication");
-        return 0;
-    }
-    
-    // Calculate relative tolerance based on price magnitude
-    double priceTolerance = highPrice * FACTOR_CACHE_TOLERANCE;
-    
-    // Check cache with tolerance AND validate historical range hasn't changed
-    bool rangeChanged = (MathAbs(highPrice - s_cachedFactorHigh) >= priceTolerance) || 
-                        (MathAbs(lowPrice - s_cachedFactorLow) >= priceTolerance);
-    
-    if(!rangeChanged && 
-       MathAbs(factor - s_cachedFactorValue) < 0.001 &&
-       s_cachedFactorStepSize > 0) {
-        return s_cachedFactorStepSize;
+    // OPTIMIZATION: Check calculation cache before performing arithmetic
+    double cachedResult = GetCachedFactorStepSize(highPrice, lowPrice, factor);
+    if(cachedResult > 0) {
+        return cachedResult;
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // GOLD FIX v3: Enhanced safe division with proper threshold
+    // Enhanced safe division with proper threshold
     // ═══════════════════════════════════════════════════════════════
     double divisions = factor * 2.0;
     
     // CRITICAL: Use MIN_SAFE_DIVISIONS instead of EPSILON_GENERAL
     // EPSILON_GENERAL (1e-9) is too small and can cause precision loss
     if(divisions < MIN_SAFE_DIVISIONS) {
-        Print("❌ CalculateFactorStepSize: Divisions too small (", DoubleToString(divisions, 10), 
-              ") - minimum required: ", DoubleToString(MIN_SAFE_DIVISIONS, 10));
+        Print("❌ CalculateFactorStepSize: Divisions too small (", DoubleToString(divisions, 10));
         return 0;
     }
     
@@ -331,7 +273,7 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         Print("❌ CalculateFactorStepSize: Invalid step size result: ", stepSize);
         return 0;
     }
-    if(stepSize < Point * 0.1) {
+    if(stepSize < GetCachedPoint() * 0.1) {
         Print("❌ CalculateFactorStepSize: Step size too small (", stepSize, ") - would create too many levels");
         return 0;
     }
@@ -340,13 +282,10 @@ double CalculateFactorStepSize(const double highPrice, const double lowPrice, co
         return 0;
     }
     
-    // Cache validated values
-    s_cachedFactorHigh = highPrice;
-    s_cachedFactorLow = lowPrice;
-    s_cachedFactorValue = factor;
-    s_cachedFactorStepSize = stepSize;
-    
-    return s_cachedFactorStepSize;
+    // Store result in cache for future use
+    int currentPeriod = GetCachedPeriod();
+    StoreFactorStepSize(highPrice, lowPrice, factor, inpHistoricalPeriods, currentPeriod, stepSize);
+    return stepSize;
 }
 
 //+------------------------------------------------------------------+
@@ -369,7 +308,39 @@ void CalculateFractalValues(const double thValue, double &structureValue, double
 //| محاسبه فاصله M بر اساس مقدار کنترل                               |
 //+------------------------------------------------------------------+
 double CalculateMDistance(const double controlValue) {
-    // M Distance is Control Value divided by ATR_FACTOR (3.0)
+    // M Distance is Control Value divided by ATR_FACTOR_M (3.0)
     // If Control Value is SS (1.5 * Structure), then M Distance = 0.5 * Structure (Pattern)
-    return controlValue / ATR_FACTOR;
+    return controlValue / ATR_FACTOR_M;
+}
+
+//+------------------------------------------------------------------+
+//| Calculate percentage for standard timeframe (from StandardTimeframes.mqh)
+//+------------------------------------------------------------------+
+double CalculateStandardPercentage(const int timeInMinutes) {
+    if(timeInMinutes <= 0) return 0.0;
+    // PERF: Cache results — input is always one of 3 fixed values (1440, 10080, 43200)
+    // MathLog/MathPow are expensive, result is purely a function of timeInMinutes and never changes
+    static int    s_cachedMinutes[3] = {0, 0, 0};
+    static double s_cachedResults[3] = {0, 0, 0};
+    static int    s_cachedCount = 0;
+    for(int c = 0; c < s_cachedCount; c++) {
+        if(s_cachedMinutes[c] == timeInMinutes) return s_cachedResults[c];
+    }
+    int baseTimeMinutes = 1;
+    double basePercentage = 2.083;  // Adjusted so 1024min = 66.66%
+    double result;
+    if(timeInMinutes <= baseTimeMinutes) {
+        result = basePercentage / 100.0;
+    } else {
+        double timeRatio = (double)timeInMinutes / baseTimeMinutes;
+        double doublingFactor = MathLog(timeRatio) / MathLog(4.0);
+        result = (basePercentage * MathPow(2.0, doublingFactor)) / 100.0;
+    }
+    // Store in cache if space available
+    if(s_cachedCount < 3) {
+        s_cachedMinutes[s_cachedCount] = timeInMinutes;
+        s_cachedResults[s_cachedCount] = result;
+        s_cachedCount++;
+    }
+    return result;
 }

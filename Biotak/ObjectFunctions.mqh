@@ -1,3 +1,5 @@
+#property strict
+
 bool CreateTHLineObject(const string name, const double price, const color lineColor, const ENUM_LINE_STYLE style, const int width, const string tooltip, ENUM_LINE_OBJECT_TYPE lineObjectType, bool isSelectable = false) {
     // ═══════════════════════════════════════════════════════════════
     // CRITICAL FIX #1: Check object count BEFORE creation

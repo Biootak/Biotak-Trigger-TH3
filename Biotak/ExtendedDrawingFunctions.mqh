@@ -12,6 +12,84 @@
 // Note: CalculateFactorStepSize has been moved to THCalculations.mqh
 
 //+------------------------------------------------------------------+
+//| Helper functions (ported from MT5)                                |
+//+------------------------------------------------------------------+
+void CleanupSurplusObjects(const string prefix, int startIdx, int maxConsecutiveMiss = 6) {
+    if(g_customPriceLineDragging && StringFind(prefix, "_Zone_") >= 0) return;
+    int misses = 0;
+    for(int idx = startIdx; misses < maxConsecutiveMiss; idx++) {
+        string name = prefix + IntegerToString(idx);
+        if(ObjectFind(0, name) >= 0) {
+            CacheRemoveObject(name);
+            ObjectDelete(0, name);
+            misses = 0;
+        } else {
+            misses++;
+        }
+    }
+}
+
+bool CreateOrUpdateHLine(const string name, double price, 
+                          color clr, ENUM_LINE_STYLE style, int width,
+                          const string tooltip) {
+    bool objectExists = CacheObjectExists(name);
+    if(!objectExists) objectExists = (ObjectFind(0, name) >= 0);
+    
+    if(!objectExists) {
+        ObjectCreate(0, name, OBJ_HLINE, 0, 0, price);
+        ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+        ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+        ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+        ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(0, name, OBJPROP_SELECTED, false);
+        ObjectSetString(0, name, OBJPROP_TOOLTIP, tooltip);
+        CacheAddObject(name, price, clr, style, width);
+        ApplyVisibilityState(name, true);
+        return true;
+    } else {
+        SObjectCacheEntry cachedEntry;
+        bool hasCached = CacheGetObject(name, cachedEntry);
+        double normPrice = NormalizeDouble(price, Digits);
+        if(!hasCached || MathAbs(hasCached ? cachedEntry.lastPrice - normPrice : 1.0) > GetCachedPoint() * 0.1) {
+            ObjectSetDouble(0, name, OBJPROP_PRICE, normPrice);
+        }
+        if(!hasCached || cachedEntry.lastColor != clr) {
+            ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+        }
+        CacheUpdateObject(name, normPrice, clr, style, width);
+        ApplyVisibilityStateIfUnchangedSkip(name, true);
+        return false;
+    }
+}
+
+void GetViewportBounds(double &vpTop, double &vpBottom) {
+    static double s_vpTop = 0;
+    static double s_vpBottom = 0;
+    static datetime s_vpFrameTime = 0;
+    datetime frameTime = CacheGetFrameTime();
+    if(frameTime == s_vpFrameTime && s_vpTop > 0) {
+        vpTop = s_vpTop;
+        vpBottom = s_vpBottom;
+        return;
+    }
+    double vpChartMax = ChartGetDouble(0, CHART_PRICE_MAX);
+    double vpChartMin = ChartGetDouble(0, CHART_PRICE_MIN);
+    double vpRange = (vpChartMax - vpChartMin) * 0.5;
+    vpTop = vpChartMax + vpRange;
+    vpBottom = vpChartMin - vpRange;
+    s_vpTop = vpTop;
+    s_vpBottom = vpBottom;
+    s_vpFrameTime = frameTime;
+}
+
+bool ValidateComboParam(bool isInvalid, const string paramName, const string paramValue, const string context = "PRESET MODE") {
+    if(!isInvalid) return true;
+    _LOG_GATE_E Print("[E][DRAW] CalculateComboStepSize: Invalid ", paramName, "=", paramValue);
+    Alert("[WARN] ", context, " ERROR\n\nInvalid ", paramName, " configuration!\nPreset: ", EnumToString(inpComboPreset));
+    return false;
+}
+
+//+------------------------------------------------------------------+
 //| Create Factor Mid Zone - REFACTORED to use Unified System        |
 //| ایجاد Zone Factor - Refactor شده با Unified System               |
 //|                                                                  |
@@ -2828,9 +2906,10 @@ int CalculateStructureInterval(const int baseMultiplier, const int level) {
         return 0;
     }
     
-    // Calculate base^level using MathPow
-    // Safe for our range: max value is 9^5 = 59049, well within int range
-    return (int)MathPow(baseMultiplier, level);
+    // FRACTAL formula: base × 2^(level-1) instead of base^level
+    // This preserves the fractal 2× ratio: L(n+1)/L(n) = 2
+    // And ensures all L1-L5 are always reachable within maxLevels
+    return baseMultiplier * (int)MathPow(2, level - 1);
 }
 
 //+------------------------------------------------------------------+
@@ -5948,6 +6027,21 @@ void ClearFactorLevels(const string objectPrefix)
         if(StringFind(objName, factorPrefix) == 0) {
             ObjectDelete(0, objName);
         }
+    }
+}
+
+//+------------------------------------------------------------------+
+//| Ensure intervals cache is populated (no array copy needed)       |
+//| Thin wrapper over GetCachedIntervals' internal cache logic       |
+//+------------------------------------------------------------------+
+void EnsureIntervalsCache(const int baseMultiplier) {
+    int validatedMultiplier = baseMultiplier;
+    if(validatedMultiplier < 2 || validatedMultiplier > 9)
+        validatedMultiplier = 3;
+    if(g_cachedBaseMultiplier != validatedMultiplier) {
+        for(int i = 0; i < 5; i++)
+            g_cachedIntervals[i] = CalculateStructureInterval(validatedMultiplier, i + 1);
+        g_cachedBaseMultiplier = validatedMultiplier;
     }
 }
 

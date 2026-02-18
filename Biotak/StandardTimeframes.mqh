@@ -1,3 +1,5 @@
+#property strict
+
 double CalculatePercentage(const int timeInMinutes) {
     if(timeInMinutes<=0) return 0.0;
     int baseTimeMinutes=1;

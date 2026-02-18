@@ -1,3 +1,5 @@
+#property strict
+
 bool UpdateHistoricalValues() {
     // Only update if necessary
     datetime currentTime = TimeCurrent();
@@ -51,7 +53,7 @@ bool UpdateHistoricalValues() {
     }
     
     g_lastHistoricalUpdate = currentTime;
-    ArrayFree(g_thCache); // Clear cache instead of iterating
+    // g_thCache removed - matching MT5
     
     return true;
 }

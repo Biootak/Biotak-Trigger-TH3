@@ -13,12 +13,14 @@
 #define OBJECT_COUNT_INCREASE_THRESHOLD 100  // Trigger cleanup if objects increased by 100
 #define REDRAW_THROTTLE_SECONDS 10    // Minimum 10 seconds between redraws
 #define CLEANUP_INTERVAL_SECONDS 300  // 5 minutes between periodic cleanups
+#define CHART_CHANGE_THROTTLE_MS 100  // Throttle CHARTEVENT_CHART_CHANGE bursts (ms)
+#define DOUBLE_CLICK_THRESHOLD_MS 300 // Double-click detection window (ms)
 
 // Division Safety Constants (GOLD FIX v3)
 #define MIN_SAFE_DIVISIONS 0.001      // Minimum divisions to prevent precision loss
 #define MAX_SAFE_FACTOR 10000.0       // Maximum factor value to prevent overflow
 
-// تعریف ثابت‌های مورد نیاز برای تنظیم خصوصیات آبجکت‌ها
+// ØªØ¹Ø±ÛŒÙ Ø«Ø§Ø¨Øªâ€ŒÙ‡Ø§ÛŒ Ù…ÙˆØ±Ø¯ Ù†ÛŒØ§Ø² Ø¨Ø±Ø§ÛŒ ØªÙ†Ø¸ÛŒÙ… Ø®ØµÙˆØµÛŒØ§Øª Ø¢Ø¨Ø¬Ú©Øªâ€ŒÙ‡Ø§
 #ifndef OBJPROP_BOLD
 #define OBJPROP_BOLD 5
 #endif
@@ -35,7 +37,7 @@ const double MODIFIED_FRACTAL_PERCENTAGES[] = {
     0.0833,   // M16: 8.33%
     0.1666,   // H1+M4: 16.66%
     0.3333,   // H4+M16: 33.33%
-    0.6666,   // H17+M4: 66.66% ✓
+    0.6666,   // H17+M4: 66.66% âœ“
     1.3332,   // D2+H20+M16: 133.32%
     2.6664,   // D11+H9+M4: 266.64%
     5.3328    // D45+H12+M16: 533.28%
@@ -76,9 +78,9 @@ enum ENUM_STEP_CALCULATION_MODE {
     TH_STEP = 0,        // Traditional TH step mode
     SS_LS_STEP = 1,     // Short Step / Long Step alternating mode
     M_STEP = 2,         // M levels mode (Control-based)
-    TP_STEP = 3,        // TP levels mode (TH × 0.75 × 3 = TH × 2.25)
+    TP_STEP = 3,        // TP levels mode (TH Ã— 0.75 Ã— 3 = TH Ã— 2.25)
     COMBO_STEP = 4,     // Combo Step mode (customizable: Component1 + Component2)
-    FACTOR_STEP = 5     // Factor Step mode (divides High-Low range by Factor × 2)
+    FACTOR_STEP = 5     // Factor Step mode (divides High-Low range by Factor Ã— 2)
 };
 
 // Factor calculation mode (Auto vs Manual)
@@ -89,22 +91,22 @@ enum ENUM_FACTOR_MODE {
 
 //+------------------------------------------------------------------+
 //| Factor Auto Basis - What to base the auto calculation on         |
-//| مبنای محاسبه خودکار Factor                                       |
+//| Ù…Ø¨Ù†Ø§ÛŒ Ù…Ø­Ø§Ø³Ø¨Ù‡ Ø®ÙˆØ¯Ú©Ø§Ø± Factor                                       |
 //|                                                                  |
-//| CONTROL: Average of SS and LS (TH×1.75) - Balanced [DEFAULT]    |
-//| SS: Short Step (TH×1.5) - Closer levels, more lines             |
-//| LS: Long Step (TH×2.0) - Wider levels, fewer lines              |
-//| TH: Pure TH (TH×1.0) - Standard spacing                         |
+//| CONTROL: Average of SS and LS (THÃ—1.75) - Balanced [DEFAULT]    |
+//| SS: Short Step (THÃ—1.5) - Closer levels, more lines             |
+//| LS: Long Step (THÃ—2.0) - Wider levels, fewer lines              |
+//| TH: Pure TH (THÃ—1.0) - Standard spacing                         |
 //| TRIGGER: Current timeframe TH - Responsive to current TF        |
 //| PATTERN: 4x timeframe TH - Medium-term structure                |
 //| STRUCTURE: 16x timeframe TH - Long-term structure               |
 //| COMBO: Average of 2 components - Custom mix like Combo Mode     |
 //+------------------------------------------------------------------+
 enum ENUM_FACTOR_AUTO_BASIS {
-    FACTOR_BASIS_CONTROL = 0,      // Control: (SS+LS)/2 = TH×1.75 [Balanced]
-    FACTOR_BASIS_SS = 1,           // Short Step: TH×1.5 (More levels)
-    FACTOR_BASIS_LS = 2,           // Long Step: TH×2.0 (Fewer levels)
-    FACTOR_BASIS_TH = 3,           // Pure TH: TH×1.0 (Standard)
+    FACTOR_BASIS_CONTROL = 0,      // Control: (SS+LS)/2 = THÃ—1.75 [Balanced]
+    FACTOR_BASIS_SS = 1,           // Short Step: THÃ—1.5 (More levels)
+    FACTOR_BASIS_LS = 2,           // Long Step: THÃ—2.0 (Fewer levels)
+    FACTOR_BASIS_TH = 3,           // Pure TH: THÃ—1.0 (Standard)
     FACTOR_BASIS_TRIGGER = 4,      // Trigger: Current TF (Responsive)
     FACTOR_BASIS_PATTERN = 5,      // Pattern: 4x TF (Medium-term)
     FACTOR_BASIS_STRUCTURE = 6,    // Structure: 16x TF (Long-term)
@@ -113,7 +115,7 @@ enum ENUM_FACTOR_AUTO_BASIS {
 
 //+------------------------------------------------------------------+
 //| Structure Base Multiplier - Valid range 2-9                      |
-//| ضریب پایه ساختار - محدوده معتبر ۲ تا ۹                          |
+//| Ø¶Ø±ÛŒØ¨ Ù¾Ø§ÛŒÙ‡ Ø³Ø§Ø®ØªØ§Ø± - Ù…Ø­Ø¯ÙˆØ¯Ù‡ Ù…Ø¹ØªØ¨Ø± Û² ØªØ§ Û¹                          |
 //|                                                                  |
 //| Defines the hierarchical structure levels:                      |
 //| L1 = base^1, L2 = base^2, L3 = base^3, L4 = base^4, L5 = base^5|
@@ -136,17 +138,17 @@ enum ENUM_STRUCTURE_BASE_MULTIPLIER {
 };
 
 // Harmonic Ratio validation constants
-#define MIN_HARMONIC_RATIO 1.01   // حداقل 1% تفاوت (meaningful alternation)
-#define MAX_HARMONIC_RATIO 2.0    // حداکثر 2x (maximum variation)
+#define MIN_HARMONIC_RATIO 1.01   // Ø­Ø¯Ø§Ù‚Ù„ 1% ØªÙØ§ÙˆØª (meaningful alternation)
+#define MAX_HARMONIC_RATIO 2.0    // Ø­Ø¯Ø§Ú©Ø«Ø± 2x (maximum variation)
 #define DEFAULT_HARMONIC_RATIO 1.333  // Golden-like ratio (4/3)
 
 //+------------------------------------------------------------------+
 //| Mean Type Selection (for aggregates and quick test)              |
-//| انتخاب نوع میانگین (برای aggregates و تست سریع)                 |
+//| Ø§Ù†ØªØ®Ø§Ø¨ Ù†ÙˆØ¹ Ù…ÛŒØ§Ù†Ú¯ÛŒÙ† (Ø¨Ø±Ø§ÛŒ aggregates Ùˆ ØªØ³Øª Ø³Ø±ÛŒØ¹)                 |
 //+------------------------------------------------------------------+
 enum ENUM_MEAN_TYPE {
     MEAN_ARITHMETIC = 0,    // Arithmetic Mean: (A + B + ...) / n
-    MEAN_GEOMETRIC = 1,     // Geometric Mean: ⁿ√(A × B × ...)
+    MEAN_GEOMETRIC = 1,     // Geometric Mean: â¿âˆš(A Ã— B Ã— ...)
     MEAN_HARMONIC = 2       // Harmonic Mean: n / (1/A + 1/B + ...)
 };
 
@@ -155,7 +157,7 @@ enum ENUM_MEAN_TYPE {
 
 //+------------------------------------------------------------------+
 //| Quick Test Presets (Simplified Component Selection)              |
-//| Preset‌های تست سریع (انتخاب ساده components)                     |
+//| Presetâ€ŒÙ‡Ø§ÛŒ ØªØ³Øª Ø³Ø±ÛŒØ¹ (Ø§Ù†ØªØ®Ø§Ø¨ Ø³Ø§Ø¯Ù‡ components)                     |
 //|                                                                  |
 //| NOTE: CUSTOM removed - use Advanced mode for full control       |
 //+------------------------------------------------------------------+
@@ -176,14 +178,14 @@ enum ENUM_SSLS_BASIS_TYPE {
 
 //+------------------------------------------------------------------+
 //| Calculation Basis (matching Java CalculationBasis enum)          |
-//| مبنای محاسبات (مطابق با جاوا)                                    |
+//| Ù…Ø¨Ù†Ø§ÛŒ Ù…Ø­Ø§Ø³Ø¨Ø§Øª (Ù…Ø·Ø§Ø¨Ù‚ Ø¨Ø§ Ø¬Ø§ÙˆØ§)                                    |
 //|                                                                  |
-//| TH_BASIS - محاسبات بر اساس TH (درصد قیمت × √دقیقه)               |
-//| ATR_BASIS - محاسبات بر اساس ATR واقعی (Weighted ATR)             |
+//| TH_BASIS - Ù…Ø­Ø§Ø³Ø¨Ø§Øª Ø¨Ø± Ø§Ø³Ø§Ø³ TH (Ø¯Ø±ØµØ¯ Ù‚ÛŒÙ…Øª Ã— âˆšØ¯Ù‚ÛŒÙ‚Ù‡)               |
+//| ATR_BASIS - Ù…Ø­Ø§Ø³Ø¨Ø§Øª Ø¨Ø± Ø§Ø³Ø§Ø³ ATR ÙˆØ§Ù‚Ø¹ÛŒ (Weighted ATR)             |
 //+------------------------------------------------------------------+
 enum ENUM_CALCULATION_BASIS {
-    CALC_BASIS_TH = 0,          // TH-Based (Theoretical) - پیش‌فرض
-    CALC_BASIS_ATR = 1          // ATR-Based (Actual) - واقعی
+    CALC_BASIS_TH = 0,          // TH-Based (Theoretical) - Ù¾ÛŒØ´â€ŒÙØ±Ø¶
+    CALC_BASIS_ATR = 1          // ATR-Based (Actual) - ÙˆØ§Ù‚Ø¹ÛŒ
 };
 
 // M step basis type
@@ -193,7 +195,7 @@ enum ENUM_MSTEP_BASIS_TYPE {
 };
 
 // Smart Combo Component Selection (Unified)
-// انتخاب هوشمند اجزای ترکیبی (یکپارچه)
+// Ø§Ù†ØªØ®Ø§Ø¨ Ù‡ÙˆØ´Ù…Ù†Ø¯ Ø§Ø¬Ø²Ø§ÛŒ ØªØ±Ú©ÛŒØ¨ÛŒ (ÛŒÚ©Ù¾Ø§Ø±Ú†Ù‡)
 enum ENUM_COMBO_COMPONENT_ITEM {
     // Sub Components (Fastest - 1/4x)
     COMP_SUB_TH = 0,            // Sub TH
@@ -215,10 +217,10 @@ enum ENUM_COMBO_COMPONENT_ITEM {
     COMP_STRUCTURE_SS = 10,     // Structure SS
     COMP_STRUCTURE_LS = 11,     // Structure LS
     
-    // ═══════════════════════════════════════════════════════════════
-    // AGGREGATE COMPONENTS (میانگین‌های ترکیبی)
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // AGGREGATE COMPONENTS (Ù…ÛŒØ§Ù†Ú¯ÛŒÙ†â€ŒÙ‡Ø§ÛŒ ØªØ±Ú©ÛŒØ¨ÛŒ)
     // These calculate the mean of TH, SS, LS for a timeframe
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     COMP_SUB_MEAN = 12,         // Sub Mean: (Sub_TH + Sub_SS + Sub_LS) / 3
     COMP_TRIGGER_MEAN = 13,     // Trigger Mean: (Trigger_TH + Trigger_SS + Trigger_LS) / 3
     COMP_PATTERN_MEAN = 14,     // Pattern Mean: (Pattern_TH + Pattern_SS + Pattern_LS) / 3
@@ -230,52 +232,52 @@ enum ENUM_COMBO_COMPONENT_ITEM {
 
 //+------------------------------------------------------------------+
 //| Combo Operators for Calculator Mode (Manual)                     |
-//| عملگرهای ترکیبی برای حالت ماشین حساب (دستی)                      |
+//| Ø¹Ù…Ù„Ú¯Ø±Ù‡Ø§ÛŒ ØªØ±Ú©ÛŒØ¨ÛŒ Ø¨Ø±Ø§ÛŒ Ø­Ø§Ù„Øª Ù…Ø§Ø´ÛŒÙ† Ø­Ø³Ø§Ø¨ (Ø¯Ø³ØªÛŒ)                      |
 //|                                                                  |
 //| BINARY OPERATORS (2 operands): OP_PLUS to OP_HARMONIC_MEAN      |
 //| N-ARY OPERATORS (all components): OP_GEOMETRIC_MEAN_ALL to end  |
 //|                                                                  |
 //| USAGE EXAMPLE (N-ARY):                                           |
 //| Component 1: Trigger SS                                          |
-//| Operator 1: Geometric Mean (All)  ← Collects ALL components     |
+//| Operator 1: Geometric Mean (All)  â† Collects ALL components     |
 //| Component 2: Pattern LS                                          |
 //| Operator 2: [Ignored]                                            |
 //| Component 3: Structure TH                                        |
 //| Operator 3: [Ignored]                                            |
 //| Component 4: Ignore                                              |
-//| Result: ³√(Trigger_SS × Pattern_LS × Structure_TH)              |
+//| Result: Â³âˆš(Trigger_SS Ã— Pattern_LS Ã— Structure_TH)              |
 //+------------------------------------------------------------------+
 enum ENUM_COMBO_OPERATOR {
-    // ═══════════════════════════════════════════════════════════════
-    // BINARY OPERATORS (عملگرهای دوتایی) - Work on 2 values
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // BINARY OPERATORS (Ø¹Ù…Ù„Ú¯Ø±Ù‡Ø§ÛŒ Ø¯ÙˆØªØ§ÛŒÛŒ) - Work on 2 values
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     OP_PLUS = 0,                // Plus: A + B
     OP_MINUS = 1,               // Minus: A - B
-    OP_MULTIPLY = 2,            // Multiply: A × B
-    OP_DIVIDE = 3,              // Divide: A ÷ B
+    OP_MULTIPLY = 2,            // Multiply: A Ã— B
+    OP_DIVIDE = 3,              // Divide: A Ã· B
     OP_AVERAGE = 4,             // Arithmetic Mean: (A + B) / 2
-    OP_GEOMETRIC_MEAN = 5,      // Geometric Mean: √(A × B)
+    OP_GEOMETRIC_MEAN = 5,      // Geometric Mean: âˆš(A Ã— B)
     OP_HARMONIC_MEAN = 6,       // Harmonic Mean: 2AB / (A + B)
     
-    // ═══════════════════════════════════════════════════════════════
-    // N-ARY OPERATORS (عملگرهای چندتایی) - Work on ALL active components
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // N-ARY OPERATORS (Ø¹Ù…Ù„Ú¯Ø±Ù‡Ø§ÛŒ Ú†Ù†Ø¯ØªØ§ÛŒÛŒ) - Work on ALL active components
     // When used as Operator 1, collects ALL non-IGNORE components
-    // ═══════════════════════════════════════════════════════════════
-    OP_GEOMETRIC_MEAN_ALL = 7,  // Geometric Mean (All): ⁿ√(C1 × C2 × ... × Cn)
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    OP_GEOMETRIC_MEAN_ALL = 7,  // Geometric Mean (All): â¿âˆš(C1 Ã— C2 Ã— ... Ã— Cn)
     OP_ARITHMETIC_MEAN_ALL = 8, // Arithmetic Mean (All): (C1 + C2 + ... + Cn) / n
     OP_HARMONIC_MEAN_ALL = 9,   // Harmonic Mean (All): n / (1/C1 + 1/C2 + ... + 1/Cn)
     OP_MIN_ALL = 10,            // Minimum (All): min(C1, C2, ..., Cn)
     OP_MAX_ALL = 11,            // Maximum (All): max(C1, C2, ..., Cn)
     
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     // SPECIAL
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     OP_NONE = 12                // None (End Chain)
 };
 
 //+------------------------------------------------------------------+
 //| Calculator Topology (Architecture of Calculation)                |
-//| معماری محاسبات ماشین حساب (ساختار فرمول)                         |
+//| Ù…Ø¹Ù…Ø§Ø±ÛŒ Ù…Ø­Ø§Ø³Ø¨Ø§Øª Ù…Ø§Ø´ÛŒÙ† Ø­Ø³Ø§Ø¨ (Ø³Ø§Ø®ØªØ§Ø± ÙØ±Ù…ÙˆÙ„)                         |
 //+------------------------------------------------------------------+
 enum ENUM_CALCULATOR_TOPOLOGY {
     TOPOLOGY_LINEAR = 0,        // Linear: ((A op B) op C) op D [Sequential]
@@ -284,21 +286,21 @@ enum ENUM_CALCULATOR_TOPOLOGY {
 
 //+------------------------------------------------------------------+
 //| Advanced Combo Operations for Factor Auto Basis                  |
-//| عملیات‌های پیشرفته Combo برای Factor Auto Basis                  |
+//| Ø¹Ù…Ù„ÛŒØ§Øªâ€ŒÙ‡Ø§ÛŒ Ù¾ÛŒØ´Ø±ÙØªÙ‡ Combo Ø¨Ø±Ø§ÛŒ Factor Auto Basis                  |
 //+------------------------------------------------------------------+
 enum ENUM_COMBO_OPERATION {
     COMBO_OP_AVERAGE = 0,       // Average: (A + B) / 2 [Default]
     COMBO_OP_ADD = 1,           // Add: A + B
     COMBO_OP_SUBTRACT = 2,      // Subtract: A - B (or |A - B|)
-    COMBO_OP_MULTIPLY = 3,      // Multiply: A × B
+    COMBO_OP_MULTIPLY = 3,      // Multiply: A Ã— B
     COMBO_OP_MIN = 4,           // Minimum: min(A, B) or min(A, B, C)
     COMBO_OP_MAX = 5,           // Maximum: max(A, B) or max(A, B, C)
-    COMBO_OP_WEIGHTED = 6       // Weighted: A×W1 + B×W2 (W1+W2=1)
+    COMBO_OP_WEIGHTED = 6       // Weighted: AÃ—W1 + BÃ—W2 (W1+W2=1)
 };
 
 //+------------------------------------------------------------------+
 //| Combo Mode Selection (Quick Test / Preset / Advanced)            |
-//| انتخاب حالت Combo (تست سریع / Preset / پیشرفته)                 |
+//| Ø§Ù†ØªØ®Ø§Ø¨ Ø­Ø§Ù„Øª Combo (ØªØ³Øª Ø³Ø±ÛŒØ¹ / Preset / Ù¾ÛŒØ´Ø±ÙØªÙ‡)                 |
 //|                                                                  |
 //| THREE INDEPENDENT MODES - No overlap, no conflicts              |
 //|                                                                  |
@@ -332,7 +334,7 @@ enum ENUM_COMBO_MODE {
 
 //+------------------------------------------------------------------+
 //| Timeframe Types for Advanced Combo                               |
-//| انواع تایم‌فریم برای Combo پیشرفته                               |
+//| Ø§Ù†ÙˆØ§Ø¹ ØªØ§ÛŒÙ…â€ŒÙØ±ÛŒÙ… Ø¨Ø±Ø§ÛŒ Combo Ù¾ÛŒØ´Ø±ÙØªÙ‡                               |
 //+------------------------------------------------------------------+
 enum ENUM_COMBO_TIMEFRAME_TYPE {
     COMBO_TF_SUB = 0,           // Sub: 1/4 current (faster)
@@ -343,68 +345,68 @@ enum ENUM_COMBO_TIMEFRAME_TYPE {
 
 //+------------------------------------------------------------------+
 //| Step Size Type (TH, SS, LS)                                      |
-//| نوع اندازه گام                                                    |
+//| Ù†ÙˆØ¹ Ø§Ù†Ø¯Ø§Ø²Ù‡ Ú¯Ø§Ù…                                                    |
 //+------------------------------------------------------------------+
 enum ENUM_COMBO_STEP_TYPE {
-    COMBO_STEP_TH = 0,          // TH: Base step (1.0×)
-    COMBO_STEP_SS = 1,          // SS: Short step (1.5×)
-    COMBO_STEP_LS = 2           // LS: Long step (2.0×)
+    COMBO_STEP_TH = 0,          // TH: Base step (1.0Ã—)
+    COMBO_STEP_SS = 1,          // SS: Short step (1.5Ã—)
+    COMBO_STEP_LS = 2           // LS: Long step (2.0Ã—)
 };
 
 //+------------------------------------------------------------------+
 //| Preset Combinations (Common Use Cases) - OPTIMIZED FOR UX        |
-//| ترکیب‌های از پیش تعریف شده - بهینه شده برای کاربر               |
+//| ØªØ±Ú©ÛŒØ¨â€ŒÙ‡Ø§ÛŒ Ø§Ø² Ù¾ÛŒØ´ ØªØ¹Ø±ÛŒÙ Ø´Ø¯Ù‡ - Ø¨Ù‡ÛŒÙ†Ù‡ Ø´Ø¯Ù‡ Ø¨Ø±Ø§ÛŒ Ú©Ø§Ø±Ø¨Ø±               |
 //|                                                                  |
 //| DESIGN PRINCIPLE: 80/20 Rule - 15 presets cover 98% of needs    |
-//| اصل طراحی: قانون 80/20 - 15 preset پوشش 98% نیاز               |
+//| Ø§ØµÙ„ Ø·Ø±Ø§Ø­ÛŒ: Ù‚Ø§Ù†ÙˆÙ† 80/20 - 15 preset Ù¾ÙˆØ´Ø´ 98% Ù†ÛŒØ§Ø²               |
 //|                                                                  |
 //| IMPORTANT: COMBO_PRESET_LEGACY_ADD is the default for backward  |
 //| compatibility with old Combo Step Mode (Component1 + Component2)|
 //+------------------------------------------------------------------+
 enum ENUM_COMBO_PRESET {
-    // ═══════════════════════════════════════════════════════════════
-    // CATEGORY 0: LEGACY (سازگاری با نسخه قدیم) - DEFAULT
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // CATEGORY 0: LEGACY (Ø³Ø§Ø²Ú¯Ø§Ø±ÛŒ Ø¨Ø§ Ù†Ø³Ø®Ù‡ Ù‚Ø¯ÛŒÙ…) - DEFAULT
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     COMBO_PRESET_LEGACY_ADD = 0,            // Legacy: Trigger SS + Pattern SS (ADD)
     
-    // ═══════════════════════════════════════════════════════════════
-    // CATEGORY 1: BALANCED (متعادل) - Most Common (58% usage)
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // CATEGORY 1: BALANCED (Ù…ØªØ¹Ø§Ø¯Ù„) - Most Common (58% usage)
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     COMBO_PRESET_BALANCED_MEDIUM = 1,       // Balanced Medium: (Pattern + Trigger) / 2 [Most Popular]
     COMBO_PRESET_BALANCED_LONG = 2,         // Balanced Long: (Structure + Pattern) / 2
     COMBO_PRESET_BALANCED_TRIPLE = 3,       // Triple Balanced: (Trigger + Pattern + Structure) / 3
     COMBO_PRESET_BALANCED_MIN = 4,          // Balanced Min: min(Pattern, Trigger)
     
-    // ═══════════════════════════════════════════════════════════════
-    // CATEGORY 2: CONSERVATIVE (محافظه‌کار) - Fewer Levels (15% usage)
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // CATEGORY 2: CONSERVATIVE (Ù…Ø­Ø§ÙØ¸Ù‡â€ŒÚ©Ø§Ø±) - Fewer Levels (15% usage)
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     COMBO_PRESET_CONSERVATIVE = 5,          // Conservative: max(Structure, Pattern)
     COMBO_PRESET_ULTRA_CONSERVATIVE = 6,    // Ultra Conservative: Structure TH
     COMBO_PRESET_TRIPLE_CONSERVATIVE = 7,   // Triple Conservative: max(Trigger, Pattern, Structure)
     
-    // ═══════════════════════════════════════════════════════════════
-    // CATEGORY 3: AGGRESSIVE (تهاجمی) - More Levels (11% usage)
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // CATEGORY 3: AGGRESSIVE (ØªÙ‡Ø§Ø¬Ù…ÛŒ) - More Levels (11% usage)
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     COMBO_PRESET_AGGRESSIVE = 8,            // Aggressive: min(Pattern, Trigger)
     COMBO_PRESET_ULTRA_AGGRESSIVE = 9,      // Ultra Aggressive: min(Trigger, Sub)
     COMBO_PRESET_TRIPLE_AGGRESSIVE = 10,    // Triple Aggressive: min(Trigger, Pattern, Structure)
     
-    // ═══════════════════════════════════════════════════════════════
-    // CATEGORY 4: SPECIAL (ویژه) - Advanced Use Cases (4% usage)
-    // ═══════════════════════════════════════════════════════════════
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // CATEGORY 4: SPECIAL (ÙˆÛŒÚ˜Ù‡) - Advanced Use Cases (4% usage)
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     COMBO_PRESET_TREND_FILTER = 11,         // Trend Filter: Structure - Sub
     COMBO_PRESET_VOLATILITY_ADAPTIVE = 12,  // Volatility: (Structure + Sub) / 2
     
-    // ═══════════════════════════════════════════════════════════════
-    // CATEGORY 5: ADVANCED USER (دستی) - For Advanced Users (2% usage)
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    // CATEGORY 5: ADVANCED USER (Ø¯Ø³ØªÛŒ) - For Advanced Users (2% usage)
     // These presets redirect to Advanced Mode for full control
-    // ═══════════════════════════════════════════════════════════════
-    COMBO_PRESET_MANUAL_DUAL = 13,          // Advanced Dual: User-defined (2 components) → Redirects to Advanced Mode
-    COMBO_PRESET_MANUAL_TRIPLE = 14         // Advanced Triple: User-defined (3 components) → Redirects to Advanced Mode
+    // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    COMBO_PRESET_MANUAL_DUAL = 13,          // Advanced Dual: User-defined (2 components) â†’ Redirects to Advanced Mode
+    COMBO_PRESET_MANUAL_TRIPLE = 14         // Advanced Triple: User-defined (3 components) â†’ Redirects to Advanced Mode
 };
 
 // Mode label duration options
-// مدت زمان نمایش لیبل تغییر مود
+// Ù…Ø¯Øª Ø²Ù…Ø§Ù† Ù†Ù…Ø§ÛŒØ´ Ù„ÛŒØ¨Ù„ ØªØºÛŒÛŒØ± Ù…ÙˆØ¯
 enum ENUM_MODE_LABEL_DURATION {
     MODE_LABEL_1_SEC = 1,       // 1 Second
     MODE_LABEL_2_SEC = 2,       // 2 Seconds (Default)
@@ -415,7 +417,7 @@ enum ENUM_MODE_LABEL_DURATION {
 };
 
 // TH3 Label Position
-// موقعیت نمایش label های TH3
+// Ù…ÙˆÙ‚Ø¹ÛŒØª Ù†Ù…Ø§ÛŒØ´ label Ù‡Ø§ÛŒ TH3
 enum ENUM_TH3_LABEL_POSITION {
     TH3_LABEL_START = 0,        // Start (Beginning of line)
     TH3_LABEL_MIDDLE = 1,       // Middle (Center of visible range)
@@ -424,7 +426,7 @@ enum ENUM_TH3_LABEL_POSITION {
 };
 
 // Unified Zone Display Style (Used by ALL modes)
-// نحوه نمایش Zone ها (برای تمام مودها)
+// Ù†Ø­ÙˆÙ‡ Ù†Ù…Ø§ÛŒØ´ Zone Ù‡Ø§ (Ø¨Ø±Ø§ÛŒ ØªÙ…Ø§Ù… Ù…ÙˆØ¯Ù‡Ø§)
 enum ENUM_ZONE_STYLE {
     ZONE_STYLE_LINES = 0,         // Lines Only (Two boundary lines)
     ZONE_STYLE_BOX_FILLED = 1,    // Filled Box (Rectangle with fill)
@@ -433,7 +435,7 @@ enum ENUM_ZONE_STYLE {
 };
 
 // Legacy aliases for backward compatibility
-// نام‌های قدیمی برای سازگاری با کد قبلی
+// Ù†Ø§Ù…â€ŒÙ‡Ø§ÛŒ Ù‚Ø¯ÛŒÙ…ÛŒ Ø¨Ø±Ø§ÛŒ Ø³Ø§Ø²Ú¯Ø§Ø±ÛŒ Ø¨Ø§ Ú©Ø¯ Ù‚Ø¨Ù„ÛŒ
 #define ENUM_TH3_ZONE_STYLE ENUM_ZONE_STYLE
 #define ENUM_FACTOR_ZONE_STYLE ENUM_ZONE_STYLE
 #define TH3_ZONE_LINES ZONE_STYLE_LINES
@@ -446,230 +448,182 @@ enum ENUM_ZONE_STYLE {
 #define FACTOR_ZONE_HIDDEN ZONE_STYLE_HIDDEN
 
 // TH3 Drawing Mode
-// حالت رسم TH3 (Steps یا AB=CD)
+// Ø­Ø§Ù„Øª Ø±Ø³Ù… TH3 (Steps ÛŒØ§ AB=CD)
 enum ENUM_TH3_DRAWING_MODE {
     TH3_MODE_STEPS = 0,         // Steps Mode (2-point drag)
-    TH3_MODE_ABCD = 1           // AB=CD Mode (3-point click: A, B, C → calculates D)
+    TH3_MODE_ABCD = 1           // AB=CD Mode (3-point click: A, B, C â†’ calculates D)
 };
 
+// NOTE: TH3_TEST_FREQUENCIES[] removed â€” replaced by Binary Subdivision Frequency System
+// in ProjectConstants.mqh (runtime calculation via GetFrequencyByIndex())
+
 //+------------------------------------------------------------------+
-//| TH3 Frequency Test System - Available Frequencies (0-100%)      |
-//| سیستم تست فرکانس TH3 - فرکانس‌های موجود (0 تا 100 درصد)         |
+//| ENUM: Adaptive Scaling Mode                                      |
+//| Ø­Ø§Ù„Øª Ù…Ù‚ÛŒØ§Ø³â€ŒØ¯Ù‡ÛŒ ØªØ·Ø¨ÛŒÙ‚ÛŒ                                             |
 //+------------------------------------------------------------------+
-// Base frequencies: multiples of 3.125% (1/32) - 32 frequencies
-// Plus: Geometric and Harmonic means between adjacent frequencies
-// Total: ~94 frequencies covering full 0-100% range
-// 
-// فرکانس‌های پایه: مضرب 3.125% (1/32) - 32 فرکانس
-// به علاوه: میانگین هندسی و هارمونیک بین فرکانس‌های مجاور
-// جمع: حدود 94 فرکانس که کل بازه 0-100% را پوشش می‌دهند
-// TH3 Frequency Test Array - EXTENDED (Base + Key means up to 120%)
-// آرایه فرکانس‌های تست TH3 - گسترش یافته (Base + میانگین‌های کلیدی تا 120%)
-// Includes all base frequencies + geometric means between them (3.125% to 120%)
-// شامل همه فرکانس‌های base + میانگین هندسی بین اونها (3.125% تا 120%)
-const double TH3_TEST_FREQUENCIES[] = {
-    // Original range: 3.125% to 100% (63 frequencies)
-    3.125,   // 1/32
-    4.419,   // √(3.125 × 6.25)
-    6.25,    // 2/32
-    7.629,   // √(6.25 × 9.375)
-    9.375,   // 3/32
-    10.825,  // √(9.375 × 12.5)
-    12.5,    // 4/32
-    13.975,  // √(12.5 × 15.625)
-    15.625,  // 5/32
-    17.089,  // √(15.625 × 18.75)
-    18.75,   // 6/32
-    20.176,  // √(18.75 × 21.875)
-    21.875,  // 7/32
-    23.242,  // √(21.875 × 25)
-    25.0,    // 8/32 - Quarter 1
-    26.491,  // √(25 × 28.125)
-    28.125,  // 9/32 - DEFAULT (index 16)
-    29.619,  // √(28.125 × 31.25)
-    31.25,   // 10/32
-    32.795,  // √(31.25 × 34.375)
-    34.375,  // 11/32
-    35.951,  // √(34.375 × 37.5)
-    37.5,    // 12/32
-    39.063,  // √(37.5 × 40.625)
-    40.625,  // 13/32
-    42.157,  // √(40.625 × 43.75)
-    43.75,   // 14/32
-    45.234,  // √(43.75 × 46.875)
-    46.875,  // 15/32
-    48.295,  // √(46.875 × 50)
-    50.0,    // 16/32 - MIDPOINT
-    51.705,  // √(50 × 53.125)
-    53.125,  // 17/32
-    54.766,  // √(53.125 × 56.25)
-    56.25,   // 18/32
-    57.843,  // √(56.25 × 59.375)
-    59.375,  // 19/32
-    60.937,  // √(59.375 × 62.5)
-    62.5,    // 20/32
-    64.049,  // √(62.5 × 65.625)
-    65.625,  // 21/32
-    67.187,  // √(65.625 × 68.75)
-    68.75,   // 22/32
-    70.205,  // √(68.75 × 71.875)
-    71.875,  // 23/32
-    73.381,  // √(71.875 × 75)
-    75.0,    // 24/32 - Quarter 3
-    76.509,  // √(75 × 78.125)
-    78.125,  // 25/32
-    79.658,  // √(78.125 × 81.25)
-    81.25,   // 26/32
-    82.795,  // √(81.25 × 84.375)
-    84.375,  // 27/32
-    85.911,  // √(84.375 × 87.5)
-    87.5,    // 28/32
-    89.024,  // √(87.5 × 90.625)
-    90.625,  // 29/32
-    92.157,  // √(90.625 × 93.75)
-    93.75,   // 30/32
-    95.299,  // √(93.75 × 96.875)
-    96.875,  // 31/32
-    98.425,  // √(96.875 × 100)
-    100.0,   // 32/32 - Full range
-    
-    // Extended range: 100% to 120% (13 additional frequencies)
-    101.491, // √(100 × 103.125)
-    103.125, // 33/32
-    105.176, // √(103.125 × 106.25)
-    106.25,  // 34/32
-    107.795, // √(106.25 × 109.375)
-    109.375, // 35/32
-    110.825, // √(109.375 × 112.5)
-    112.5,   // 36/32
-    114.024, // √(112.5 × 115.625)
-    115.625, // 37/32
-    117.176, // √(115.625 × 118.75)
-    118.75,  // 38/32
-    119.372, // √(118.75 × 120)
-    120.0    // 38.4/32 - Extended maximum
+enum ENUM_ADAPTIVE_MODE {
+    ADAPTIVE_FIXED   = 0,    // Fixed (No Adaptation)
+    ADAPTIVE_ATR     = 1,    // ATR Adaptive (Full)
+    ADAPTIVE_BLENDED = 2     // Blended (Mix ATR + TH)
 };
 
-const int TH3_FREQUENCY_COUNT = 76; // 38 base + 38 geometric means (extended to 120%)
-
-//+------------------------------------------------------------------+
-//| PIPELINE ARCHITECTURE STRUCTS (Added for Modular Refactoring)    |
-//| ساختارهای معماری پایپ‌لاین (برای ریفکتورینگ ماژولار)            |
-//+------------------------------------------------------------------+
-
-// 1. Raw Calculation Data (خروجی لایه محاسبات)
-struct SLevelRawData {
-    double price;           // قیمت سطح
-    int logicalStep;        // شماره گام منطقی (مثلاً 0, 1, -1)
-    string label;           // برچسب اختیاری
-    int stepTypeIndex;      // نوع گام (برای مودهای SS/LS یا Factor)
-};
-
-// 2. Render Information for Lines (اطلاعات نهایی برای رسم خط)
-struct SLineRenderInfo {
-    bool isVisible;         // آیا باید رسم شود؟
-    string name;            // نام یکتای آبجکت
-    double price;           // قیمت
-    color clr;              // رنگ
-    ENUM_LINE_STYLE style;  // استایل
-    int width;              // ضخامت
-    string tooltip;         // تول‌تیپ
-    bool selectable;        // قابل انتخاب بودن
-    bool selected;          // وضعیت انتخاب
-    int zOrder;             // اولویت نمایش
-};
-
-// 3. Render Information for Zones (اطلاعات نهایی برای رسم زون)
-struct SZoneRenderInfo {
-    bool isVisible;         // آیا باید رسم شود؟
-    string name;            // نام یکتای آبجکت
-    double topPrice;        // قیمت بالا
-    double bottomPrice;     // قیمت پایین
-    color clr;              // رنگ پس‌زمینه
-    int transparency;       // شفافیت (برای Rectangle Label اگر نیاز شد، فعلا Rect ساده است)
-    bool filled;            // توپر بودن
-};
-
-// 4. Configuration for Styling (تنظیمات استایل‌دهی)
-struct SStyleConfig {
-    // Structure Settings
-    bool showStructure;
-    color structColorL1;
-    ENUM_LINE_STYLE structStyleL1;
-    int structWidthL1;
-    int baseMultiplier;
-    
-    // Trigger Settings
-    bool showTrigger;
-    color triggerColor;
-    ENUM_LINE_STYLE triggerStyle;
-    int triggerWidth;
-    
-    // Global Settings
-    bool globalShowLines;
-    
-    // Zone Settings
-    bool showZones;
-    int zoneTransparency;
-    double zoneHeightPercent; // درصد ارتفاع زون نسبت به گام (0.0-1.0)
-};
-
-//+------------------------------------------------------------------+
-//| STRUCTURE: Level Classification Result                           |
-//| نتیجه طبقه‌بندی سطح (Active/Inactive, Structure/Trigger)         |
-//+------------------------------------------------------------------+
-struct SLevelClassification {
-    bool isActive;        // آیا این سطح فعال است؟ (باید در محاسبات لحاظ شود)
-    bool isStructure;     // آیا سطح Structure است؟
-    color levelColor;     // رنگ سطح
-    int style;            // استایل خط (STYLE_SOLID, STYLE_DOT, etc.)
-    int width;            // عرض خط (1-5)
-};
-
-//+------------------------------------------------------------------+
-//| STRUCTURE: Zone Geometry Data                                    |
-//| داده‌های هندسی زون (مستقل از رسم)                                |
-//+------------------------------------------------------------------+
-struct SZoneGeometry {
-    bool isValid;         // آیا این زون معتبر است؟
-    double topPrice;      // قیمت بالای زون (normalized)
-    double bottomPrice;   // قیمت پایین زون (normalized)
-    double midPoint;      // نقطه میانی بین دو سطح
-    int linkedLevelIndex; // ایندکس سطحی که این زون به آن متصل است
-};
-
-//+------------------------------------------------------------------+
-//| STRUCTURE: Zone Validation Result                                |
-//| نتیجه اعتبارسنجی زون                                             |
-//+------------------------------------------------------------------+
-struct SZoneValidationResult {
-    bool isValid;         // آیا زون معتبر است؟
-    string errorMessage;  // پیام خطا (در صورت عدم اعتبار)
-    int errorCode;        // کد خطا (0 = موفق)
-};
-
-//+------------------------------------------------------------------+
-//| ENUM: Zone Validation Error Codes                                |
-//| کدهای خطای اعتبارسنجی زون                                        |
-//+------------------------------------------------------------------+
-enum ENUM_ZONE_ERROR {
-    ZONE_ERROR_NONE = 0,              // بدون خطا
-    ZONE_ERROR_INVALID_PRICES = 1,    // قیمت‌های نامعتبر
-    ZONE_ERROR_INVALID_HEIGHT = 2,    // ارتفاع نامعتبر
-    ZONE_ERROR_EQUAL_PRICES = 3,      // قیمت‌های برابر
-    ZONE_ERROR_INVERTED_BOUNDS = 4,   // مرزهای معکوس (top < bottom)
-    ZONE_ERROR_OUT_OF_RANGE = 5,      // خارج از محدوده معقول
-    ZONE_ERROR_INVALID_TIMEFRAME = 6  // تایم‌فریم نامعتبر
-};
+// Adaptive Scaling Constants
+#define MIN_SCALING_FACTOR      0.1    // Minimum allowed scaling factor
+#define MAX_SCALING_FACTOR      10.0   // Maximum allowed scaling factor
+#define DEFAULT_SMOOTHING_PERIOD 20    // Default EMA smoothing period
+#define DEFAULT_BLEND_RATIO     0.5    // Default blend ratio (50/50)
 
 //+------------------------------------------------------------------+
 //| TH3 Object Name Suffixes (Magic Numbers Elimination)            |
-//| پسوندهای نام اشیاء TH3 (حذف Magic Numbers)                       |
+//| Ù¾Ø³ÙˆÙ†Ø¯Ù‡Ø§ÛŒ Ù†Ø§Ù… Ø§Ø´ÛŒØ§Ø¡ TH3 (Ø­Ø°Ù Magic Numbers)                       |
 //+------------------------------------------------------------------+
-const string TH3_SUFFIX_LINE_AB = "_Line_AB";
-const string TH3_SUFFIX_LINE_BC = "_Line_BC";
-const string TH3_SUFFIX_TARGET = "_Target_";
-const string TH3_SUFFIX_POINT = "_Point_";
-const string TH3_SUFFIX_LABEL = "_Label_";
-const string TH3_SUFFIX_INFO = "_Info";
-const string TH3_SUFFIX_ZONE = "_Zone";
+#define TH3_SUFFIX_LINE_AB "_Line_AB"
+#define TH3_SUFFIX_LINE_BC "_Line_BC"
+#define TH3_SUFFIX_TARGET  "_Target_"
+#define TH3_SUFFIX_POINT   "_Point_"
+#define TH3_SUFFIX_LABEL   "_Label_"
+#define TH3_SUFFIX_INFO    "_Info"
+#define TH3_SUFFIX_ZONE    "_Zone"
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ZONE ERROR CODES (used by ZoneValidator / ZoneCalculator)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+#define ZONE_ERROR_NONE             0
+#define ZONE_ERROR_INVALID_PRICES   1
+#define ZONE_ERROR_EQUAL_PRICES     2
+#define ZONE_ERROR_INVALID_HEIGHT   3
+#define ZONE_ERROR_INVERTED_BOUNDS  4
+#define ZONE_ERROR_OUT_OF_RANGE     5
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// PIPELINE STRUCTS (used by Zone system)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+struct SLevelRawData {
+    double price;
+    int    logicalStep;
+    int    stepTypeIndex;
+};
+
+struct SStyleConfig {
+    double zoneHeightPercent;
+    int    zoneTransparency;
+    int    baseMultiplier;
+    bool   showStructure;
+    bool   showTrigger;
+    bool   showZones;
+    bool   globalShowLines;
+    color  structColorL1;
+    color  triggerColor;
+    int    structStyleL1;
+    int    structWidthL1;
+    int    triggerStyle;
+    int    triggerWidth;
+};
+
+struct SZoneValidationResult {
+    bool   isValid;
+    int    errorCode;
+    string errorMessage;
+};
+
+struct SLevelClassification {
+    bool   isStructure;
+    bool   isActive;
+    color  levelColor;
+    int    style;
+    int    width;
+};
+
+struct SZoneGeometry {
+    bool   isValid;
+    double topPrice;
+    double bottomPrice;
+    double midPoint;
+    int    linkedLevelIndex;
+};
+
+struct SLineRenderInfo {
+    bool           isVisible;
+    color          clr;
+    ENUM_LINE_STYLE style;
+    int            width;
+    string         name;
+    double         price;
+    string         tooltip;
+    bool           selectable;
+};
+
+struct SZoneRenderInfo {
+    bool   isVisible;
+    string name;
+    color  clr;
+    int    transparency;
+    bool   filled;
+    double topPrice;
+    double bottomPrice;
+};
+
+struct FrequencyResult {
+    int       bestIndex;
+    double    bestFrequency;
+    double    totalScore;
+    double    multiStepScore;
+    double    patternScore;
+    double    timeScore;
+    double    sqrtScore;
+    double    harmonicScore;
+    double    historyScore;
+    double    confidence;
+    double    step1Price;
+    double    step3Price;
+    double    step5Price;
+    double    step7Price;
+    int       matchedSteps;
+    string    matchLabel;
+    string    patternType;
+    int       matchWaveIndex;
+    double    errorPips;
+    bool      isValid;
+    void Reset() {
+        bestIndex = -1;
+        bestFrequency = 0;
+        totalScore = 0;
+        multiStepScore = 0;
+        patternScore = 0;
+        timeScore = 0;
+        sqrtScore = 0;
+        harmonicScore = 0;
+        historyScore = 0;
+        confidence = 0;
+        step1Price = 0;
+        step3Price = 0;
+        step5Price = 0;
+        step7Price = 0;
+        matchedSteps = 0;
+        matchLabel = "";
+        patternType = "";
+        matchWaveIndex = -1;
+        errorPips = 0;
+        isValid = false;
+    }
+};
+
+#define FREQ_HISTORY_SIZE 20
+
+struct FrequencyHistoryEntry {
+    FrequencyResult result;
+    double    abDistance;
+    double    ratioBC_AB;
+    int       freqIndex;
+    datetime  timestamp;
+    bool      isUsed;
+    void Reset() {
+        result.Reset();
+        abDistance = 0;
+        ratioBC_AB = 0;
+        freqIndex = -1;
+        timestamp = 0;
+        isUsed = false;
+    }
+};

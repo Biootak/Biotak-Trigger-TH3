@@ -1,3 +1,5 @@
+#property strict
+
 string GetCurrentTimeframe() {
     int timeframe = (g_timeframeLocked && g_lockedPeriod > 0) ? g_lockedPeriod : Period();
     switch(timeframe) {

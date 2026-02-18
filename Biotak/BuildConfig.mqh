@@ -82,6 +82,21 @@
 #endif
 
 //+------------------------------------------------------------------+
+//| ATR Logging Macros                                               |
+//+------------------------------------------------------------------+
+#ifdef ENABLE_DEBUG_LOGS
+    #define ATR_PRINT(msg) Print("[ATR] ", msg)
+    #define ATR_PRINTF(msg, p1) Print("[ATR] ", msg, p1)
+    #define ATR_PRINTF2(msg, p1, p2) Print("[ATR] ", msg, p1, p2)
+    #define ATR_PRINTF3(msg, p1, p2, p3) Print("[ATR] ", msg, p1, p2, p3)
+#else
+    #define ATR_PRINT(msg)
+    #define ATR_PRINTF(msg, p1)
+    #define ATR_PRINTF2(msg, p1, p2)
+    #define ATR_PRINTF3(msg, p1, p2, p3)
+#endif
+
+//+------------------------------------------------------------------+
 //| Version info                                                     |
 //+------------------------------------------------------------------+
 #define INDICATOR_VERSION "3.05"

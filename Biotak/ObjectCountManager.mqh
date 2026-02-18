@@ -231,6 +231,15 @@ int GetCurrentObjectCount()
 }
 
 //+------------------------------------------------------------------+
+//| Invalidate Object Count Cache (force refresh on next query)      |
+//+------------------------------------------------------------------+
+void InvalidateObjectCountCache()
+{
+    g_lastObjectCountCheck = 0;
+    g_lastObjectCount = 0;
+}
+
+//+------------------------------------------------------------------+
 //| Cleanup Object Count Manager                                     |
 //| پاکسازی مدیر تعداد اشیاء                                         |
 //+------------------------------------------------------------------+

@@ -1,3 +1,5 @@
+#property strict
+
 string GetFractalTimeframeForCurrent() {
     string currentTimeframe=GetCurrentTimeframe();
     if(currentTimeframe=="M1") return "M1";
