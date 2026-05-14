@@ -108,6 +108,7 @@ void PrintBuildInfo()
 {
     Print("╔═══════════════════════════════════════════════════════════════╗");
     Print("║  ", BUILD_MODE_EMOJI, " Biotak Trigger TH3 - Version ", INDICATOR_VERSION);
+    Print("║  سلام");
     Print("║  Build Mode: ", BUILD_MODE_STR);
     Print("║  Compiled: ", __DATE__);
     #ifdef DEBUG_BUILD
@@ -118,4 +119,3 @@ void PrintBuildInfo()
     #endif
     Print("╚═══════════════════════════════════════════════════════════════╝");
 }
-
