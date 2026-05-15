@@ -442,7 +442,7 @@ AND timeframe == cachedTimeframe
 
 #### کلون پروژه از GitHub
 ```bash
-cd ~/Desktop
+cd ~/Desktop   # اختیاری؛ می‌توانید مسیر دیگری انتخاب کنید
 git clone https://github.com/Biootak/Biotak-Trigger-TH3.git
 cd Biotak-Trigger-TH3
 ```
