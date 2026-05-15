@@ -66,6 +66,7 @@ Build Mode: DEBUG
 ## Installation
 
 ```bash
+cd ~/Desktop
 git clone https://github.com/Biootak/Biotak-Trigger-TH3.git
 cd Biotak-Trigger-TH3
 ```
