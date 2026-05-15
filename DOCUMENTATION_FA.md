@@ -440,6 +440,13 @@ AND timeframe == cachedTimeframe
 
 ### دستورات رایج
 
+#### کلون پروژه از GitHub
+```bash
+cd ~/Desktop   # اختیاری؛ می‌توانید مسیر دیگری انتخاب کنید
+git clone https://github.com/Biootak/Biotak-Trigger-TH3.git
+cd Biotak-Trigger-TH3
+```
+
 #### کامپایل در MetaEditor
 ```
 F7 - کامپایل فایل فعلی

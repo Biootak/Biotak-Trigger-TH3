@@ -65,6 +65,12 @@ Build Mode: DEBUG
 
 ## Installation
 
+```bash
+cd ~/Desktop   # optional, choose your preferred folder
+git clone https://github.com/Biootak/Biotak-Trigger-TH3.git
+cd Biotak-Trigger-TH3
+```
+
 1. Copy files to `MT4_Data_Folder/MQL4/Indicators/`
 2. Include files go to `MT4_Data_Folder/MQL4/Include/Biotak/`
 3. Compile `Biotak Trigger TH3.mq4` in MetaEditor (F7)
